@@ -229,6 +229,18 @@ public class ArchitectureGuardTest {
   }
 
   /**
+   * master 的 REST 是 console / client 的跨进程出口，报文类型必须来自 windy-contract：
+   * 一旦出现领域 BO，BO 的字段集合就变成隐式线协议，改 BO 等于改协议且对端无感知
+   */
+  @Test
+  void masterRestMustOnlyExposeContractViews() {
+    ArchRule rule = noClasses().that().resideInAPackage("com.zj.master.rest..")
+        .should().dependOnClassesThat().resideInAnyPackage("com.zj.domain.entity.bo..")
+        .because("master 的 REST 出口只允许出现 contract 视图，领域 BO 要在 service 层投影成契约视图");
+    rule.check(importedClasses);
+  }
+
+  /**
    * 模块合并后不得反向依赖：BO 与仓储接口在 windy-domain 内，持久化实现在 com.zj.infrastructure 包，
    * 领域包一旦 import 实现包，依赖倒置就退化成同模块内的约定
    */

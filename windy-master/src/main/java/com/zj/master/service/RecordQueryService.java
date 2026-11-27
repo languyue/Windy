@@ -1,6 +1,7 @@
 package com.zj.master.service;
 
 import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.rpc.NodeRecordStatus;
 import com.zj.contract.rpc.ResponseStatusModel;
 import com.zj.contract.rpc.ResponseStatusModel.PercentStatics;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
@@ -56,7 +57,19 @@ public class RecordQueryService {
     return responseStatusModel;
   }
 
-  public NodeRecordBO getRecord(String recordId) {
-    return nodeRecordRepository.getRecordById(recordId);
+  /**
+   * 节点执行记录是 client 判断节点（含审批节点）能否继续推进的依据，
+   * 出口按契约视图投影，领域 BO 的 nodeId/historyId/上下文等字段不出进程
+   */
+  public NodeRecordStatus getRecord(String recordId) {
+    NodeRecordBO nodeRecord = nodeRecordRepository.getRecordById(recordId);
+    if (Objects.isNull(nodeRecord)) {
+      return null;
+    }
+    NodeRecordStatus nodeRecordStatus = new NodeRecordStatus();
+    nodeRecordStatus.setRecordId(nodeRecord.getRecordId());
+    nodeRecordStatus.setStatus(nodeRecord.getStatus());
+    nodeRecordStatus.setResult(nodeRecord.getResult());
+    return nodeRecordStatus;
   }
 }
