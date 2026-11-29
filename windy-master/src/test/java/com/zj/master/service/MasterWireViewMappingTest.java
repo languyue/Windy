@@ -3,18 +3,24 @@ package com.zj.master.service;
 import com.zj.contract.enums.ProcessStatus;
 import com.zj.contract.json.WireJson;
 import com.zj.contract.rpc.NodeRecordStatus;
+import com.zj.contract.rpc.PluginCatalog;
 import com.zj.contract.rpc.PluginInfo;
+import com.zj.contract.rpc.PluginSummary;
 import com.zj.domain.entity.bo.feature.PluginInfoBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
+import com.zj.domain.repository.feature.IPluginQueryRepository;
 import com.zj.domain.repository.pipeline.INodeRecordQueryRepository;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * master 跨进程出口的报文口径：repository 照旧返回 BO，由 service 投影成 contract 视图，
@@ -58,7 +64,48 @@ public class MasterWireViewMappingTest {
   }
 
   @Test
-  void pluginShouldDropDomainOnlyFields() {
+  void pluginSummaryShouldDropContentAndDomainOnlyFields() {
+    PluginsService service = new PluginsService(
+        new FixedPluginRepository(Collections.singletonList(buildPluginBO())));
+    PluginCatalog catalog = service.getPluginCatalog();
+    List<PluginSummary> plugins = catalog.getPlugins();
+
+    assertTrue(catalog.isCleanAll(), "读到完整目录时 client 才能清理本地插件");
+    assertEquals(1, plugins.size());
+    assertEquals("http", plugins.get(0).getPluginName());
+    assertEquals("hash-1", plugins.get(0).getHashValue());
+
+    String wire = WireJson.write(plugins);
+    assertFalse(wire.contains("pluginId"), "领域字段不得进入报文: " + wire);
+    assertFalse(wire.contains("pluginType"), "领域字段不得进入报文: " + wire);
+    assertFalse(wire.contains("createTime"), "领域字段不得进入报文: " + wire);
+    assertFalse(wire.contains("fileData"), "列表不得携带插件内容: " + wire);
+  }
+
+  @Test
+  void emptyCatalogShouldStillBeCleanable() {
+    PluginsService service = new PluginsService(new FixedPluginRepository(Collections.emptyList()));
+
+    PluginCatalog catalog = service.getPluginCatalog();
+
+    assertTrue(catalog.isCleanAll(), "空列表同样是完整快照，client 需要据此清空本地插件");
+    assertTrue(catalog.getPlugins().isEmpty());
+  }
+
+  @Test
+  void pluginContentShouldCarryFileDataOnlyOnDemand() {
+    PluginsService service = new PluginsService(
+        new FixedPluginRepository(Collections.singletonList(buildPluginBO())));
+
+    PluginInfo content = service.getPluginContent("http");
+
+    assertEquals("http", content.getPluginName());
+    assertEquals("hash-1", content.getHashValue());
+    assertArrayEquals(new byte[] {1, 2}, content.getFileData());
+    assertNull(service.getPluginContent("not-exist"), "插件不存在时返回null");
+  }
+
+  private static PluginInfoBO buildPluginBO() {
     PluginInfoBO pluginBO = new PluginInfoBO();
     pluginBO.setId(1L);
     pluginBO.setPluginId("plugin-1");
@@ -69,18 +116,28 @@ public class MasterWireViewMappingTest {
     pluginBO.setHashValue("hash-1");
     pluginBO.setCreateTime(1L);
     pluginBO.setUpdateTime(2L);
+    return pluginBO;
+  }
 
-    PluginsService service = new PluginsService(() -> Collections.singletonList(pluginBO));
-    List<PluginInfo> plugins = service.getPlugins();
+  private static class FixedPluginRepository implements IPluginQueryRepository {
 
-    assertEquals(1, plugins.size());
-    assertEquals("http", plugins.get(0).getPluginName());
-    assertEquals("hash-1", plugins.get(0).getHashValue());
+    private final List<PluginInfoBO> plugins;
 
-    String wire = WireJson.write(plugins);
-    assertFalse(wire.contains("pluginId"), "领域字段不得进入报文: " + wire);
-    assertFalse(wire.contains("pluginType"), "领域字段不得进入报文: " + wire);
-    assertFalse(wire.contains("createTime"), "领域字段不得进入报文: " + wire);
+    private FixedPluginRepository(List<PluginInfoBO> plugins) {
+      this.plugins = plugins;
+    }
+
+    @Override
+    public List<PluginInfoBO> getAllPlugins() {
+      return plugins;
+    }
+
+    @Override
+    public PluginInfoBO getPluginByName(String pluginName) {
+      return plugins.stream()
+          .filter(plugin -> Objects.equals(plugin.getPluginName(), pluginName))
+          .findFirst().orElse(null);
+    }
   }
 
   /**

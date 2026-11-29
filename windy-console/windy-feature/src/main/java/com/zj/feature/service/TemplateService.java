@@ -9,6 +9,7 @@ import com.zj.feature.entity.ExecuteTemplateDto;
 import com.zj.contract.feature.ExecutorUnit;
 import com.zj.common.enums.InvokerType;
 import com.zj.common.enums.TemplateType;
+import com.zj.common.entity.event.PluginChangedEvent;
 import com.zj.common.exception.ApiException;
 import com.zj.contract.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
@@ -33,6 +34,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
@@ -63,16 +65,28 @@ public class TemplateService {
     private final IExecutePointCommandRepository executePointRepository;
     private final IPluginCommandRepository pluginRepository;
     private final IMemberCommandRepository memberRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public TemplateService(UniqueIdService uniqueIdService,
                            IExecuteTemplateCommandRepository templateRepository,
                            IExecutePointCommandRepository executePointRepository, IPluginCommandRepository pluginRepository,
-                           IMemberCommandRepository memberRepository) {
+                           IMemberCommandRepository memberRepository, ApplicationEventPublisher eventPublisher) {
         this.uniqueIdService = uniqueIdService;
         this.templateRepository = templateRepository;
         this.executePointRepository = executePointRepository;
         this.pluginRepository = pluginRepository;
         this.memberRepository = memberRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * 插件集合发生变化时发布事件，由监听方在事务提交后通知 master 扇出刷新。
+     * 发布本身不影响插件的主流程，通知失败由 client 的定时轮询兜底
+     * */
+    private void publishPluginChanged(String reason) {
+        PluginChangedEvent event = new PluginChangedEvent();
+        event.setReason(reason);
+        eventPublisher.publishEvent(event);
     }
 
     public PageSize<ExecuteTemplateDto> getTemplatePage(String serviceId, Integer pageNo, Integer size, String name) {
@@ -326,6 +340,12 @@ public class TemplateService {
             boolean deletePlugin = pluginRepository.deletePlugin(batchTemplates.getExistPlugins().get(0));
             log.info("delete old plugin result={}", deletePlugin);
         }
+
+        //启用新插件与删除旧插件都改变了可用插件集合，合并成一次刷新
+        if (StringUtils.isNotBlank(batchTemplates.getPluginId())
+                || CollectionUtils.isNotEmpty(batchTemplates.getExistPlugins())) {
+            publishPluginChanged("enable");
+        }
         return handleResult;
     }
 
@@ -343,7 +363,11 @@ public class TemplateService {
     }
 
     public Boolean deletePlugin(String pluginId) {
-        return pluginRepository.deletePlugin(pluginId);
+        boolean result = pluginRepository.deletePlugin(pluginId);
+        if (result) {
+            publishPluginChanged("delete");
+        }
+        return result;
     }
 
     public List<ExecuteTemplateDto> getTemplatesByInvokeType(Integer invokeType) {

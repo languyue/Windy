@@ -13,7 +13,6 @@ import com.zj.contract.enums.DeployType;
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.exception.ExecuteException;
 import com.zj.common.utils.GitUtils;
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.pipeline.DeployParams;
 import com.zj.contract.pipeline.K8SAccessParams;
 import com.zj.contract.pipeline.SSHParams;
@@ -53,7 +52,8 @@ public class DeployTrigger implements INodeTrigger<DeployContext> {
 
     @Override
     public void triggerRun(DeployContext context, TaskNode taskNode) {
-        log.info("start run deploy context = {}", ContractJson.write(context));
+        log.info("start run deploy recordId={} envId={} deployType={} imageName={}",
+            taskNode.getRecordId(), context.getEnvId(), context.getDeployType(), context.getImageName());
         Function<DeployContext, DeployModeContext> function = functionMap.get(context.getDeployType());
         if (Objects.isNull(function)) {
             throw new ExecuteException("can not find deploy type");

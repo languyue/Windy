@@ -7,6 +7,12 @@ server:
       force: true
 
 spring:
+  task:
+    scheduling:
+      # 定时任务只做投递，不执行IO；两个日级扫描不能挤在默认的单线程里互相推迟
+      pool:
+        size: 2
+      thread-name-prefix: windy-schedule-
   mvc:
     view:
       prefix: /static/

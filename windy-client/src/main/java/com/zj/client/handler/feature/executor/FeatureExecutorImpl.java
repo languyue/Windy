@@ -22,6 +22,7 @@ import com.zj.plugin.loader.ExecuteDetailVo;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -47,18 +48,15 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
 
     private final IResultEventNotify resultEventNotify;
 
-    private final Executor featureExecutorPool;
-    private final Executor cleanDirtyPool;
+    private final Executor externalIoPool;
 
     public FeatureExecutorImpl(
             ExecuteStrategyFactory executeStrategyFactory, UniqueIdService uniqueIdService,
-            IResultEventNotify resultEventNotify, @Qualifier("featureExecutePool") Executor featureExecutorPool,
-            @Qualifier("cleanDirtyDataExecutePool") Executor cleanDirtyPool) {
+            IResultEventNotify resultEventNotify, @Qualifier("externalIoPool") Executor externalIoPool) {
         this.executeStrategyFactory = executeStrategyFactory;
         this.uniqueIdService = uniqueIdService;
         this.resultEventNotify = resultEventNotify;
-        this.featureExecutorPool = featureExecutorPool;
-        this.cleanDirtyPool = cleanDirtyPool;
+        this.externalIoPool = externalIoPool;
     }
 
     @Override
@@ -139,8 +137,8 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                     .status(ProcessStatus.exchange(status.get()))
                     .context(globalContext)
                     .params(featureHistory);
-            resultEventNotify.notifyEvent(resultEvent);
-        }, featureExecutorPool);
+            resultEventNotify.submit(resultEvent);
+        }, externalIoPool);
     }
 
     /**
@@ -157,14 +155,19 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         }
         FeatureExecuteContext newContext = OrikaUtil.convert(featureExecuteContext, FeatureExecuteContext.class);
         log.info("start run clean stage points");
-        CompletableFuture.runAsync(() -> cleanPoints.forEach(executePoint -> {
-            try {
-                log.info("start execute clean stage point={}", executePoint.getExecutorUnit().getName());
-                executeStrategyFactory.execute(executePoint, newContext);
-            } catch (Exception e) {
-                log.debug("execute clean stage point error {}", e.getMessage());
-            }
-        }), cleanDirtyPool);
+        try {
+            CompletableFuture.runAsync(() -> cleanPoints.forEach(executePoint -> {
+                try {
+                    log.info("start execute clean stage point={}", executePoint.getExecutorUnit().getName());
+                    executeStrategyFactory.execute(executePoint, newContext);
+                } catch (Exception e) {
+                    log.debug("execute clean stage point error {}", e.getMessage());
+                }
+            }), externalIoPool);
+        } catch (TaskRejectedException e) {
+            //清理是尽力而为，池满被拒绝时不能影响主流程的结果上报
+            log.warn("clean stage task rejected, skip clean recordId={}", newContext.getRecordId());
+        }
     }
 
     /**
@@ -203,7 +206,7 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                 .clientIp(IpUtils.getLocalIP())
                 .logId(featureParam.getLogId())
                 .status(ProcessStatus.exchange(executeRecord.getStatus())).params(executeRecord);
-        resultEventNotify.notifyEvent(resultEvent);
+        resultEventNotify.submit(resultEvent);
     }
 
     public FeatureHistoryPayload saveFeatureHistory(String featureId, String historyId, String taskId) {
@@ -217,7 +220,7 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         ResultEvent resultEvent = new ResultEvent().executeId(historyId)
                 .notifyType(NotifyType.CREATE_FEATURE_HISTORY)
                 .status(ProcessStatus.RUNNING).params(featureHistory);
-        resultEventNotify.notifyEvent(resultEvent);
+        resultEventNotify.submit(resultEvent);
         return featureHistory;
     }
 

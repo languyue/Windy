@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author guyuelan
@@ -44,6 +45,12 @@ public class UpdateFeatureHistoryEvent implements INotifyEvent {
         resultEvent);
     FeatureHistoryBO history = NotifyPayloadMapper.toFeatureHistoryBO(resultEvent);
     FeatureHistoryBO featureHistory = featureHistoryRepository.getFeatureHistory(history.getHistoryId());
+    if (Objects.isNull(featureHistory)) {
+      //CREATE 通知未到或失败时记录还不存在，直接更新会 NPE
+      log.warn("feature history is not exist, historyId={}", history.getHistoryId());
+      return false;
+    }
+
     boolean updateStatus = true;
     if (!ProcessStatus.isCompleteStatus(featureHistory.getExecuteStatus())) {
       log.info("feature history status completed, update historyId={}", history.getHistoryId());

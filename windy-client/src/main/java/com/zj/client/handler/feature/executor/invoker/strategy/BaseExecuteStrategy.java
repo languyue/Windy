@@ -1,6 +1,5 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.feature.exec.ExecutePointVo;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
@@ -69,8 +68,8 @@ public abstract class BaseExecuteStrategy implements IExecuteStrategy {
 
     //2 将全局变量配置给执行点
     interceptorProxy.beforeExecute(executorUnit, executeContext);
-    log.info("step 1 execute before interceptor service={} context={}", executorUnit.getService(),
-            ContractJson.write(executeContext.toMap()));
+    log.info("step 1 execute before interceptor service={} recordId={} contextSize={}",
+            executorUnit.getService(), executeContext.getRecordId(), executeContext.toMap().size());
 
     //3 调用方法执行
     Integer invokeType = Optional.ofNullable(executorUnit.getRelatedTemplate())
@@ -83,8 +82,8 @@ public abstract class BaseExecuteStrategy implements IExecuteStrategy {
 
     //4 将执行之后的响应结果添加到context中，方便后面用例使用
     interceptorProxy.afterExecute(executePoint, executeDetailVo, executeContext);
-    log.info("step 3 execute execute after interceptor service={} context={}", executorUnit.getService(),
-            ContractJson.write(executeContext.toMap()));
+    log.info("step 3 execute execute after interceptor service={} recordId={} contextSize={}",
+            executorUnit.getService(), executeContext.getRecordId(), executeContext.toMap().size());
 
     //5 下面开始对比
     List<CompareDefine> compareDefines = executePoint.getCompareDefines();

@@ -1,5 +1,8 @@
 package com.zj.master.schedule;
 
+import com.netflix.appinfo.InstanceInfo;
+import com.netflix.discovery.shared.Application;
+import com.netflix.eureka.registry.PeerAwareInstanceRegistry;
 import com.zj.remote.discover.DiscoverService;
 import com.zj.common.adapter.monitor.InstanceMonitor;
 import com.zj.common.utils.IpUtils;
@@ -11,8 +14,6 @@ import com.zj.master.dispatch.Dispatcher;
 import com.zj.master.infrastructure.lock.IScheduleLock;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
-import org.springframework.cloud.client.ServiceInstance;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -32,19 +33,26 @@ public class DispatchLogSchedule {
   public static final String RESUME_DISPATCH_LOG_SCHEDULE = "resume_dispatch_log_schedule";
   public static final int MAX_REDO_TIMEOUT = 1000 * 60 * 60;
 
+  /**
+   * 续约间隔 10 秒，连续 3 个周期没有心跳即判定节点死亡。
+   * 与 eureka.instance.lease-renewal-interval-in-seconds 对齐
+   * */
+  private static final long LEASE_EXPIRE_MILLIS = 30 * 1000L;
+
   private final IDispatchLogCommandRepository taskLogRepository;
   private final ISubDispatchLogCommandRepository subDispatchLogRepository;
-  private final DiscoveryClient discoveryClient;
+  private final PeerAwareInstanceRegistry instanceRegistry;
   private final InstanceMonitor instanceMonitor;
   private final Dispatcher dispatcher;
   private final IScheduleLock scheduleLock;
 
   public DispatchLogSchedule(IDispatchLogCommandRepository taskLogRepository,
-                             ISubDispatchLogCommandRepository subDispatchLogRepository, DiscoveryClient discoveryClient,
-                             InstanceMonitor instanceMonitor, Dispatcher dispatcher, IScheduleLock scheduleLock) {
+                             ISubDispatchLogCommandRepository subDispatchLogRepository,
+                             PeerAwareInstanceRegistry instanceRegistry, InstanceMonitor instanceMonitor,
+                             Dispatcher dispatcher, IScheduleLock scheduleLock) {
     this.taskLogRepository = taskLogRepository;
     this.subDispatchLogRepository = subDispatchLogRepository;
-    this.discoveryClient = discoveryClient;
+    this.instanceRegistry = instanceRegistry;
     this.instanceMonitor = instanceMonitor;
     this.dispatcher = dispatcher;
     this.scheduleLock = scheduleLock;
@@ -54,8 +62,9 @@ public class DispatchLogSchedule {
   public void scanTaskLog() {
     try {
       TraceUtils.initTrace();
-      if (instanceMonitor.isUnStable()) {
-        log.info("server is un stable, not start pipeline schedule");
+      //依赖的是其他 master 节点是否还在注册表里，用于接管它们遗留的执行中任务
+      if (instanceMonitor.isUnStable(DiscoverService.WINDY_MASTER)) {
+        log.info("master instance is not ready, not start resume dispatch log");
         return;
       }
 
@@ -120,12 +129,27 @@ public class DispatchLogSchedule {
                 log.getLockVersion())).collect(Collectors.toList());
   }
 
+  /**
+   * 当前仍存活的 master 节点 IP。
+   *
+   * <p>直读 Server 端注册表而不是 {@code DiscoveryClient}：后者的数据源是
+   * client 侧缓存，默认 30 秒才刷新一次，会把刚下线的节点当成仍存活。</p>
+   *
+   * <p>自我保护开启时崩溃节点不会被剔除、注册表里会一直留着，
+   * 所以再按最后一次心跳时间过滤一遍。</p>
+   * */
   private List<String> getCurrentMasterIpList() {
-    List<ServiceInstance> instances = discoveryClient.getInstances(DiscoverService.WINDY_MASTER);
-    if (CollectionUtils.isEmpty(instances)) {
+    //注册表按大写 appName 归档，getApplication 不做大小写转换
+    Application application = instanceRegistry.getApplication(
+        DiscoverService.WINDY_MASTER.toUpperCase(), false);
+    if (Objects.isNull(application)) {
       return Collections.emptyList();
     }
 
-    return instances.stream().map(ServiceInstance::getHost).collect(Collectors.toList());
+    long now = System.currentTimeMillis();
+    return application.getInstances().stream()
+        .filter(instance -> now - instance.getLeaseInfo().getRenewalTimestamp()
+            < LEASE_EXPIRE_MILLIS)
+        .map(InstanceInfo::getIPAddr).collect(Collectors.toList());
   }
 }

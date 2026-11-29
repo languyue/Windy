@@ -11,6 +11,7 @@ import com.zj.contract.dispatch.StopDispatch;
 import com.zj.contract.dispatch.StopDispatchResult;
 import com.zj.contract.rpc.MasterCollectDto;
 import com.zj.contract.rpc.NodeRecordStatus;
+import com.zj.contract.rpc.PluginCatalog;
 import com.zj.contract.rpc.PluginInfo;
 import com.zj.contract.rpc.ResponseMeta;
 import com.zj.contract.rpc.ResponseStatusModel;
@@ -24,7 +25,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,13 +51,16 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
             new ParameterizedTypeReference<ResponseMeta<StopDispatchResult>>() {};
     private static final ParameterizedTypeReference<ResponseStatusModel> TASK_STATUS =
             new ParameterizedTypeReference<ResponseStatusModel>() {};
-    private static final ParameterizedTypeReference<ResponseMeta<List<PluginInfo>>> META_PLUGIN_LIST =
-            new ParameterizedTypeReference<ResponseMeta<List<PluginInfo>>>() {};
+    private static final ParameterizedTypeReference<ResponseMeta<PluginCatalog>> META_PLUGIN_CATALOG =
+            new ParameterizedTypeReference<ResponseMeta<PluginCatalog>>() {};
+    private static final ParameterizedTypeReference<ResponseMeta<PluginInfo>> META_PLUGIN_CONTENT =
+            new ParameterizedTypeReference<ResponseMeta<PluginInfo>>() {};
     private static final ParameterizedTypeReference<ResponseMeta<MasterCollectDto>> META_MASTER_COLLECT =
             new ParameterizedTypeReference<ResponseMeta<MasterCollectDto>>() {};
     public static final String STOP_DISPATCH_TASK = "http://WindyMaster/v1/devops/dispatch/stop";
     public static final String MASTER_MONITOR_URL = "http://%s/v1/devops/master/instance";
     public static final String GET_PLUGIN_LIST = "http://WindyMaster/v1/devops/master/plugins";
+    public static final String GET_PLUGIN_CONTENT = "http://WindyMaster/v1/devops/master/plugins/%s";
     public static final String GET_FEATURE_TASK_STATUS = "http://WindyMaster/v1/devops/master/task/%s/status";
     private final DiscoverService discoverService;
 
@@ -124,9 +127,21 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
     }
 
     @Override
-    public List<PluginInfo> getAvailablePlugins() {
-        ResponseMeta<List<PluginInfo>> responseMeta = get(GET_PLUGIN_LIST, META_PLUGIN_LIST);
-        return Optional.ofNullable(responseMeta).map(ResponseMeta::getData).orElseGet(ArrayList::new);
+    public PluginCatalog getPluginCatalog() {
+        ResponseMeta<PluginCatalog> responseMeta = get(GET_PLUGIN_LIST, META_PLUGIN_CATALOG);
+        if (Objects.isNull(responseMeta) || Objects.isNull(responseMeta.getData())) {
+            //master 未给出有效响应时返回不可清理的空目录，client 本轮只跳过，不删除本地插件
+            log.warn("get plugin catalog failed, mark it as not cleanable");
+            return new PluginCatalog();
+        }
+        return responseMeta.getData();
+    }
+
+    @Override
+    public PluginInfo getPluginContent(String pluginName) {
+        String url = String.format(GET_PLUGIN_CONTENT, pluginName);
+        ResponseMeta<PluginInfo> responseMeta = get(url, META_PLUGIN_CONTENT);
+        return Optional.ofNullable(responseMeta).map(ResponseMeta::getData).orElse(null);
     }
 
     @Override

@@ -38,9 +38,28 @@ public class IpUtils {
   }
 
   /**
+   * 枚举网卡是系统调用，本机地址在进程生命周期内不会变化，只解析一次即可。
+   * 每个执行点、每次节点状态上报都会走到这里，不缓存等于把系统调用放大到请求量级。
+   */
+  private static volatile InetAddress cachedAddress;
+
+  /**
    * 此处使用的Eureka获取IP的方式
    * */
   private static InetAddress findFirstNonLoopbackAddress() {
+    InetAddress cached = cachedAddress;
+    if (cached != null) {
+      return cached;
+    }
+    InetAddress resolved = resolveFirstNonLoopbackAddress();
+    // 解析失败不写缓存，网络栈未就绪时下次调用还能重试
+    if (resolved != null) {
+      cachedAddress = resolved;
+    }
+    return resolved;
+  }
+
+  private static InetAddress resolveFirstNonLoopbackAddress() {
     InetAddress result = null;
     try {
       int lowest = Integer.MAX_VALUE;

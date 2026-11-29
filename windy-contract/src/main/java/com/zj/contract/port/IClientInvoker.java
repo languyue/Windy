@@ -58,4 +58,10 @@ public interface IClientInvoker {
      * @return 返回工具测试安装结果
      */
     List<ToolLoadResult> loadBuildTool(ToolVersionDto toolVersion);
+
+    /**
+     * 通知所有在线client立即拉取一次插件，用于插件变更后的实时生效。
+     * 推送只是加速手段，client的定时轮询仍然是最终一致性的保障。
+     */
+    void refreshPlugins();
 }

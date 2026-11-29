@@ -8,7 +8,6 @@ import com.zj.contract.enums.ProcessStatus;
 import com.zj.contract.feature.ExecutorUnit;
 import com.zj.contract.feature.exec.ExecutePointVo;
 import com.zj.contract.feature.exec.FeatureExecuteParam;
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.port.IClientInvoker;
 import com.zj.common.utils.IpUtils;
 import com.zj.common.utils.OrikaUtil;
@@ -247,7 +246,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
                 .filter(entry -> declareKeys.contains(entry.getKey()))
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> String.valueOf(entry.getValue())));
         boolean result = caseGlobalContextRepository.recoverContext(feature.getTestCaseId(), recoverValues);
-        log.info("batch recover global context result={} context={}", result, ContractJson.write(recoverValues));
+        log.info("batch recover global context result={} recoverSize={}", result, recoverValues.size());
     }
 
     @Override

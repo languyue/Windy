@@ -4,7 +4,9 @@ import com.alibaba.fastjson.JSON;
 import com.zj.client.entity.dto.MavenConfigDto;
 import com.zj.client.handler.pipeline.executer.notify.NodeStatusQueryLooper;
 import com.zj.common.adapter.monitor.collector.InstanceCollector;
+import com.zj.common.adapter.monitor.collector.PoolMetricsCollector;
 import com.zj.contract.monitor.PhysicsCollect;
+import com.zj.contract.monitor.ThreadPoolCollect;
 import com.zj.contract.rpc.ClientCollectDto;
 import com.zj.contract.service.ToolLoadResult;
 import com.zj.contract.service.ToolVersionDto;
@@ -30,9 +32,12 @@ public class ClientCollector {
     @Value("${windy.client.version}")
     private String clientVersion;
     private final NodeStatusQueryLooper nodeStatusQueryLooper;
+    private final PoolMetricsCollector poolMetricsCollector;
 
-    public ClientCollector(NodeStatusQueryLooper nodeStatusQueryLooper) {
+    public ClientCollector(NodeStatusQueryLooper nodeStatusQueryLooper,
+            PoolMetricsCollector poolMetricsCollector) {
         this.nodeStatusQueryLooper = nodeStatusQueryLooper;
+        this.poolMetricsCollector = poolMetricsCollector;
     }
 
     public ClientCollectDto getInstanceInfo() {
@@ -42,7 +47,21 @@ public class ClientCollector {
         Integer waitQuerySize = nodeStatusQueryLooper.getWaitQuerySize();
         clientCollectDto.setWaitQuerySize(waitQuerySize);
         clientCollectDto.setVersion(clientVersion);
+        clientCollectDto.setPoolCollect(collectPoolMetrics());
         return clientCollectDto;
+    }
+
+    /**
+     * 监控数据采集失败不能把整个实例信息接口带成 500：那样 console 的监控页会连
+     * cpu、内存、版本一起看不到，而池指标本来就是排障用的辅助信息
+     */
+    private ThreadPoolCollect collectPoolMetrics() {
+        try {
+            return poolMetricsCollector.collect();
+        } catch (Exception e) {
+            log.warn("collect thread pool metrics error", e);
+            return null;
+        }
     }
 
     public ToolLoadResult loadLocalToolVersion(ToolVersionDto toolVersionDto) {

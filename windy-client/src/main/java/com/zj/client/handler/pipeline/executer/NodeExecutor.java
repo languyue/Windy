@@ -111,7 +111,7 @@ public class NodeExecutor {
         .masterIP(node.getMasterIp())
         .clientIp(IpUtils.getLocalIP())
         .logId(node.getLogId());
-    resultEventNotify.notifyEvent(resultEvent);
+    resultEventNotify.submit(resultEvent);
   }
 
 

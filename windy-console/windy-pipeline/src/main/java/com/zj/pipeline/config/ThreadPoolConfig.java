@@ -16,11 +16,15 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Configuration
 public class ThreadPoolConfig {
 
+  /**
+   * git 推送事件触发的流水线执行。丢弃队列会把一次 push 对应的流水线静默吞掉，
+   * 所以队列满时直接拒绝，让上游（git 服务或调用方）感知到失败并重试
+   */
   @Bean("webHookExecutorPool")
   public Executor getWebHookExecutor() {
     WindyThreadPool windyThreadPool = new WindyThreadPool();
-    windyThreadPool.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardOldestPolicy());
-    windyThreadPool.setCorePoolSize(5);
+    windyThreadPool.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+    windyThreadPool.setCorePoolSize(10);
     windyThreadPool.setMaxPoolSize(20);
     windyThreadPool.setTimeout(600L);
     windyThreadPool.setAllowCoreThreadTimeOut(false);

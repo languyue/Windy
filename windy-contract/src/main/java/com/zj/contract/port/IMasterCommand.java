@@ -52,4 +52,12 @@ public interface IMasterCommand {
      * 删除用例执行历史
      */
     boolean deleteFeatureHistory(String historyId);
+
+    /**
+     * 告知 master 插件可用性发生了变化（启用/删除），
+     * 由 master 将“立即拉取一次插件”的指令扇出给所有在线 client。
+     *
+     * @return master 是否受理，不代表所有 client 已刷新完成
+     */
+    boolean notifyPluginChanged();
 }

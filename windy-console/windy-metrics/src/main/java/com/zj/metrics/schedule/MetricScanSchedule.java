@@ -8,6 +8,7 @@ import com.zj.domain.repository.metric.IMetricSourceQueryRepository;
 import com.zj.metrics.calculate.MetricParser;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -38,13 +39,18 @@ public class MetricScanSchedule {
         List<MetricSourceBO> metricSources = metricSourceRepository.loadYesterdaySourceData();
         List<MetricDefinitionBO> metricDefinitions = metricDefinitionRepository.getAllMetricDefinitions();
         metricDefinitions.forEach(metricDefinition -> {
-            CompletableFuture.supplyAsync(() -> metricParser.startParse(metricDefinition, metricSources), metricPool)
-                    .whenComplete((count, throwable) -> {
-                        log.info("handle metric definition={} complete count={}", metricDefinition.getMetricName(), count);
-                    }).exceptionally(throwable -> {
-                        log.error("handle metric definition={} error: ", metricDefinition.getMetricName(), throwable);
-                        return null;
-                    });
+            try {
+                CompletableFuture.supplyAsync(() -> metricParser.startParse(metricDefinition, metricSources), metricPool)
+                        .whenComplete((count, throwable) -> {
+                            log.info("handle metric definition={} complete count={}", metricDefinition.getMetricName(), count);
+                        }).exceptionally(throwable -> {
+                            log.error("handle metric definition={} error: ", metricDefinition.getMetricName(), throwable);
+                            return null;
+                        });
+            } catch (TaskRejectedException e) {
+                //池满时不能把后面所有定义一起丢掉
+                log.warn("metric parser pool is full, skip definition={}", metricDefinition.getMetricName());
+            }
         });
 
     }

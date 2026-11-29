@@ -97,14 +97,14 @@ public class MavenGenerator {
   private final GlobalEnvConfig globalEnvConfig;
   private final UniqueIdService uniqueIdService;
   private final IResultEventNotify resultEventNotify;
-  private final Executor generatePool;
+  private final Executor cpuBoundPool;
 
   public MavenGenerator(GlobalEnvConfig globalEnvConfig, UniqueIdService uniqueIdService,
-      IResultEventNotify resultEventNotify, @Qualifier("generatePool") Executor generatePool) {
+      IResultEventNotify resultEventNotify, @Qualifier("cpuBoundPool") Executor cpuBoundPool) {
     this.globalEnvConfig = globalEnvConfig;
     this.uniqueIdService = uniqueIdService;
     this.resultEventNotify = resultEventNotify;
-    this.generatePool = generatePool;
+    this.cpuBoundPool = cpuBoundPool;
     try {
       entityFtl = FreemarkerUtils.getInstance().getTemplate("Entity.ftl");
       serviceFtl = FreemarkerUtils.getInstance().getTemplate("Service.ftl");
@@ -117,7 +117,7 @@ public class MavenGenerator {
   public void startGenerate(GenerateParam generateDto) {
     String recordId = uniqueIdService.getUniqueId();
     saveGenerateRecord(generateDto, recordId);
-    CompletableFuture.runAsync(() -> runGenerate(generateDto, recordId), generatePool);
+    CompletableFuture.runAsync(() -> runGenerate(generateDto, recordId), cpuBoundPool);
   }
 
   private void saveGenerateRecord(GenerateParam generateDto, String recordId) {
@@ -134,7 +134,7 @@ public class MavenGenerator {
     ResultEvent resultEvent = new ResultEvent().executeId(recordId)
         .notifyType(NotifyType.CREATE_GENERATE_MAVEN).status(ProcessStatus.RUNNING)
         .params(generateRecordBO);
-    resultEventNotify.notifyEvent(resultEvent);
+    resultEventNotify.submit(resultEvent);
   }
 
   public void runGenerate(GenerateParam generateDto, String recordId) {
@@ -207,7 +207,7 @@ public class MavenGenerator {
     generateParam.setGenerateResult(messages);
     ResultEvent resultEvent = new ResultEvent().executeId(recordId)
         .notifyType(NotifyType.UPDATE_GENERATE_MAVEN).status(status).params(generateParam);
-    resultEventNotify.notifyEvent(resultEvent);
+    resultEventNotify.submit(resultEvent);
     recordMap.put(recordId, messages);
   }
 

@@ -1121,7 +1121,8 @@ CREATE TABLE `plugin_info` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `hash_value` varchar(64) DEFAULT NULL COMMENT '文件hash值',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_plugin_name_status` (`plugin_name`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

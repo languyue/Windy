@@ -5,7 +5,6 @@ import com.zj.contract.event.PipelineFinishedEvent;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.enums.PipelineType;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
-import com.zj.contract.json.ContractJson;
 import com.zj.master.entity.vo.NodeStatusChange;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -40,7 +39,8 @@ public class PublishEndListener implements IPipelineEndListener {
             return;
         }
 
-        log.info("pipeline info = {}", ContractJson.write(pipeline));
+        log.info("pipeline info pipelineId={} pipelineName={} pipelineType={}", pipeline.getPipelineId(),
+                pipeline.getPipelineName(), pipeline.getPipelineType());
         if (!Objects.equals(pipeline.getPipelineType(), PipelineType.PUBLISH.getType())
                 || !statusChange.getProcessStatus().isSuccess()) {
             return;

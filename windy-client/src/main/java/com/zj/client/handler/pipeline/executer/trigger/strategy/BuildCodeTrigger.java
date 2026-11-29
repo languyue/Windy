@@ -8,7 +8,6 @@ import com.zj.contract.pipeline.node.TaskNode;
 import com.zj.client.service.CodeBuildService;
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.pipeline.node.BuildCodeContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -35,7 +34,8 @@ public class BuildCodeTrigger implements INodeTrigger<BuildCodeContext> {
 
   @Override
   public void triggerRun(BuildCodeContext context, TaskNode taskNode) throws Exception {
-    log.info("start build code context = {}", ContractJson.write(context));
+    log.info("start build code recordId={} serviceName={} buildVersion={}", taskNode.getRecordId(),
+        context.getServiceName(), context.getBuildVersion());
     CodeBuildParamDto codeBuildParamDto = toBuildParam(context, taskNode.getRecordId());
     codeBuildService.buildCode(codeBuildParamDto, taskNode);
   }

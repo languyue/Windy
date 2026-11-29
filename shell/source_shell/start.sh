@@ -82,12 +82,13 @@ stop_existing_process_by_port() {
 # 启动 windy-starter
 stop_existing_process_by_port 9768
 echo "[1/3] 启动windy-console ..."
-sh ./console/start-console.sh $DB_HOST $DB_USERNAME $DB_PASSWORD $EUREKA_ZONE $TOKEN_SECRET
+# 参数必须加引号: 密码为空时未加引号会被 shell 丢弃, 导致后续参数整体左移
+sh ./console/start-console.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE" "$TOKEN_SECRET"
 
 # 启动 windy-master
 stop_existing_process_by_port 9888
 echo "[2/3] 启动 windy-master ..."
-sh ./master/start-master.sh $DB_HOST $DB_USERNAME $DB_PASSWORD $EUREKA_ZONE
+sh ./master/start-master.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE"
 
 # 启动 windy-client
 stop_existing_process_by_port 8070

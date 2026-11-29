@@ -1,15 +1,18 @@
 package com.zj.client.handler.feature.ability.kafka;
 
+import com.zj.client.utils.ExceptionUtils;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.plugin.loader.Feature;
 import com.zj.plugin.loader.FeatureDefine;
 import com.zj.plugin.loader.ParamValueType;
 import com.zj.plugin.loader.ParameterDefine;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.Header;
@@ -21,6 +24,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -32,34 +36,48 @@ import java.util.stream.Collectors;
 @Slf4j
 public class KafkaFeature implements Feature {
 
+  /**
+   * 关闭时最多等这么久：无参 close 会一直等到消息发完（delivery.timeout.ms 默认 120 秒），
+   * broker 不可达时会把用例线程卡死
+   */
+  private static final int CLOSE_TIMEOUT_SECONDS = 5;
+
   public ExecuteDetailVo startConsume(String address, String topic, String group) {
     ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
     saveRequestParam(executeDetailVo, address, topic, group);
 
-    KafkaConsumer<String, String> consumer = buildConsumer(address, topic, group);
-    ConsumerRecords<String, String> consumerRecords = consumer.poll(Duration.ofSeconds(100));
+    KafkaConsumer<String, String> consumer = null;
+    try {
+      consumer = buildConsumer(address, topic, group);
+      ConsumerRecords<String, String> consumerRecords = consumer.poll(Duration.ofSeconds(100));
 
-    List<KafkaResult> kafkaResults = new ArrayList<>();
-    Iterator<ConsumerRecord<String, String>> iterator = consumerRecords.iterator();
-    while (iterator.hasNext()) {
-      ConsumerRecord<String, String> next = iterator.next();
-      KafkaResult result = new KafkaResult();
-      result.setKey(next.key());
-      result.setTopic(next.topic());
-      result.setValue(next.value());
-      Map<String, String> headerMap = Arrays.stream(next.headers().toArray()).collect(
-          Collectors.toMap(Header::key,
-              header -> new String(header.value(), StandardCharsets.UTF_8)));
-      result.setHeader(headerMap);
-      kafkaResults.add(result);
+      List<KafkaResult> kafkaResults = new ArrayList<>();
+      Iterator<ConsumerRecord<String, String>> iterator = consumerRecords.iterator();
+      while (iterator.hasNext()) {
+        ConsumerRecord<String, String> next = iterator.next();
+        KafkaResult result = new KafkaResult();
+        result.setKey(next.key());
+        result.setTopic(next.topic());
+        result.setValue(next.value());
+        Map<String, String> headerMap = Arrays.stream(next.headers().toArray()).collect(
+            Collectors.toMap(Header::key,
+                header -> new String(header.value(), StandardCharsets.UTF_8)));
+        result.setHeader(headerMap);
+        kafkaResults.add(result);
 
-      log.info("get consume result ={} headers={} value={} topic={}", next.key(), next.headers(),
-          next.value(), next.topic());
+        log.info("get consume result ={} headers={} value={} topic={}", next.key(), next.headers(),
+            next.value(), next.topic());
+      }
+      executeDetailVo.setStatus(true);
+      executeDetailVo.setResBody(kafkaResults);
+      consumer.commitSync();
+    } catch (Exception e) {
+      executeDetailVo.setStatus(false);
+      executeDetailVo.setErrorMessage(ExceptionUtils.getSimplifyError(e));
+      log.error("startConsume invoke error", e);
+    } finally {
+      closeQuietly(consumer);
     }
-    executeDetailVo.setStatus(true);
-    executeDetailVo.setResBody(kafkaResults);
-    consumer.commitSync();
-    consumer.close();
     return executeDetailVo;
   }
 
@@ -71,24 +89,52 @@ public class KafkaFeature implements Feature {
     executeDetailVo.addRequestInfo("key" , key);
     executeDetailVo.addRequestInfo("value" , value);
     executeDetailVo.addRequestInfo("timeout" , timeout);
+    KafkaProducer<String, String> producer = null;
     try {
       Properties props = new Properties();
       props.put("bootstrap.servers", address);
       props.put("key.serializer", "org.apache.kafka.common.serialization.StringSerializer");
       props.put("value.serializer", "org.apache.kafka.common.serialization.StringSerializer");
 
-      KafkaProducer<String, String> producer = new KafkaProducer<String, String>(props);
+      producer = new KafkaProducer<String, String>(props);
       ProducerRecord<String, String> producerRecord = new ProducerRecord<>(topic, key, value);
       RecordMetadata recordMetadata = producer.send(producerRecord).get(timeout, TimeUnit.SECONDS);
       executeDetailVo.setStatus(true);
       executeDetailVo.setResBody(recordMetadata);
-      producer.close();
     } catch (Exception e) {
       executeDetailVo.setStatus(false);
-      executeDetailVo.setErrorMessage(e.getMessage());
+      executeDetailVo.setErrorMessage(ExceptionUtils.getSimplifyError(e));
       log.error("produceMessage invoke error", e);
+    } finally {
+      closeQuietly(producer);
     }
     return executeDetailVo;
+  }
+
+  /**
+   * Consumer/Producer 都必须在 finally 里关闭，否则 network 与 heartbeat 线程会永久驻留；
+   * 关闭失败只影响资源回收，不能覆盖已经拿到的执行结果
+   */
+  private void closeQuietly(Consumer<String, String> consumer) {
+    if (Objects.isNull(consumer)) {
+      return;
+    }
+    try {
+      consumer.close(Duration.ofSeconds(CLOSE_TIMEOUT_SECONDS));
+    } catch (Exception e) {
+      log.warn("close kafka consumer error={}", ExceptionUtils.getSimplifyError(e));
+    }
+  }
+
+  private void closeQuietly(Producer<String, String> producer) {
+    if (Objects.isNull(producer)) {
+      return;
+    }
+    try {
+      producer.close(Duration.ofSeconds(CLOSE_TIMEOUT_SECONDS));
+    } catch (Exception e) {
+      log.warn("close kafka producer error={}", ExceptionUtils.getSimplifyError(e));
+    }
   }
 
   private void saveRequestParam(ExecuteDetailVo executeDetailVo, String address, String topic,

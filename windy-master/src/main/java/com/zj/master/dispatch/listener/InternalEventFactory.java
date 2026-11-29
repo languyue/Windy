@@ -5,9 +5,10 @@ import java.util.List;
 
 import com.google.common.eventbus.SubscriberExceptionContext;
 import com.google.common.eventbus.SubscriberExceptionHandler;
-import com.zj.contract.json.ContractJson;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+
+import java.util.Objects;
 
 /**
  * @author guyuelan
@@ -30,7 +31,9 @@ public class InternalEventFactory {
   public static class  EventBusExceptionListener implements SubscriberExceptionHandler {
     @Override
     public void handleException(Throwable exception, SubscriberExceptionContext context) {
-      log.info("catch event bus exception event={}", ContractJson.write(context.getEvent()), exception);
+      Object event = context.getEvent();
+      log.info("catch event bus exception eventType={}",
+          Objects.isNull(event) ? null : event.getClass().getSimpleName(), exception);
     }
   }
 }

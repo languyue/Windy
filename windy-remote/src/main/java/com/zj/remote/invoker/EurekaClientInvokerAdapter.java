@@ -16,6 +16,7 @@ import okhttp3.Response;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,7 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
     private static final String DISPATCH_PIPELINE_TASK = "http://WindyClient/v1/client/dispatch/pipeline";
     private static final String DISPATCH_FEATURE_TASK = "http://WindyClient/v1/client/dispatch/feature";
     private static final String MASTER_NOTIFY_CLIENT_STOP = "http://%s/v1/client/task/stop";
+    private static final String CLIENT_REFRESH_PLUGINS = "http://%s/v1/client/plugins/refresh";
     public static final String CLIENT_MONITOR_URL = "http://%s/v1/devops/client/instance";
     private static final ParameterizedTypeReference<ResponseMeta<ToolLoadResult>> META_TOOL_LOAD_RESULT =
             new ParameterizedTypeReference<ResponseMeta<ToolLoadResult>>() {};
@@ -119,6 +121,19 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
             }
             return toolLoadResult;
         }).collect(Collectors.toList());
+    }
+
+    @Override
+    public void refreshPlugins() {
+        CompletableFuture.runAsync(() -> discoverService.getWindyClientInstances().parallelStream()
+                .forEach(serviceInstance -> {
+                    String url = String.format(CLIENT_REFRESH_PLUGINS, serviceInstance.getHost());
+                    log.info("notify client refresh plugin url={}", url);
+                    Response response = postWithIp(url, Collections.emptyMap());
+                    if (Objects.nonNull(response)) {
+                        response.close();
+                    }
+                }));
     }
 
     @Override

@@ -45,6 +45,13 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
     log.info("receive node record update event id = {} event={} status={}", resultEvent.getExecuteId(),
         resultEvent.getExecuteType(), resultEvent.getStatus());
     NodeRecordBO oldNodeRecord = nodeRecordRepository.getRecordById(resultEvent.getExecuteId());
+    if (Objects.isNull(oldNodeRecord)) {
+      //CREATE 通知未到或失败时记录还不存在，直接更新会 NPE；
+      //返回失败让 client 侧保留事件并按重试处理
+      log.warn("node record is not exist, recordId={}", resultEvent.getExecuteId());
+      return false;
+    }
+
     if (ProcessStatus.isCompleteStatus(oldNodeRecord.getStatus()) && !Objects.equals(
         ExecuteType.APPROVAL.name(), resultEvent.getExecuteType())) {
       //如果任务已经是完结状态，不能再更新记录

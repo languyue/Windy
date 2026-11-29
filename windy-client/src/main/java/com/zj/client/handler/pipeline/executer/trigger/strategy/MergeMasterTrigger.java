@@ -9,7 +9,6 @@ import com.zj.contract.pipeline.node.RefreshContext;
 import com.zj.contract.pipeline.node.TaskNode;
 import com.zj.client.handler.pipeline.git.IGitProcessor;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.pipeline.node.MergeMasterContext;
 import com.zj.common.exception.ApiException;
 import com.zj.common.utils.GitUtils;
@@ -32,11 +31,11 @@ import org.eclipse.jgit.transport.RemoteRefUpdate.Status;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.stereotype.Component;
 
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,7 +55,11 @@ public class MergeMasterTrigger implements INodeTrigger<MergeMasterContext> {
     public static final String MERGER_ERROR_TIPS = "merger error, find conflict files: ";
     public static final String REFS_HEADS = "refs/heads/";
     public static final String DELETE_BRANCH_FLAG = "1";
-    private final SimpleDateFormat dateFormat = new SimpleDateFormat("-yyyy-MM-dd");
+    /**
+     * tag 后缀的日期。SimpleDateFormat 非线程安全，多个流水线并发建 tag 会产生错乱的日期串
+     * */
+    private static final DateTimeFormatter TAG_DATE_FORMATTER =
+            DateTimeFormatter.ofPattern("-yyyy-MM-dd");
     private final IGitProcessor gitProcessor;
     private final GlobalEnvConfig globalEnvConfig;
     private final Map<String, MergeStatus> statusMap = new ConcurrentHashMap<>();
@@ -73,7 +76,8 @@ public class MergeMasterTrigger implements INodeTrigger<MergeMasterContext> {
 
     @Override
     public void triggerRun(MergeMasterContext context, TaskNode taskNode) {
-        log.info("start run merge code context = {}", ContractJson.write(context));
+        log.info("start run merge code recordId={} tagName={} mainBranch={}", taskNode.getRecordId(),
+            context.getTagName(), context.getMainBranch());
         statusMap.put(taskNode.getRecordId(), new MergeStatus(ProcessStatus.RUNNING.getType()));
         GitMeta gitMeta = OrikaUtil.convert(context, GitMeta.class);
         try {
@@ -117,7 +121,7 @@ public class MergeMasterTrigger implements INodeTrigger<MergeMasterContext> {
     private void createCodeTag(MergeMasterContext context, GitMeta gitMeta, Git git) {
         log.info("start create tag ={}", context.getTagName());
         try {
-            String date = dateFormat.format(new Date());
+            String date = TAG_DATE_FORMATTER.format(LocalDate.now());
             git.tag().setName(context.getTagName() + date).setMessage(context.getMessage()).call();
             git.push().setCredentialsProvider(getCredentialsProvider(gitMeta.getTokenName(),
                     gitMeta.getToken())).setPushTags().call();

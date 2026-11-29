@@ -6,7 +6,6 @@ import com.zj.client.handler.pipeline.build.CodeBuildContext;
 import com.zj.client.handler.pipeline.build.IBuildNotifyListener;
 import com.zj.client.handler.pipeline.build.ICodeBuilder;
 import com.zj.common.entity.WindyConstants;
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.enums.ToolType;
 import com.zj.common.exception.ApiException;
 import com.zj.contract.exception.ErrorCode;
@@ -57,7 +56,8 @@ public class JavaMavenBuilder implements ICodeBuilder {
   @Override
   public Integer build(CodeBuildContext context, IBuildNotifyListener notifyListener) {
     try {
-      log.info("start build java code = {}", ContractJson.write(context));
+      log.info("start build java code serviceName={} version={}", context.getServiceName(),
+          context.getVersion());
       return buildMaven(context, notifyListener::notifyMessage);
     } catch (Exception e) {
       log.info("execute maven error", e);

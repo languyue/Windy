@@ -1,6 +1,7 @@
 package com.zj.contract.rpc;
 
 import com.zj.contract.monitor.PhysicsCollect;
+import com.zj.contract.monitor.ThreadPoolCollect;
 import lombok.Data;
 
 /**
@@ -24,4 +25,9 @@ public class MasterCollectDto {
    * 分配任务正在处理的个数
    */
   private Integer taskCount;
+
+  /**
+   * 线程池运行明细。与 client 同构，master 的池里跑的是任务下发与特征处理
+   */
+  private ThreadPoolCollect poolCollect;
 }

@@ -48,7 +48,7 @@ public class FeatureTrigger implements INodeTrigger<FeatureContext> {
 
   @Override
   public void triggerRun(FeatureContext context, TaskNode taskNode) {
-    log.info("start run feature context={}", ContractJson.write(context));
+    log.info("start run feature recordId={} taskId={}", taskNode.getRecordId(), context.getTaskId());
     String taskId = context.getTaskId();
     DispatchTaskModel task = new DispatchTaskModel();
     task.setSourceIds(Collections.singletonList(taskId));
@@ -71,12 +71,15 @@ public class FeatureTrigger implements INodeTrigger<FeatureContext> {
     try {
       log.info("get refresh url ={}", refreshContext.getUrl());
       ResponseStatusModel responseStatusModel = masterInvoker.getFeatureTaskStatus(refreshContext.getRecordId());
-      log.info("get TestFeatureInvoker result={}", ContractJson.write(responseStatusModel));
       if (Objects.isNull(responseStatusModel)) {
+        log.info("get TestFeatureInvoker result recordId={} result=null", refreshContext.getRecordId());
         queryResponseModel.setStatus(ProcessStatus.FAIL.getType());
         queryResponseModel.setMessage(Collections.singletonList("request http error"));
         return queryResponseModel;
       }
+      log.info("get TestFeatureInvoker result recordId={} status={} percent={}", refreshContext.getRecordId(),
+          responseStatusModel.getStatus(),
+          Objects.isNull(responseStatusModel.getData()) ? null : responseStatusModel.getData().getPercent());
 
       return toQueryResponse(responseStatusModel);
     } catch (Exception e) {

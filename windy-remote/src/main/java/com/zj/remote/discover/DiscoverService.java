@@ -1,5 +1,6 @@
 package com.zj.remote.discover;
 
+import com.zj.common.adapter.discover.IInstanceDiscover;
 import com.zj.common.adapter.discover.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,7 @@ import java.util.stream.Collectors;
  * @since 2023/5/23
  */
 @Service
-public class DiscoverService {
+public class DiscoverService implements IInstanceDiscover {
 
   public static final String WINDY_MASTER = "WindyMaster";
   public static final String WINDY_Client = "WindyClient";
@@ -61,5 +62,10 @@ public class DiscoverService {
       serviceInstance.setHost(instance.getHost() + ":" + instance.getPort());
       return serviceInstance;
     }).collect(Collectors.toList());
+  }
+
+  @Override
+  public boolean hasInstance(String serviceId) {
+    return !discoveryClient.getInstances(serviceId).isEmpty();
   }
 }

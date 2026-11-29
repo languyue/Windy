@@ -24,6 +24,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import okhttp3.ResponseBody;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -57,7 +58,7 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
     }
 
     public void triggerRun(HttpContext context, TaskNode taskNode) throws IOException {
-        log.info("start run http executor context={}", ContractJson.write(context));
+        log.info("start run http executor recordId={} url={}", taskNode.getRecordId(), context.getUrl());
         Map<String, Object> param = Optional.ofNullable(context.getBody())
                 .map(HashMap::new).orElseGet(HashMap::new);
         param.put(RECORD_ID, taskNode.getRecordId());
@@ -65,9 +66,12 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
         Map<String, String> headers = Optional.ofNullable(context.getHeaders()).orElseGet(HashMap::new);
         Request request =
                 new Request.Builder().url(context.getUrl()).post(requestBody).headers(Headers.of(headers)).build();
-        Response response = okHttpClient.newCall(request).execute();
-        if (!response.isSuccessful()) {
-            throw new ExecuteException(response.body().string());
+        //不读 body 也必须关闭 response，否则连接不会还给连接池，每次触发都新开一条 TCP
+        try (Response response = okHttpClient.newCall(request).execute()) {
+            if (!response.isSuccessful()) {
+                ResponseBody responseBody = response.body();
+                throw new ExecuteException(Objects.isNull(responseBody) ? response.message() : responseBody.string());
+            }
         }
     }
 
@@ -93,19 +97,20 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
             Map<String, String> headers = Optional.ofNullable(refreshContext.getHeaders()).orElseGet(HashMap::new);
             Request request =
                     new Request.Builder().url(refreshContext.getUrl()).get().headers(Headers.of(headers)).build();
-            Response response = okHttpClient.newCall(request).execute();
-            String result = response.body().string();
-            Map<String, Object> resultMap = ContractJson.readMap(result);
-            CompareResult compareResult = handleCompare(resultMap, refreshContext.getLoopExpression());
-            QueryResponseModel queryResponseModel = new QueryResponseModel();
-            queryResponseModel.setData(resultMap);
-            if (Objects.nonNull(compareResult) && compareResult.isCompareSuccess()) {
-                queryResponseModel.setStatus(ProcessStatus.RUNNING.getType());
+            try (Response response = okHttpClient.newCall(request).execute()) {
+                String result = response.body().string();
+                Map<String, Object> resultMap = ContractJson.readMap(result);
+                CompareResult compareResult = handleCompare(resultMap, refreshContext.getLoopExpression());
+                QueryResponseModel queryResponseModel = new QueryResponseModel();
+                queryResponseModel.setData(resultMap);
+                if (Objects.nonNull(compareResult) && compareResult.isCompareSuccess()) {
+                    queryResponseModel.setStatus(ProcessStatus.RUNNING.getType());
+                    return queryResponseModel;
+                }
+                queryResponseModel.setStatus(response.isSuccessful() ? ProcessStatus.SUCCESS.getType() :
+                        ProcessStatus.FAIL.getType());
                 return queryResponseModel;
             }
-            queryResponseModel.setStatus(response.isSuccessful() ? ProcessStatus.SUCCESS.getType() :
-                    ProcessStatus.FAIL.getType());
-            return queryResponseModel;
         } catch (IOException e) {
             log.error("request http error", e);
         }

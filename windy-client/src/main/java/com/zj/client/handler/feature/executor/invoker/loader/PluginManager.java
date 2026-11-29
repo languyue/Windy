@@ -14,6 +14,9 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -33,6 +36,11 @@ public class PluginManager {
 
   public static final String PLUGIN_PATH = "plugins";
   public static final String PLUGINS_PATH_FORMAT = "file:%s/" + PLUGIN_PATH + "/*.jar";
+
+  /**
+   * 下载中的临时文件后缀，以 .jar 结尾的才是可加载插件，临时文件不会被扫描到
+   * */
+  private static final String TEMP_FILE_SUFFIX = ".download";
 
   private final GlobalEnvConfig globalEnvConfig;
 
@@ -167,21 +175,34 @@ public class PluginManager {
   }
 
   /**
-   * 落盘jar字节
+   * 落盘jar字节，先写同目录临时文件再原子替换，避免类加载器读到写了一半的jar
    *
    * @return true表示文件已写入，写失败的插件下一轮会因指纹仍不匹配而自动重试
    * */
   public boolean saveJarPlugin(PluginInfo plugin) {
     File jarPath = new File(pluginDir() + File.separator + plugin.getPluginName());
+    File tempFile = new File(jarPath.getPath() + TEMP_FILE_SUFFIX);
     try {
       FileUtils.createParentDirectories(jarPath);
-      FileUtils.writeByteArrayToFile(jarPath, plugin.getFileData());
+      FileUtils.writeByteArrayToFile(tempFile, plugin.getFileData());
+      moveAtomically(tempFile, jarPath);
       //文件已变，作废记忆化的指纹
       md5Cache.remove(plugin.getPluginName());
       return true;
     } catch (Exception e) {
       log.error("save jar file error, path={}", jarPath.getPath(), e);
+      FileUtils.deleteQuietly(tempFile);
       return false;
+    }
+  }
+
+  private void moveAtomically(File source, File target) throws IOException {
+    try {
+      Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE);
+    } catch (AtomicMoveNotSupportedException e) {
+      //部分文件系统不支持原子移动，退化为覆盖写
+      log.warn("atomic move not supported, fallback to replace, path={}", target.getPath());
+      Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
   }
 }

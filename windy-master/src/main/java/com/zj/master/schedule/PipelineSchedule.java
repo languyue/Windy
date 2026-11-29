@@ -1,6 +1,7 @@
 package com.zj.master.schedule;
 
-import com.zj.common.adapter.monitor.InstanceMonitor;
+import com.zj.common.adapter.discover.IInstanceDiscover;
+import com.zj.remote.discover.DiscoverService;
 import com.zj.contract.dispatch.DispatchTaskModel;
 import com.zj.contract.pipeline.PipelineConfig;
 import com.zj.contract.enums.LogType;
@@ -40,18 +41,18 @@ public class PipelineSchedule implements CommandLineRunner {
     private final IPipelineQueryRepository pipelineRepository;
     private final TaskScheduler taskScheduler;
     private final TaskLogService taskLogService;
-    private final InstanceMonitor instanceMonitor;
+    private final IInstanceDiscover instanceDiscover;
 
     private final Map<String, ScheduleHolder> scheduledMap = new ConcurrentHashMap<>();
 
     public PipelineSchedule(IScheduleLock lockRepository,
                             IPipelineQueryRepository pipelineRepository, TaskScheduler taskScheduler,
-                            TaskLogService taskLogService, InstanceMonitor instanceMonitor) {
+                            TaskLogService taskLogService, IInstanceDiscover instanceDiscover) {
         this.lockRepository = lockRepository;
         this.pipelineRepository = pipelineRepository;
         this.taskScheduler = taskScheduler;
         this.taskLogService = taskLogService;
-        this.instanceMonitor = instanceMonitor;
+        this.instanceDiscover = instanceDiscover;
     }
 
     /**
@@ -59,11 +60,7 @@ public class PipelineSchedule implements CommandLineRunner {
      * */
     @Scheduled(cron = "0 0/5 * * * ?")
     public void scanTaskLog() {
-        if (instanceMonitor.isUnStable()) {
-            log.info("server is unstable, not start pipeline schedule");
-            return;
-        }
-
+        // 这里只做 DB 读取和 cron 注册，不需要 client 在线；对端存活在触发派发时再判断
         log.debug("start scan schedule pipeline");
         loadSchedulePipeline();
     }
@@ -92,6 +89,13 @@ public class PipelineSchedule implements CommandLineRunner {
                 ScheduledFuture<?> scheduledFuture = taskScheduler.schedule(() -> {
                     if (!lockRepository.tryLock(PIPELINE_SCHEDULE)) {
                         log.info("pipeline do not have lock pipelineId={}", pipeline.getPipelineId());
+                        return;
+                    }
+                    // 注册 cron 时 client 可能还没启动，但真到触发时刻必须有节点在线，
+                    // 否则会在没有执行者的情况下建出历史记录，流水线永久停在 RUNNING
+                    if (!instanceDiscover.hasInstance(DiscoverService.WINDY_Client)) {
+                        log.warn("no client online, skip scheduled pipeline pipelineId={}",
+                                pipeline.getPipelineId());
                         return;
                     }
                     log.info("start dispatch pipeline task pipelineId={}", pipeline.getPipelineId());

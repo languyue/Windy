@@ -14,7 +14,6 @@ import com.zj.contract.feature.CompareResult;
 import com.zj.contract.feature.ExecutePointDto;
 import com.zj.contract.feature.ExecutorUnit;
 import com.zj.contract.feature.FeatureResponse;
-import com.zj.contract.json.ContractJson;
 import com.zj.common.enums.CompareType;
 import com.zj.common.enums.TemplateType;
 import com.zj.plugin.loader.ExecuteDetailVo;
@@ -61,7 +60,8 @@ public class IFExecuteStrategy extends BaseExecuteStrategy {
     @Override
     public List<FeatureResponse> execute(ExecutePointVo executePoint, FeatureExecuteContext featureExecuteContext) {
         Map<String, Object> contextMap = featureExecuteContext.toMap();
-        log.info("start execute IFExecuteStrategy context={}", ContractJson.write(contextMap));
+        log.info("start execute IFExecuteStrategy recordId={} contextSize={}",
+            featureExecuteContext.getRecordId(), contextMap.size());
         ExecutorUnit executorUnit = executePoint.getExecutorUnit();
         boolean result;
         String ognl = executorUnit.getService();

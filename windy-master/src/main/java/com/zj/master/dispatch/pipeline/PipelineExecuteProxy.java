@@ -18,7 +18,6 @@ import com.zj.master.dispatch.pipeline.intercept.INodeExecuteInterceptor;
 import com.zj.master.entity.vo.NodeStatusChange;
 import com.zj.contract.pipeline.node.RequestContext;
 import com.zj.contract.pipeline.node.TaskNode;
-import com.zj.contract.json.ContractJson;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -67,7 +66,9 @@ public class PipelineExecuteProxy implements IStopEventListener {
     }
 
     public void runTask(PipelineTask pipelineTask) {
-        log.info("start run task ={}", ContractJson.write(pipelineTask));
+        log.info("start run task historyId={} pipelineId={} taskNodeSize={}", pipelineTask.getHistoryId(),
+            pipelineTask.getPipelineId(),
+            Objects.isNull(pipelineTask.getTaskNodes()) ? 0 : pipelineTask.getTaskNodes().size());
         pipelineTaskMap.put(pipelineTask.getHistoryId(), pipelineTask);
         runTaskNodeFromPipeline(pipelineTask);
     }

@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: WindyClient
+  task:
+    scheduling:
+      # 定时任务只做投递，不执行IO；显式声明避免沿用默认的单线程调度池
+      pool:
+        size: 2
+      thread-name-prefix: windy-schedule-
 
 eureka:
   instance:
@@ -33,8 +39,8 @@ eureka:
     # client维持与server的心跳线程数
     heartbeat-executor-thread-pool-size: 2
     # client本地缓存清单更新间隔，默认30秒.
-    # client每隔30秒，向server请求可用服务清单。对于API网关类应用，可以适当降低时间间隔
-    registry-fetch-interval-seconds: 30
+    # 启动后看到 master 实例的延迟直接由它决定，调小到 5 秒让就绪判断快速生效
+    registry-fetch-interval-seconds: 5
     service-url:
       defaultZone: ${EUREKA_ZONE}
 

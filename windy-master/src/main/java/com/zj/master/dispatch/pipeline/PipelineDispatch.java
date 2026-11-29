@@ -6,7 +6,6 @@ import com.zj.contract.enums.ProcessStatus;
 import com.zj.common.adapter.uuid.UniqueIdService;
 import com.zj.contract.dispatch.DispatchTaskModel;
 import com.zj.contract.dispatch.PipelineDispatchResult;
-import com.zj.contract.json.ContractJson;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.entity.bo.log.SubDispatchLogBO;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
@@ -169,7 +168,8 @@ public class PipelineDispatch implements IDispatchExecutor {
 
 
   private TaskNode buildTaskNode(PipelineNodeBO pipelineNode, String historyId, String serviceId) {
-    log.info("start build taskNode ={}", ContractJson.write(pipelineNode));
+    log.info("start build taskNode nodeId={} nodeName={} historyId={} serviceId={}",
+        pipelineNode.getNodeId(), pipelineNode.getNodeName(), historyId, serviceId);
     TaskNode taskNode = new TaskNode();
     taskNode.setNodeId(pipelineNode.getNodeId());
     taskNode.setName(pipelineNode.getNodeName());

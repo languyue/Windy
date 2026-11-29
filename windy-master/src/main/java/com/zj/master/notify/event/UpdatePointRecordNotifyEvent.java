@@ -54,7 +54,13 @@ public class UpdatePointRecordNotifyEvent implements INotifyEvent {
         //如果用例状态已经是失败状态则不需要处理
         String historyId = executeRecordBO.getHistoryId();
         FeatureHistoryBO featureHistory = historyRepository.getFeatureHistory(historyId);
-        if (ProcessStatus.exchange(featureHistory.getExecuteStatus()).isFailStatus()) {
+        if (Objects.isNull(featureHistory)) {
+            log.warn("feature history is not exist, historyId={}", historyId);
+            return;
+        }
+
+        ProcessStatus historyStatus = ProcessStatus.exchange(featureHistory.getExecuteStatus());
+        if (Objects.nonNull(historyStatus) && historyStatus.isFailStatus()) {
             return;
         }
 

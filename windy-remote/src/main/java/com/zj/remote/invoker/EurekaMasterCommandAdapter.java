@@ -32,6 +32,7 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
     private static final String DELETE_NODE_RECORDS = "http://WindyMaster/v1/devops/master/command/node-record";
     private static final String DELETE_TASK_RECORD = "http://WindyMaster/v1/devops/master/command/task-record/%s";
     private static final String DELETE_FEATURE_HISTORY = "http://WindyMaster/v1/devops/master/command/feature-history/%s";
+    private static final String REFRESH_PLUGINS = "http://WindyMaster/v1/devops/master/plugins/refresh";
 
     private static final ParameterizedTypeReference<ResponseMeta<Boolean>> META_BOOLEAN =
             new ParameterizedTypeReference<ResponseMeta<Boolean>>() {};
@@ -77,6 +78,11 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
     @Override
     public boolean deleteFeatureHistory(String historyId) {
         return deleteBoolean(String.format(DELETE_FEATURE_HISTORY, historyId));
+    }
+
+    @Override
+    public boolean notifyPluginChanged() {
+        return postBoolean(REFRESH_PLUGINS, null);
     }
 
     private boolean postBoolean(String url, Object body) {

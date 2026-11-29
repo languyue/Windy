@@ -14,6 +14,7 @@ import com.zj.plugin.loader.IAsyncNotifyListener;
 import com.zj.plugin.loader.ParameterDefine;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.ConstructorUtils;
 import org.apache.commons.lang3.reflect.MethodUtils;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -33,6 +35,12 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class MethodInvoke implements IExecuteInvoker {
 
+    private static final String BIND_LISTENER_METHOD = "bindListener";
+
+    private static final Class<?>[] BIND_LISTENER_PARAM_TYPES = {IAsyncNotifyListener.class};
+
+    private static final Object[] EMPTY_ARGS = new Object[0];
+
     /**
      * 执行类与实例的缓存，key统一为执行类全名
      * 插件重载时整体替换引用，读侧取局部变量快照，避免重建窗口期读不到实例
@@ -43,6 +51,12 @@ public class MethodInvoke implements IExecuteInvoker {
      * 记录来源于插件的key，重载时只清理插件部分，保留Class.forName兜底缓存
      * */
     private volatile Set<String> pluginSources = Collections.emptySet();
+
+    /**
+     * 反射方法缓存。每个执行点都靠 MethodUtils 全量扫描方法表来匹配重载方法太浪费，
+     * (类, 方法名, 参数类型) 在插件不重载时是不变的
+     * */
+    private volatile Map<MethodKey, Method> methodCache = new ConcurrentHashMap<>();
 
     private final PluginManager pluginManager;
 
@@ -93,6 +107,8 @@ public class MethodInvoke implements IExecuteInvoker {
 
         instanceMap = newMap;
         pluginSources = newSources;
+        //Method强引用着上一轮插件的Class，不换表整个插件ClassLoader都回收不掉
+        methodCache = new ConcurrentHashMap<>();
         log.info("plugin instance map refreshed, plugin size={}", newSources.size());
         return true;
     }
@@ -136,7 +152,15 @@ public class MethodInvoke implements IExecuteInvoker {
             }
             bindListenerIfNeed(notifyListener, instance);
             log.info("start invoke obj = {}", instance.getClass().getName());
-            return MethodUtils.invokeMethod(instance, executorUnit.getMethod(), objects);
+            Object[] args = Objects.isNull(objects) ? EMPTY_ARGS : objects;
+            //按运行时参数类型匹配方法与 MethodUtils.invokeMethod 的规则一致，只是把结果缓存下来
+            Method method = findMethod(instance.getClass(), executorUnit.getMethod(),
+                    ClassUtils.toClass(args));
+            if (Objects.isNull(method)) {
+                throw new NoSuchMethodException("No such accessible method: " + executorUnit.getMethod()
+                        + "() on object: " + instance.getClass().getName());
+            }
+            return method.invoke(instance, args);
         } catch (Exception e) {
             log.error("invoke method error", e);
             String stringBuilder =
@@ -153,14 +177,70 @@ public class MethodInvoke implements IExecuteInvoker {
         }
     }
 
-    private void bindListenerIfNeed(IAsyncNotifyListener notifyListener, Object instance) throws NoSuchMethodException, IllegalAccessException, InvocationTargetException {
+    private void bindListenerIfNeed(IAsyncNotifyListener notifyListener, Object instance)
+            throws IllegalAccessException, InvocationTargetException {
         if (Objects.isNull(notifyListener)) {
             return;
         }
-        String bindMethodName = "bindListener";
-        Method method = MethodUtils.getMatchingMethod(instance.getClass(), bindMethodName, IAsyncNotifyListener.class);
+        //插件没有声明bindListener时同样会每次白扫一遍方法表，一并走缓存
+        Method method = findMethod(instance.getClass(), BIND_LISTENER_METHOD, BIND_LISTENER_PARAM_TYPES);
         if (Objects.nonNull(method)) {
-            MethodUtils.invokeMethod(instance, bindMethodName, notifyListener);
+            method.invoke(instance, notifyListener);
+        }
+    }
+
+    /**
+     * 先查方法缓存，未命中时做一次完整的参数类型匹配；找不到返回null，由调用方决定如何报错
+     * */
+    private Method findMethod(Class<?> targetClass, String methodName, Class<?>[] parameterTypes) {
+        MethodKey key = new MethodKey(targetClass, methodName, parameterTypes);
+        Map<MethodKey, Method> cache = methodCache;
+        Method method = cache.get(key);
+        if (Objects.nonNull(method)) {
+            return method;
+        }
+        method = MethodUtils.getMatchingAccessibleMethod(targetClass, methodName, parameterTypes);
+        if (Objects.nonNull(method)) {
+            cache.putIfAbsent(key, method);
+        }
+        return method;
+    }
+
+    /**
+     * 方法缓存的键。目标类直接参与相等判断，不同ClassLoader加载的同名类不会串用彼此的方法
+     * */
+    private static final class MethodKey {
+
+        private final Class<?> targetClass;
+        private final String methodName;
+        private final Class<?>[] parameterTypes;
+        private final int hashCode;
+
+        private MethodKey(Class<?> targetClass, String methodName, Class<?>[] parameterTypes) {
+            this.targetClass = targetClass;
+            this.methodName = methodName;
+            this.parameterTypes = parameterTypes;
+            this.hashCode = 31 * (31 * targetClass.hashCode() + methodName.hashCode())
+                    + Arrays.hashCode(parameterTypes);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof MethodKey)) {
+                return false;
+            }
+            MethodKey other = (MethodKey) o;
+            return hashCode == other.hashCode && Objects.equals(targetClass, other.targetClass)
+                    && Objects.equals(methodName, other.methodName)
+                    && Arrays.equals(parameterTypes, other.parameterTypes);
+        }
+
+        @Override
+        public int hashCode() {
+            return hashCode;
         }
     }
 

@@ -1,6 +1,5 @@
 package com.zj.feature.service;
 
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.feature.CompareDefine;
 import com.zj.common.enums.CompareType;
 import com.zj.common.enums.ExecuteType;
@@ -192,7 +191,7 @@ public class FeatureService {
         }
 
         List<FeatureInfoBO> featureList = featureRepository.queryFeatureList(copyCaseFeature.getFeatureIds());
-        log.info("get feature list ={}", ContractJson.write(featureList));
+        log.info("get feature list size={}", featureList.size());
 
         //1 先复制用例
         Long currentTime = System.currentTimeMillis();
@@ -221,7 +220,7 @@ public class FeatureService {
         Map<String, List<ExecutePointBO>> pointGroupMap =
                 executePointList.stream().collect(Collectors.groupingBy(ExecutePointBO::getFeatureId,
                         Collectors.toList()));
-        log.info("get groupBy points={}", ContractJson.write(pointGroupMap));
+        log.info("get groupBy points featureSize={}", pointGroupMap.size());
 
         //将获取到的执行点根据featureId映射关系重新设置一次
         List<ExecutePointBO> newExecutePoints = pointGroupMap.keySet().stream().map(oldId -> {
@@ -245,7 +244,7 @@ public class FeatureService {
             config.setId(null);
         });
         Integer addConfigCount = testCaseConfigService.addCaseConfigs(caseConfigs);
-        log.info("copy global count={} configs={}",addConfigCount, ContractJson.write(caseConfigs));
+        log.info("copy global count={} configSize={}", addConfigCount, caseConfigs.size());
         return addConfigCount > 0;
     }
 

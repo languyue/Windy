@@ -10,7 +10,6 @@ import com.zj.contract.dispatch.StopDispatchResult;
 import com.zj.contract.enums.LogType;
 import com.zj.contract.enums.ProcessStatus;
 import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.json.ContractJson;
 import com.zj.common.utils.IpUtils;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
@@ -48,7 +47,8 @@ public class TaskLogService {
   }
 
   public DispatchResult createTask(DispatchTaskModel task) {
-    log.info("receive task detail ={}", ContractJson.write(task));
+    log.info("receive task sourceName={} type={} sourceIdSize={}", task.getSourceName(),
+        task.getType(), sourceIdSize(task));
     return doCreateTask(task);
   }
 
@@ -62,7 +62,8 @@ public class TaskLogService {
       log.info("feature task type invalid type={}", task.getType());
       return FeatureDispatchResult.rejected("任务类型必须是FEATURE或FEATURE_TASK");
     }
-    log.info("receive feature task detail ={}", ContractJson.write(task));
+    log.info("receive feature task sourceName={} type={} sourceIdSize={}", task.getSourceName(),
+        task.getType(), sourceIdSize(task));
     return toFeatureResult(doCreateTask(task));
   }
 
@@ -71,7 +72,8 @@ public class TaskLogService {
    */
   public PipelineDispatchResult createPipelineTask(DispatchTaskModel task) {
     task.setType(LogType.PIPELINE.getType());
-    log.info("receive pipeline task detail ={}", ContractJson.write(task));
+    log.info("receive pipeline task sourceName={} type={} sourceIdSize={}", task.getSourceName(),
+        task.getType(), sourceIdSize(task));
     return toPipelineResult(doCreateTask(task));
   }
 
@@ -80,8 +82,13 @@ public class TaskLogService {
    */
   public GenerateDispatchResult createGenerateTask(DispatchTaskModel task) {
     task.setType(LogType.GENERATE.getType());
-    log.info("receive generate task detail ={}", ContractJson.write(task));
+    log.info("receive generate task sourceName={} type={} sourceIdSize={}", task.getSourceName(),
+        task.getType(), sourceIdSize(task));
     return toGenerateResult(doCreateTask(task));
+  }
+
+  private static int sourceIdSize(DispatchTaskModel task) {
+    return Objects.isNull(task.getSourceIds()) ? 0 : task.getSourceIds().size();
   }
 
   private DispatchResult doCreateTask(DispatchTaskModel task) {

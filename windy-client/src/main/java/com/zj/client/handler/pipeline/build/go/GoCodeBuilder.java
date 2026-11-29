@@ -4,7 +4,6 @@ import com.zj.client.handler.pipeline.build.CodeBuildContext;
 import com.zj.client.handler.pipeline.build.IBuildNotifyListener;
 import com.zj.client.handler.pipeline.build.ICodeBuilder;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.contract.json.ContractJson;
 import com.zj.contract.enums.ToolType;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
@@ -32,7 +31,8 @@ public class GoCodeBuilder implements ICodeBuilder {
 
     @Override
     public Integer build(CodeBuildContext context, IBuildNotifyListener notifyListener) {
-        log.info("start build go code = {}", ContractJson.write(context));
+        log.info("start build go code serviceName={} version={}", context.getServiceName(),
+                context.getVersion());
         File targetFile = new File(context.getBuildFile());
         String buildFilePath = context.getTargetDir() + File.separator + "go_build.sh";
         notifyListener.notifyMessage("执行构建文件目录:" + buildFilePath);
