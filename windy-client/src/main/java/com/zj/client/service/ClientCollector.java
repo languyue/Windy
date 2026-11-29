@@ -3,6 +3,8 @@ package com.zj.client.service;
 import com.alibaba.fastjson.JSON;
 import com.zj.client.entity.dto.MavenConfigDto;
 import com.zj.client.handler.pipeline.executer.notify.NodeStatusQueryLooper;
+import com.zj.client.handler.pipeline.executer.trigger.strategy.WaitTrigger;
+import com.zj.common.adapter.monitor.collector.ClientUsageCalculator;
 import com.zj.common.adapter.monitor.collector.InstanceCollector;
 import com.zj.common.adapter.monitor.collector.PoolMetricsCollector;
 import com.zj.contract.monitor.PhysicsCollect;
@@ -33,11 +35,13 @@ public class ClientCollector {
     private String clientVersion;
     private final NodeStatusQueryLooper nodeStatusQueryLooper;
     private final PoolMetricsCollector poolMetricsCollector;
+    private final WaitTrigger waitTrigger;
 
     public ClientCollector(NodeStatusQueryLooper nodeStatusQueryLooper,
-            PoolMetricsCollector poolMetricsCollector) {
+            PoolMetricsCollector poolMetricsCollector, WaitTrigger waitTrigger) {
         this.nodeStatusQueryLooper = nodeStatusQueryLooper;
         this.poolMetricsCollector = poolMetricsCollector;
+        this.waitTrigger = waitTrigger;
     }
 
     public ClientCollectDto getInstanceInfo() {
@@ -46,8 +50,14 @@ public class ClientCollector {
         clientCollectDto.setPhysics(physics);
         Integer waitQuerySize = nodeStatusQueryLooper.getWaitQuerySize();
         clientCollectDto.setWaitQuerySize(waitQuerySize);
+        Integer waitNodeSize = waitTrigger.getWaitSize();
+        clientCollectDto.setWaitNodeSize(waitNodeSize);
         clientCollectDto.setVersion(clientVersion);
-        clientCollectDto.setPoolCollect(collectPoolMetrics());
+        ThreadPoolCollect poolCollect = collectPoolMetrics();
+        clientCollectDto.setPoolCollect(poolCollect);
+        //使用率在这里算完，console 只负责展示：百分比口径一旦散到多个端就会各算各的
+        clientCollectDto.setUsage(
+                ClientUsageCalculator.calculate(poolCollect, waitQuerySize, waitNodeSize));
         return clientCollectDto;
     }
 

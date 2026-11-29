@@ -48,15 +48,37 @@ public class WaitTrigger implements INodeTrigger<WaitContext> {
     log.info("start run wait recordId={} waitTime={}", taskNode.getRecordId(), context.getWaitTime());
     //latch 同步注册，避免状态轮询先于异步任务执行时读不到
     CountDownLatch countDownLatch = new CountDownLatch(1);
-    countDownMap.put(taskNode.getRecordId(), countDownLatch);
+    String recordId = taskNode.getRecordId();
+    countDownMap.put(recordId, countDownLatch);
     try {
       //等待只是计时：交给调度线程在到点时唤醒，不占业务池线程，一个调度线程可以同时承载大量等待
       long waitSeconds = Optional.ofNullable(context.getWaitTime()).orElse(0);
-      delayScheduler.schedule(countDownLatch::countDown, waitSeconds, TimeUnit.SECONDS);
+      delayScheduler.schedule(() -> completeWait(recordId, countDownLatch), waitSeconds,
+          TimeUnit.SECONDS);
     } catch (RejectedExecutionException e) {
       log.warn("wait task rejected, finish immediately recordId={}", taskNode.getRecordId());
+      //没有计时器就不会再有人来移除，直接结束并从等待表摘掉
       countDownLatch.countDown();
+      countDownMap.remove(recordId, countDownLatch);
     }
+  }
+
+  /**
+   * 到点即结束：先放行 latch，再从等待表移除。
+   *
+   * <p>不能只等 queryStatus 来移除：流水线停止或节点超时后不会再查询，这些条目会永久
+   * 留在表里，既泄漏内存，也让监控上的等待数只增不减。</p>
+   */
+  private void completeWait(String recordId, CountDownLatch countDownLatch) {
+    countDownLatch.countDown();
+    countDownMap.remove(recordId, countDownLatch);
+  }
+
+  /**
+   * 正在等待计时的节点数。等待不占业务线程，只看线程池会把这批在途节点漏掉
+   */
+  public Integer getWaitSize() {
+    return countDownMap.size();
   }
 
   @Override
