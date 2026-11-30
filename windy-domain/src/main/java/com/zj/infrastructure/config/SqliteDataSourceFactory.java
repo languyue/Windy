@@ -1,0 +1,158 @@
+package com.zj.infrastructure.config;
+
+import com.zaxxer.hikari.HikariDataSource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteDataSource;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+/**
+ * SQLite 文件库的数据源与首次初始化。
+ *
+ * <p>SQLite 模式只服务于单机部署：console 与 master 各持一个连接池，指向同一个库文件，
+ * 依靠 WAL + busy_timeout 串行化写入，不做任何跨主机的假设。</p>
+ *
+ * <p>初始化是幂等的：建表脚本全部 IF NOT EXISTS，种子数据全部 INSERT OR IGNORE，
+ * 因此两个进程同时首启、或反复重启都不会写坏数据。</p>
+ *
+ * @author guyuelan
+ */
+@Slf4j
+public final class SqliteDataSourceFactory {
+
+    /**
+     * 与 sql/windy.sql 保持一致的表数量，用于识别不完整的建库结果
+     */
+    private static final int EXPECTED_TABLES = 52;
+
+    /**
+     * 建表脚本的版本，写入 PRAGMA user_version，后续加表时递增
+     */
+    private static final int SCHEMA_VERSION = 1;
+
+    /**
+     * 写锁等待时间，覆盖另一个进程正在写库的窗口
+     */
+    private static final int BUSY_TIMEOUT_MILLIS = 10_000;
+
+    /**
+     * WAL 下读可以并发，写始终串行，小池足够
+     */
+    private static final int MAX_POOL_SIZE = 4;
+
+    private static final String SCHEMA_SCRIPT = "db/sqlite/windy-sqlite-schema.sql";
+
+    private static final String DATA_SCRIPT = "db/sqlite/windy-sqlite-data.sql";
+
+    private SqliteDataSourceFactory() {
+    }
+
+    public static HikariDataSource create(Path databaseFile, boolean initialize) {
+        Path absoluteFile = databaseFile.toAbsolutePath().normalize();
+        createParentDirectory(absoluteFile);
+        SQLiteDataSource sqliteDataSource = new SQLiteDataSource(sqliteConfig());
+        sqliteDataSource.setUrl("jdbc:sqlite:" + absoluteFile);
+        if (initialize) {
+            initializeDatabase(sqliteDataSource, absoluteFile);
+        } else {
+            log.info("skip sqlite initialization, file={}", absoluteFile);
+        }
+        return hikariDataSource(sqliteDataSource);
+    }
+
+    private static SQLiteConfig sqliteConfig() {
+        SQLiteConfig config = new SQLiteConfig();
+        // 另一个进程正在写时先等待而不是直接抛 SQLITE_BUSY
+        config.setBusyTimeout(BUSY_TIMEOUT_MILLIS);
+        // 跨进程并发读 + 单写，是 console 与 master 共享文件的必要前提
+        config.setJournalMode(SQLiteConfig.JournalMode.WAL);
+        // WAL 下 NORMAL 不会损坏库，只会丢失进程崩溃前的最后一笔提交
+        config.setSynchronous(SQLiteConfig.SynchronousMode.NORMAL);
+        config.enforceForeignKeys(true);
+        return config;
+    }
+
+    private static HikariDataSource hikariDataSource(SQLiteDataSource sqliteDataSource) {
+        HikariDataSource hikariDataSource = new HikariDataSource();
+        hikariDataSource.setPoolName("windy-sqlite");
+        hikariDataSource.setDataSource(sqliteDataSource);
+        hikariDataSource.setMaximumPoolSize(MAX_POOL_SIZE);
+        hikariDataSource.setMinimumIdle(1);
+        hikariDataSource.setConnectionTimeout(BUSY_TIMEOUT_MILLIS);
+        return hikariDataSource;
+    }
+
+    private static void initializeDatabase(SQLiteDataSource dataSource, Path databaseFile) {
+        try (Connection connection = dataSource.getConnection()) {
+            int schemaVersion = readSchemaVersion(connection);
+            int tableCount = countUserTables(connection);
+            if (schemaVersion < SCHEMA_VERSION || tableCount < EXPECTED_TABLES) {
+                log.info("initialize sqlite schema, file={}, schemaVersion={}, tables={}",
+                    databaseFile, schemaVersion, tableCount);
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource(SCHEMA_SCRIPT));
+                execute(connection, "PRAGMA user_version = " + SCHEMA_VERSION);
+                tableCount = countUserTables(connection);
+            }
+            if (isEmpty(connection, "user")) {
+                log.info("import sqlite seed data, file={}", databaseFile);
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource(DATA_SCRIPT));
+            }
+            log.info("sqlite database ready, file={}, schemaVersion={}, tables={}",
+                databaseFile, readSchemaVersion(connection), tableCount);
+        } catch (SQLException e) {
+            throw new IllegalStateException("初始化 SQLite 数据库失败: " + databaseFile, e);
+        }
+    }
+
+    private static void createParentDirectory(Path databaseFile) {
+        Path parent = databaseFile.getParent();
+        if (parent == null) {
+            return;
+        }
+        try {
+            Files.createDirectories(parent);
+        } catch (IOException e) {
+            throw new IllegalStateException("创建 SQLite 数据目录失败: " + parent, e);
+        }
+    }
+
+    private static int readSchemaVersion(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
+            resultSet.next();
+            return resultSet.getInt(1);
+        }
+    }
+
+    private static int countUserTables(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery(
+                 "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")) {
+            resultSet.next();
+            return resultSet.getInt(1);
+        }
+    }
+
+    private static boolean isEmpty(Connection connection, String table) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery("SELECT count(*) FROM `" + table + "`")) {
+            resultSet.next();
+            return resultSet.getInt(1) == 0;
+        }
+    }
+
+    private static void execute(Connection connection, String sql) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+}

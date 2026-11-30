@@ -38,6 +38,11 @@
       <artifactId>hamcrest</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>org.xerial</groupId>
+      <artifactId>sqlite-jdbc</artifactId>
+      <scope>test</scope>
+    </dependency>
 
     <!-- 被分析的模块只作为测试类路径，规则真正校验的字节码来自各模块的 target/classes -->
     <dependency>

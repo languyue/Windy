@@ -1,20 +1,20 @@
 #!/bin/bash
 
-# 检查传入参数的数量
-if [ "$#" -lt 3 ]; then
-  echo "脚本执行错误,缺失必要参数,请使用下面格式执行"
-  echo sh start.sh 数据库IP:数据库端口 数据库用户 数据库用户密码
-  exit 1
-fi
-
-# 获取传入的参数
-DB_HOST=$1
-DB_USERNAME=$2
-DB_PASSWORD=$3
+# 数据库参数可选：不传 DB_HOST 时使用本机 SQLite 文件库，传了才连 MySQL
+DB_HOST=${1:-}
+DB_USERNAME=${2:-}
+DB_PASSWORD=${3:-}
 MAVEN_PATH=${4:-}
 EUREKA_ZONE=${5:-'http://localhost:9888/eureka'}  # 默认 Eureka 地址
 TOKEN_SECRET=${6:-$TOKEN_SECRET}  # 可选,第6个参数或同名环境变量,未提供则自动生成密钥
 SCRIPT_DIR=$(cd -P "$(dirname "$0")" && pwd)
+
+if [ -z "$DB_HOST" ]; then
+  echo "未配置数据库地址, 使用 SQLite 文件库: $HOME/.windy/windy.db"
+  echo "如需 MySQL, 请执行: sh start.sh 数据库IP:数据库端口 数据库用户 数据库用户密码"
+else
+  echo "使用 MySQL 数据库: $DB_HOST"
+fi
 
 # 准备 client 流水线使用的 Maven 目录：
 # 优先 /opt/windy-client/maven，创建失败时回退到当前执行目录下，并打印最终使用的目录

@@ -19,7 +19,23 @@ Windy是一款研发流程体系平台工具,支持服务代码变更管理，�
 - 需求/缺陷管理
 
 ## 快速开始
-### 1 导数据库sql
+### 1 准备数据库（可选）
+
+> 零依赖模式：SQLite
+
+不准备 MySQL 也可以直接启动。启动时不传数据库参数，console 与 master 会共用本机
+`~/.windy/windy.db`，首次启动自动建表并写入默认账号、菜单与默认流水线：
+
+```shell
+./start.sh
+```
+
+SQLite 模式面向单机体验：console 与 master 必须在同一台机器上，且只能有一个 master；
+数据文件可通过 `-Dwindy.db.sqlite.path=/绝对路径/windy.db` 覆盖，`-Dwindy.db.sqlite.init=false`
+可关闭启动时的自动建表。需要切回 MySQL 时按下面的方式传入数据库参数即可。
+
+> 使用 MySQL
+
 如果没有数据库可先通过docker下载并安装:
 ```shell
 docker pull mysql:5.7
@@ -49,6 +65,7 @@ curl -sSL https://github.com/languyue/Windy/raw/master/shell/docker_start.sh \
 #解压后进入windy目录，下面以1.0.0版本为例:
 cd windy-1.0.0
 
+# 不传参数 = 使用 SQLite 文件库；传参 = 使用 MySQL
 ./start.sh 数据库IP:数据库端口 数据库用户 数据库用户密码
 ```
 

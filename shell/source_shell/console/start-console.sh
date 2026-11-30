@@ -1,8 +1,8 @@
 #!/bin/bash
 
-DB_HOST=$1
-DB_USERNAME=$2
-DB_PASSWORD=$3
+DB_HOST=${1:-}
+DB_USERNAME=${2:-}
+DB_PASSWORD=${3:-}
 EUREKA_ZONE=$4
 # 可选，未传入时由 windy-console 自动生成并持久化到 ~/.windy/token.secret
 TOKEN_SECRET=$5
@@ -35,7 +35,11 @@ mkdir -p "$SCRIPT_DIR/console_log"
 WINDY_STARTER_JAR=$(find_jar_file "$SCRIPT_DIR" 'windy-starter*.jar')
 echo "启动 console..."
 
-JAVA_OPTS="-DDB_HOST=$DB_HOST -DDB_USERNAME=$DB_USERNAME -DDB_PASSWORD=$DB_PASSWORD -DEUREKA_ZONE=$EUREKA_ZONE"
+JAVA_OPTS="-DEUREKA_ZONE=$EUREKA_ZONE"
+# 未配置数据库地址时由应用回退到 SQLite 文件库
+if [ -n "$DB_HOST" ]; then
+  JAVA_OPTS="-DDB_HOST=$DB_HOST -DDB_USERNAME=$DB_USERNAME -DDB_PASSWORD=$DB_PASSWORD $JAVA_OPTS"
+fi
 if [ -n "$TOKEN_SECRET" ]; then
   JAVA_OPTS="$JAVA_OPTS -DTOKEN_SECRET=$TOKEN_SECRET"
 fi

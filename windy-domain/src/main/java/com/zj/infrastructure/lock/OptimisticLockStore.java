@@ -3,10 +3,12 @@ package com.zj.infrastructure.lock;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zj.infrastructure.entity.po.pipeline.OptimisticLock;
 import com.zj.infrastructure.mapper.pipeline.OptimisticLockMapper;
+import java.sql.SQLException;
 import java.util.List;
 import lombok.Data;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -56,7 +58,31 @@ public class OptimisticLockStore {
       return convert(lock);
     } catch (DuplicateKeyException e) {
       return null;
+    } catch (UncategorizedSQLException e) {
+      if (isUniqueConstraintViolation(e)) {
+        return null;
+      }
+      throw e;
     }
+  }
+
+  /**
+   * SQLite 的唯一约束冲突不会被 Spring 翻译成 DuplicateKeyException：spring-jdbc 内置的
+   * sql-error-codes.xml 没有 SQLite 条目，sqlite-jdbc 只能抛出 errorCode=19 的
+   * UncategorizedSQLException，这里按错误信息兜底识别，MySQL 分支仍走上面的翻译异常
+   */
+  private static boolean isUniqueConstraintViolation(UncategorizedSQLException e) {
+    Throwable cause = e.getCause();
+    while (cause != null) {
+      if (cause instanceof SQLException) {
+        String message = cause.getMessage();
+        if (message != null && message.contains("UNIQUE constraint failed")) {
+          return true;
+        }
+      }
+      cause = cause.getCause();
+    }
+    return false;
   }
 
   /**
