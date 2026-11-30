@@ -1,4 +1,6 @@
 package com.zj.common.exception;
+import com.zj.contract.exception.ErrorCode;
+
 
 import java.util.Objects;
 

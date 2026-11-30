@@ -15,17 +15,15 @@
     <!--    内部引用开始-->
     <dependency>
       <groupId>com.zj</groupId>
+      <artifactId>windy-contract</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.zj</groupId>
       <artifactId>windy-common</artifactId>
-      <exclusions>
-        <exclusion>
-          <groupId>org.springframework.cloud</groupId>
-          <artifactId>spring-cloud-starter-netflix-eureka-server</artifactId>
-        </exclusion>
-        <exclusion>
-          <artifactId>javassist</artifactId>
-          <groupId>org.javassist</groupId>
-        </exclusion>
-      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.zj</groupId>
+      <artifactId>windy-remote</artifactId>
     </dependency>
     <dependency>
       <groupId>io.github.languyue</groupId>
@@ -137,6 +135,14 @@
       <artifactId>kubernetes-client</artifactId>
     </dependency>
     <!--    外部依赖结束-->
+
+    <!--    测试依赖开始-->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!--    测试依赖结束-->
   </dependencies>
 
   <build>

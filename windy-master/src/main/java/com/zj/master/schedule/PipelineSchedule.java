@@ -1,14 +1,15 @@
 package com.zj.master.schedule;
 
-import com.zj.common.adapter.monitor.InstanceMonitor;
-import com.zj.common.entity.dto.DispatchTaskModel;
-import com.zj.common.entity.pipeline.PipelineConfig;
-import com.zj.common.enums.LogType;
+import com.zj.common.adapter.discover.IInstanceDiscover;
+import com.zj.remote.discover.DiscoverService;
+import com.zj.contract.dispatch.DispatchTaskModel;
+import com.zj.contract.pipeline.PipelineConfig;
+import com.zj.contract.enums.LogType;
 import com.zj.common.utils.TraceUtils;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
-import com.zj.domain.repository.pipeline.IOptimisticLockRepository;
-import com.zj.domain.repository.pipeline.IPipelineRepository;
+import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.master.entity.vo.ScheduleHolder;
+import com.zj.master.infrastructure.lock.IScheduleLock;
 import com.zj.master.service.TaskLogService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -19,6 +20,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +29,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.stream.Collectors;
 
 /**
- * @author falcon
+ * @author guyuelan
  * @since 2023/7/19
  */
 @Slf4j
@@ -35,22 +37,22 @@ import java.util.stream.Collectors;
 public class PipelineSchedule implements CommandLineRunner {
 
     public static final String PIPELINE_SCHEDULE = "pipeline_schedule";
-    private final IOptimisticLockRepository lockRepository;
-    private final IPipelineRepository pipelineRepository;
+    private final IScheduleLock lockRepository;
+    private final IPipelineQueryRepository pipelineRepository;
     private final TaskScheduler taskScheduler;
     private final TaskLogService taskLogService;
-    private final InstanceMonitor instanceMonitor;
+    private final IInstanceDiscover instanceDiscover;
 
     private final Map<String, ScheduleHolder> scheduledMap = new ConcurrentHashMap<>();
 
-    public PipelineSchedule(IOptimisticLockRepository lockRepository,
-                            IPipelineRepository pipelineRepository, TaskScheduler taskScheduler,
-                            TaskLogService taskLogService, InstanceMonitor instanceMonitor) {
+    public PipelineSchedule(IScheduleLock lockRepository,
+                            IPipelineQueryRepository pipelineRepository, TaskScheduler taskScheduler,
+                            TaskLogService taskLogService, IInstanceDiscover instanceDiscover) {
         this.lockRepository = lockRepository;
         this.pipelineRepository = pipelineRepository;
         this.taskScheduler = taskScheduler;
         this.taskLogService = taskLogService;
-        this.instanceMonitor = instanceMonitor;
+        this.instanceDiscover = instanceDiscover;
     }
 
     /**
@@ -58,11 +60,7 @@ public class PipelineSchedule implements CommandLineRunner {
      * */
     @Scheduled(cron = "0 0/5 * * * ?")
     public void scanTaskLog() {
-        if (instanceMonitor.isUnStable()) {
-            log.info("server is unstable, not start pipeline schedule");
-            return;
-        }
-
+        // 这里只做 DB 读取和 cron 注册，不需要 client 在线；对端存活在触发派发时再判断
         log.debug("start scan schedule pipeline");
         loadSchedulePipeline();
     }
@@ -93,11 +91,18 @@ public class PipelineSchedule implements CommandLineRunner {
                         log.info("pipeline do not have lock pipelineId={}", pipeline.getPipelineId());
                         return;
                     }
+                    // 注册 cron 时 client 可能还没启动，但真到触发时刻必须有节点在线，
+                    // 否则会在没有执行者的情况下建出历史记录，流水线永久停在 RUNNING
+                    if (!instanceDiscover.hasInstance(DiscoverService.WINDY_Client)) {
+                        log.warn("no client online, skip scheduled pipeline pipelineId={}",
+                                pipeline.getPipelineId());
+                        return;
+                    }
                     log.info("start dispatch pipeline task pipelineId={}", pipeline.getPipelineId());
                     DispatchTaskModel dispatchPipeline = new DispatchTaskModel();
                     dispatchPipeline.setType(LogType.PIPELINE.getType());
                     dispatchPipeline.setSourceName(pipeline.getPipelineName());
-                    dispatchPipeline.setSourceId(pipeline.getPipelineId());
+                    dispatchPipeline.setSourceIds(Collections.singletonList(pipeline.getPipelineId()));
                     taskLogService.createTask(dispatchPipeline);
                 }, trigger);
 

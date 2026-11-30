@@ -3,11 +3,12 @@ package com.zj.metrics.schedule;
 import com.zj.common.utils.TraceUtils;
 import com.zj.domain.entity.bo.metric.MetricDefinitionBO;
 import com.zj.domain.entity.bo.metric.MetricSourceBO;
-import com.zj.domain.repository.metric.IMetricDefinitionRepository;
-import com.zj.domain.repository.metric.IMetricSourceRepository;
+import com.zj.domain.repository.metric.IMetricDefinitionQueryRepository;
+import com.zj.domain.repository.metric.IMetricSourceQueryRepository;
 import com.zj.metrics.calculate.MetricParser;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -19,12 +20,12 @@ import java.util.concurrent.Executor;
 @Component
 public class MetricScanSchedule {
 
-    private final IMetricSourceRepository metricSourceRepository;
-    private final IMetricDefinitionRepository metricDefinitionRepository;
+    private final IMetricSourceQueryRepository metricSourceRepository;
+    private final IMetricDefinitionQueryRepository metricDefinitionRepository;
     private final MetricParser metricParser;
     private final Executor metricPool;
 
-    public MetricScanSchedule(IMetricSourceRepository metricSourceRepository, IMetricDefinitionRepository metricDefinitionRepository,
+    public MetricScanSchedule(IMetricSourceQueryRepository metricSourceRepository, IMetricDefinitionQueryRepository metricDefinitionRepository,
                               MetricParser metricParser, @Qualifier("metricParserPool") Executor metricPool) {
         this.metricSourceRepository = metricSourceRepository;
         this.metricDefinitionRepository = metricDefinitionRepository;
@@ -38,13 +39,18 @@ public class MetricScanSchedule {
         List<MetricSourceBO> metricSources = metricSourceRepository.loadYesterdaySourceData();
         List<MetricDefinitionBO> metricDefinitions = metricDefinitionRepository.getAllMetricDefinitions();
         metricDefinitions.forEach(metricDefinition -> {
-            CompletableFuture.supplyAsync(() -> metricParser.startParse(metricDefinition, metricSources), metricPool)
-                    .whenComplete((count, throwable) -> {
-                        log.info("handle metric definition={} complete count={}", metricDefinition.getMetricName(), count);
-                    }).exceptionally(throwable -> {
-                        log.error("handle metric definition={} error: ", metricDefinition.getMetricName(), throwable);
-                        return null;
-                    });
+            try {
+                CompletableFuture.supplyAsync(() -> metricParser.startParse(metricDefinition, metricSources), metricPool)
+                        .whenComplete((count, throwable) -> {
+                            log.info("handle metric definition={} complete count={}", metricDefinition.getMetricName(), count);
+                        }).exceptionally(throwable -> {
+                            log.error("handle metric definition={} error: ", metricDefinition.getMetricName(), throwable);
+                            return null;
+                        });
+            } catch (TaskRejectedException e) {
+                //池满时不能把后面所有定义一起丢掉
+                log.warn("metric parser pool is full, skip definition={}", metricDefinition.getMetricName());
+            }
         });
 
     }

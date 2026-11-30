@@ -3,12 +3,16 @@ package com.zj.client.service;
 import com.alibaba.fastjson.JSON;
 import com.zj.client.entity.dto.MavenConfigDto;
 import com.zj.client.handler.pipeline.executer.notify.NodeStatusQueryLooper;
+import com.zj.client.handler.pipeline.executer.trigger.strategy.WaitTrigger;
+import com.zj.common.adapter.monitor.collector.ClientUsageCalculator;
 import com.zj.common.adapter.monitor.collector.InstanceCollector;
-import com.zj.common.adapter.monitor.collector.PhysicsCollect;
-import com.zj.common.entity.dto.ClientCollectDto;
-import com.zj.common.entity.service.ToolLoadResult;
-import com.zj.common.entity.service.ToolVersionDto;
-import com.zj.common.enums.ToolType;
+import com.zj.common.adapter.monitor.collector.PoolMetricsCollector;
+import com.zj.contract.monitor.PhysicsCollect;
+import com.zj.contract.monitor.ThreadPoolCollect;
+import com.zj.contract.rpc.ClientCollectDto;
+import com.zj.contract.service.ToolLoadResult;
+import com.zj.contract.service.ToolVersionDto;
+import com.zj.contract.enums.ToolType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -30,9 +34,14 @@ public class ClientCollector {
     @Value("${windy.client.version}")
     private String clientVersion;
     private final NodeStatusQueryLooper nodeStatusQueryLooper;
+    private final PoolMetricsCollector poolMetricsCollector;
+    private final WaitTrigger waitTrigger;
 
-    public ClientCollector(NodeStatusQueryLooper nodeStatusQueryLooper) {
+    public ClientCollector(NodeStatusQueryLooper nodeStatusQueryLooper,
+            PoolMetricsCollector poolMetricsCollector, WaitTrigger waitTrigger) {
         this.nodeStatusQueryLooper = nodeStatusQueryLooper;
+        this.poolMetricsCollector = poolMetricsCollector;
+        this.waitTrigger = waitTrigger;
     }
 
     public ClientCollectDto getInstanceInfo() {
@@ -41,8 +50,28 @@ public class ClientCollector {
         clientCollectDto.setPhysics(physics);
         Integer waitQuerySize = nodeStatusQueryLooper.getWaitQuerySize();
         clientCollectDto.setWaitQuerySize(waitQuerySize);
+        Integer waitNodeSize = waitTrigger.getWaitSize();
+        clientCollectDto.setWaitNodeSize(waitNodeSize);
         clientCollectDto.setVersion(clientVersion);
+        ThreadPoolCollect poolCollect = collectPoolMetrics();
+        clientCollectDto.setPoolCollect(poolCollect);
+        //使用率在这里算完，console 只负责展示：百分比口径一旦散到多个端就会各算各的
+        clientCollectDto.setUsage(
+                ClientUsageCalculator.calculate(poolCollect, waitQuerySize, waitNodeSize));
         return clientCollectDto;
+    }
+
+    /**
+     * 监控数据采集失败不能把整个实例信息接口带成 500：那样 console 的监控页会连
+     * cpu、内存、版本一起看不到，而池指标本来就是排障用的辅助信息
+     */
+    private ThreadPoolCollect collectPoolMetrics() {
+        try {
+            return poolMetricsCollector.collect();
+        } catch (Exception e) {
+            log.warn("collect thread pool metrics error", e);
+            return null;
+        }
     }
 
     public ToolLoadResult loadLocalToolVersion(ToolVersionDto toolVersionDto) {

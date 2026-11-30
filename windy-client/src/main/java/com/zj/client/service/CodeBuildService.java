@@ -17,12 +17,11 @@ import com.zj.client.handler.pipeline.build.ICodeBuilder;
 import com.zj.client.handler.pipeline.executer.notify.PipelineEventFactory;
 import com.zj.client.handler.pipeline.executer.vo.PipelineStatusEvent;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
-import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel.ResponseStatus;
-import com.zj.client.handler.pipeline.executer.vo.TaskNode;
+import com.zj.contract.pipeline.node.TaskNode;
 import com.zj.client.handler.pipeline.git.IGitProcessor;
 import com.zj.common.entity.WindyConstants;
-import com.zj.common.enums.DeployType;
-import com.zj.common.enums.ProcessStatus;
+import com.zj.contract.enums.DeployType;
+import com.zj.contract.enums.ProcessStatus;
 import com.zj.common.utils.GitUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -31,15 +30,17 @@ import org.springframework.stereotype.Service;
 
 import java.io.Closeable;
 import java.io.File;
-import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * @author guyuelan
@@ -53,25 +54,49 @@ public class CodeBuildService {
     public static final String BUILD_SUCCESS_TIPS = "构建成功";
     public static final String SUFFIX = "/";
     public static final String SPLIT_STRING = ":";
-    public final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyyMMddHHmmss");
+
+    /**
+     * 构建日志推送的最小间隔。日志行本身逐条写本地缓存（queryStatus 还在读），
+     * 但事件推送按秒合并：一次构建输出几千行，逐行推送会让报文量按 O(n²) 膨胀
+     * */
+    public static final long NOTIFY_INTERVAL_MILLIS = 1000L;
+
+    /**
+     * 版本号时间戳格式。SimpleDateFormat 不是线程安全的，多个构建并发时 formatter 内部会互相踩，
+     * DateTimeFormatter 不可变，可以安全地做静态常量
+     * */
+    private static final DateTimeFormatter VERSION_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private final IGitProcessor gitProcessor;
-    private final Executor executorService;
+    private final Executor cpuBoundPool;
     private final GlobalEnvConfig globalEnvConfig;
     private final CodeBuildFactory codeBuildFactory;
 
     private final Map<String, QueryResponseModel> statusMap = new ConcurrentHashMap<>();
 
-    public CodeBuildService(IGitProcessor gitProcessor, @Qualifier("gitOperatePool") Executor executorService,
+    /**
+     * 构建状态只服务于单次节点的轮询，轮询读到终态后就不会再回来，
+     * 超过保留期后在构建结束时惰性清理，否则进程长期运行会持续堆积历史构建
+     * */
+    private static final long STATUS_RETAIN_MILLIS = TimeUnit.HOURS.toMillis(2);
+    private final Map<String, Long> statusUpdateTimes = new ConcurrentHashMap<>();
+
+    /**
+     * 每个构建记录上次推送事件的时间，用于控制日志推送频率
+     * */
+    private final Map<String, Long> lastNotifyTimeMap = new ConcurrentHashMap<>();
+
+    public CodeBuildService(IGitProcessor gitProcessor, @Qualifier("cpuBoundPool") Executor cpuBoundPool,
                             GlobalEnvConfig globalEnvConfig, CodeBuildFactory codeBuildFactory) {
         this.gitProcessor = gitProcessor;
-        this.executorService = executorService;
+        this.cpuBoundPool = cpuBoundPool;
         this.globalEnvConfig = globalEnvConfig;
         this.codeBuildFactory = codeBuildFactory;
     }
 
     public void buildCode(CodeBuildParamDto codeBuildParam, TaskNode taskNode) {
         saveStatus(codeBuildParam.getRecordId(), ProcessStatus.RUNNING, "构建中", null);
-        executorService.execute(() -> {
+        cpuBoundPool.execute(() -> {
             try {
                 //从git服务端拉取代码
                 String gitUrl = codeBuildParam.getGitUrl();
@@ -147,6 +172,11 @@ public class CodeBuildService {
      */
     private void notifyMessage(TaskNode taskNode, String line) {
         QueryResponseModel model = statusMap.get(taskNode.getRecordId());
+        if (Objects.isNull(model)) {
+            log.warn("build status is not found, recordId={}", taskNode.getRecordId());
+            return;
+        }
+
         if (model.getMessage().size() >= 400) {
             model.getMessage().remove(0);
         }
@@ -155,10 +185,18 @@ public class CodeBuildService {
             model.addMessage(line);
         }
 
+        long now = System.currentTimeMillis();
+        Long lastNotifyTime = lastNotifyTimeMap.get(taskNode.getRecordId());
+        if (Objects.nonNull(lastNotifyTime) && now - lastNotifyTime < NOTIFY_INTERVAL_MILLIS) {
+            return;
+        }
+        lastNotifyTimeMap.put(taskNode.getRecordId(), now);
+
         PipelineStatusEvent statusEvent = PipelineStatusEvent.builder()
                 .taskNode(taskNode)
                 .processStatus(ProcessStatus.exchange(model.getStatus()))
-                .errorMsg(model.getMessage())
+                //消息列表会被后续日志行继续修改，必须传快照，避免异步消费时读到半成品
+                .errorMsg(new ArrayList<>(model.getMessage()))
                 .context(model.getContext())
                 .build();
         PipelineEventFactory.sendNotifyEvent(statusEvent);
@@ -167,7 +205,8 @@ public class CodeBuildService {
     private String startBuildDocker(String serviceName, String dockerFilePath, CodeBuildParamDto param)
             throws InterruptedException {
         String version =
-                Optional.ofNullable(param.getVersion()).filter(StringUtils::isNoneBlank).orElseGet(() -> dateFormat.format(new Date()));
+                Optional.ofNullable(param.getVersion()).filter(StringUtils::isNoneBlank).orElseGet(() -> VERSION_FORMATTER.format(
+                        LocalDateTime.now()));
         File dockerFile = new File(dockerFilePath);
         return buildDocker(serviceName.toLowerCase(), version, dockerFile, param);
     }
@@ -192,8 +231,26 @@ public class CodeBuildService {
         model.setStatus(status.getType());
         model.setContext(context);
         model.addMessage(message);
-        model.setData(new ResponseStatus(status.getType()));
+        model.setData(Collections.singletonMap("status", status.getType()));
         statusMap.put(recordId, model);
+        statusUpdateTimes.put(recordId, System.currentTimeMillis());
+        if (ProcessStatus.isCompleteStatus(status.getType())) {
+            evictExpiredStatus();
+        }
+    }
+
+    /**
+     * 只在本条构建进入终态时擦除过期条目，构建过程中不产生额外遍历
+     * */
+    private void evictExpiredStatus() {
+        long expireBefore = System.currentTimeMillis() - STATUS_RETAIN_MILLIS;
+        statusUpdateTimes.entrySet().removeIf(entry -> {
+            if (entry.getValue() > expireBefore) {
+                return false;
+            }
+            statusMap.remove(entry.getKey());
+            return true;
+        });
     }
 
     private String getTargetPomPath(String pipelineWorkspace, String configPath) {

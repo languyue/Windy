@@ -1,8 +1,7 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.alibaba.fastjson.JSON;
-import com.zj.client.entity.bo.ExecutePoint;
-import com.zj.client.entity.bo.ExecuteRecord;
+import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.event.payload.ExecuteRecordPayload;
 import com.zj.client.handler.feature.executor.FeatureExecutorImpl;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
@@ -10,12 +9,12 @@ import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.client.handler.notify.IResultEventNotify;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.common.entity.dto.ResultEvent;
-import com.zj.common.entity.feature.ExecutePointDto;
-import com.zj.common.entity.feature.ExecutorUnit;
-import com.zj.common.entity.feature.FeatureResponse;
-import com.zj.common.enums.NotifyType;
-import com.zj.common.enums.ProcessStatus;
+import com.zj.contract.event.ResultEvent;
+import com.zj.contract.feature.ExecutePointDto;
+import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.enums.NotifyType;
+import com.zj.contract.enums.ProcessStatus;
 import com.zj.common.enums.TemplateType;
 import com.zj.common.utils.IpUtils;
 import com.zj.common.utils.OrikaUtil;
@@ -31,10 +30,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -46,7 +43,7 @@ public class AsyncExecuteStrategy extends BaseExecuteStrategy{
 
     protected AsyncExecuteStrategy(InterceptorProxy interceptorProxy, List<IExecuteInvoker> executeInvokers,
                                    CompareHandler compareHandler, IResultEventNotify resultEventNotify,  @Qualifier(
-                                           "asyncExecuteFeaturePool") Executor executor) {
+                                           "externalIoPool") Executor executor) {
         super(interceptorProxy, executeInvokers, compareHandler);
         this.resultEventNotify = resultEventNotify;
         this.executor = executor;
@@ -59,21 +56,23 @@ public class AsyncExecuteStrategy extends BaseExecuteStrategy{
     }
 
     @Override
-    public List<FeatureResponse> execute(ExecutePoint executePoint, FeatureExecuteContext featureExecuteContext) {
+    public List<FeatureResponse> execute(ExecutePointVo executePoint, FeatureExecuteContext featureExecuteContext) {
         Map<String, Object> currentContext = featureExecuteContext.toMap();
-        log.info("start execute AsyncExecuteStrategy context={}", JSON.toJSONString(currentContext));
+        log.info("start execute AsyncExecuteStrategy recordId={} contextSize={}",
+            featureExecuteContext.getRecordId(), currentContext.size());
         ExecutorUnit executorUnit = executePoint.getExecutorUnit();
         String timeout = executorUnit.getMethod();
         List<ExecutePointDto> executePoints = executorUnit.getExecutePoints();
         FeatureExecuteContext newContext = OrikaUtil.convert(featureExecuteContext, FeatureExecuteContext.class);
-        executor.execute(() ->{
-            CountDownLatch countDownLatch = new CountDownLatch(1);
-            CompletableFuture.runAsync(() -> {
+        //异步执行点只投递一次任务：以前在池线程里再向同一个池提交子任务再 await，
+        //并发一上来就是池内互等，且 await 超时后也只打一行日志，没有任何兜底动作
+        executor.execute(() -> {
+            try {
                 List<FeatureResponse> responses = new ArrayList<>();
-                if (CollectionUtils.isNotEmpty(executePoints)){
+                if (CollectionUtils.isNotEmpty(executePoints)) {
                     responses = executePoints.stream().map(executePointDto -> {
                         try {
-                            ExecutePoint point = toExecutePoint(executePointDto);
+                            ExecutePointVo point = toExecutePoint(executePointDto);
                             return executeFeature(newContext, point, () -> releaseWaitIfNeed(featureExecuteContext));
                         } catch (Exception e) {
                             log.info("thread execute error", e);
@@ -87,25 +86,15 @@ public class AsyncExecuteStrategy extends BaseExecuteStrategy{
                             return featureResponse;
                         }
                     }).collect(Collectors.toList());
-                    //异步任务中的执行点都结束了，还未释放等待则直接结束
-                    releaseWaitIfNeed(featureExecuteContext);
                 }
+                //执行点已结束（包括没配置执行点的情况），不能把后续执行点空等 5 分钟
+                releaseWaitIfNeed(featureExecuteContext);
                 notifyAsyncRecordResult(newContext, responses);
-                countDownLatch.countDown();
-                log.info("async notify complete");
-            }, executor).exceptionally(throwable -> {
-                log.info("AsyncExecuteStrategy feature execute error", throwable);
-                countDownLatch.countDown();
-                notifyError(newContext, ExceptionUtils.getSimplifyError(throwable), timeout);
-                return null;
-            });
-
-            try {
-                boolean result = countDownLatch.await(Integer.parseInt(timeout), TimeUnit.SECONDS);
-                log.info("wait time out result= {}", result);
-            } catch (InterruptedException e) {
-                log.info("async wait error", e);
-                notifyError(newContext, "执行任务超时", timeout);
+                log.info("async notify complete recordId={}", newContext.getRecordId());
+            } catch (Exception e) {
+                log.error("AsyncExecuteStrategy feature execute error recordId={}", newContext.getRecordId(), e);
+                releaseWaitIfNeed(featureExecuteContext);
+                notifyError(newContext, ExceptionUtils.getSimplifyError(e), timeout);
             }
         });
 
@@ -142,7 +131,7 @@ public class AsyncExecuteStrategy extends BaseExecuteStrategy{
     }
 
     private void notifyAsyncRecordResult(FeatureExecuteContext featureExecuteContext, List<FeatureResponse> responses) {
-        ExecuteRecord executeRecord = new ExecuteRecord();
+        ExecuteRecordPayload executeRecord = new ExecuteRecordPayload();
         executeRecord.setHistoryId(featureExecuteContext.getHistoryId());
         executeRecord.setExecuteType(TemplateType.THREAD.getType());
         executeRecord.setExecuteRecordId(featureExecuteContext.getRecordId());
@@ -153,6 +142,6 @@ public class AsyncExecuteStrategy extends BaseExecuteStrategy{
                 .clientIp(IpUtils.getLocalIP())
                 .logId(featureExecuteContext.getLogId())
                 .params(executeRecord);
-        resultEventNotify.notifyEvent(resultEvent);
+        resultEventNotify.submit(resultEvent);
     }
 }

@@ -1,8 +1,8 @@
 package com.zj.client.handler.pipeline.executer.intercept;
 
 import com.zj.client.handler.pipeline.executer.notify.NodeStatusQueryLooper;
-import com.zj.client.handler.pipeline.executer.vo.TaskNode;
-import com.zj.common.enums.ProcessStatus;
+import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.enums.ProcessStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

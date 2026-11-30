@@ -19,42 +19,61 @@ Windy是一款研发流程体系平台工具,支持服务代码变更管理，�
 - 需求/缺陷管理
 
 ## 快速开始
-### 1 导数据库sql
-如果没有数据库可先通过docker下载并安装:
-```shell
-docker pull mysql:5.7
 
-docker run --env=MYSQL_ROOT_PASSWORD=123456 -p 3306:3306 --name mysql5.7 -d mysql:5.7
+快速开始只需 JDK 8 及以上（推荐 11）与 Linux/macOS 环境，数据库可以不安装。
+
+### 1 选择存储模式（可选）
+
+> 默认：SQLite 单机模式（零依赖）-首次使用推荐
+
+不传数据库参数时，console 与 master 会共用本机 `~/.windy/windy.db`，首次启动自动建表并写入默认账号、菜单与默认流水线配置
+
+- 面向单机体验：console 与 master 必须在同一台机器上，且只能有一个 master
+- 数据文件为 `~/.windy/windy.db`
+- `-Dwindy.db.sqlite.path=/绝对路径/windy.db` 可覆盖文件位置，`-Dwindy.db.sqlite.init=false` 可关闭启动时的自动建表
+
+> 可选：MySQL（多机或生产环境）
+
+请自行准备 MySQL 实例，创建数据库 **windy**（字符集 `utf8mb4`），然后下载 [windy.sql](https://github.com/languyue/Windy/blob/master/windy-console/windy-starter/src/main/resources/sql/windy.sql) 并导入：
+
+```shell
+mysql -h 数据库IP -P 数据库端口 -u 数据库用户 -p windy < windy.sql
 ```
-数据库准备好后，先创建数据库名称为:**windy**, 然后下载并导入sql文件:
-[windy.sql](https://github.com/languyue/Windy/blob/master/windy-console/windy-starter/src/main/resources/sql/windy.sql)
 
 ### 2 启动Windy服务
 
-启动Windy支持docker和jar两种方式:
-
-> 使用Docker安装
-```shell
-curl -sSL https://github.com/languyue/Windy/raw/master/shell/docker_start.sh \
-  | bash -s \
-  数据库IP:数据库端口 \
-  数据库用户 \
-  数据库用户密码
-```
-> 使用jar部署
+Windy 使用 jar 部署（支持 SQLite 与 MySQL）：
 
 请前往 [Windy发布页](https://github.com/languyue/Windy/releases) 下载需要的版本。
 
 ```shell
-#解压后进入windy目录，下面以1.0.0版本为例:
-cd windy-1.0.0
+# 解压后进入windy目录，下面以 1.1.2 版本为例:
+cd windy-1.1.2
 
+# 不传参数 = 使用 SQLite 文件库
+./start.sh
+
+# 前三个参数 = 使用 MySQL
 ./start.sh 数据库IP:数据库端口 数据库用户 数据库用户密码
 ```
 
+`start.sh` 参数依次为：
+
+| 位置 | 参数 | 说明 |
+| --- | --- | --- |
+| 1 | DB_HOST | `IP:端口`，为空时使用 SQLite |
+| 2 | DB_USERNAME | MySQL 用户 |
+| 3 | DB_PASSWORD | MySQL 密码 |
+| 4 | MAVEN_PATH | client 流水线使用的 Maven 目录，默认 `/opt/windy-client/maven`，创建失败时回退到执行目录 |
+| 5 | EUREKA_ZONE | 默认 `http://localhost:9888/eureka` |
+| 6 | TOKEN_SECRET | 登录令牌密钥，见下方说明 |
+
+启动后默认端口：console `9768`、master `9888`、client `8070`。
+
+
 ### 3 用浏览器打开console
 ```
-http://主机IP:9768
+http://localhost:9768
 ```
 在浏览器中输入地址即可访问Windy，默认用户名/密码: windy/admin
 ![登录页](./doc/images/login.png)

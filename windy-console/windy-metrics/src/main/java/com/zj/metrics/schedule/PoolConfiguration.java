@@ -13,10 +13,11 @@ public class PoolConfiguration {
     @Bean("metricParserPool")
     public Executor getMetricParserPool() {
         WindyThreadPool windyThreadPool = new WindyThreadPool();
-        windyThreadPool.setCorePoolSize(2);
-        windyThreadPool.setMaxPoolSize(60);
+        //队列必须远小于待处理定义数，否则任务永远先入队，maxPoolSize 形同虚设
+        windyThreadPool.setCorePoolSize(4);
+        windyThreadPool.setMaxPoolSize(16);
         windyThreadPool.setAllowCoreThreadTimeOut(true);
-        windyThreadPool.setQueueSize(1000);
+        windyThreadPool.setQueueSize(20);
         windyThreadPool.setThreadNamePrefix("metric-");
         windyThreadPool.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         return windyThreadPool;

@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: WindyMaster
+  task:
+    scheduling:
+      # 定时任务只做投递，不执行IO；流水线扫描与历史清理不能挤在默认的单线程里互相推迟
+      pool:
+        size: 3
+      thread-name-prefix: windy-schedule-
 
 eureka:
   server:
@@ -28,6 +34,8 @@ eureka:
   client:
     register-with-eureka: true #false表示不向注册中心注册自己。
     fetch-registry: true #false表示自己端就是注册中心，我的职责就是维护服务实例，并不需要去检索服务
+    # 本地注册表缓存刷新间隔，默认 30 秒。master 判断其他节点存活依赖它，调小到 5 秒
+    registry-fetch-interval-seconds: 5
     service-url:
       defaultZone: ${EUREKA_ZONE}
 

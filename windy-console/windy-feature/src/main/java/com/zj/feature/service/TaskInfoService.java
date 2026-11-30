@@ -1,29 +1,25 @@
 package com.zj.feature.service;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.enums.LogType;
-import com.zj.common.enums.ProcessStatus;
-import com.zj.common.adapter.invoker.IMasterInvoker;
+import com.zj.contract.enums.LogType;
+import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.port.IMasterApi;
 import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.common.entity.dto.DispatchTaskModel;
-import com.zj.common.entity.dto.PageSize;
-import com.zj.common.entity.dto.ResponseStatusModel;
-import com.zj.common.entity.dto.ResponseStatusModel.PercentStatics;
+import com.zj.contract.dispatch.DispatchTaskModel;
+import com.zj.contract.dispatch.FeatureDispatchResult;
+import com.zj.contract.rpc.PageSize;
+import com.zj.contract.rpc.ResponseStatusModel;
+import com.zj.contract.rpc.ResponseStatusModel.PercentStatics;
 import com.zj.common.exception.ApiException;
-import com.zj.common.exception.ErrorCode;
-import com.zj.common.utils.OrikaUtil;
+import com.zj.contract.exception.ErrorCode;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskInfoBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
-import com.zj.domain.entity.po.feature.TaskInfo;
-import com.zj.domain.repository.feature.ITaskRepository;
+import com.zj.domain.repository.feature.ITaskCommandRepository;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
@@ -38,14 +34,14 @@ public class TaskInfoService {
   private final TaskRecordService taskRecordService;
   private final FeatureHistoryService featureHistoryService;
   private final UniqueIdService uniqueIdService;
-  private final ITaskRepository taskRepository;
-  private final IMasterInvoker masterInvoker;
+  private final ITaskCommandRepository taskRepository;
+  private final IMasterApi masterInvoker;
   private final IAuthService authService;
   public static final String FORMAT_TIPS = "任务执行状态: 总任务数:%s 成功数: %s 成功率百分比: %s %";
 
   public TaskInfoService(TaskRecordService taskRecordService,
                          FeatureHistoryService featureHistoryService, UniqueIdService uniqueIdService,
-                         ITaskRepository taskRepository, IMasterInvoker masterInvoker, IAuthService authService) {
+                         ITaskCommandRepository taskRepository, IMasterApi masterInvoker, IAuthService authService) {
     this.taskRecordService = taskRecordService;
     this.featureHistoryService = featureHistoryService;
     this.uniqueIdService = uniqueIdService;
@@ -56,22 +52,16 @@ public class TaskInfoService {
 
   public PageSize<TaskInfoBO> getTaskList(String name, Integer pageNum, Integer size, String serviceId) {
     String currentUserId = authService.getCurrentUserId();
-    IPage<TaskInfo> taskInfoIPage = taskRepository.getFuzzTaskList(name, pageNum, size, currentUserId, serviceId);
-    PageSize<TaskInfoBO> pageSize = new PageSize<>();
-    pageSize.setTotal(taskInfoIPage.getTotal());
-    if (CollectionUtils.isEmpty(taskInfoIPage.getRecords())) {
-      pageSize.setData(Collections.emptyList());
-      return pageSize;
+    PageSize<TaskInfoBO> taskInfoPage = taskRepository.getFuzzTaskList(name, pageNum, size, currentUserId,
+        serviceId);
+    if (CollectionUtils.isEmpty(taskInfoPage.getData())) {
+      taskInfoPage.setData(Collections.emptyList());
+      return taskInfoPage;
     }
 
-    List<TaskInfoBO> dtoList = taskInfoIPage.getRecords().stream().map(task -> {
-      TaskInfoBO taskInfoBO = OrikaUtil.convert(task, TaskInfoBO.class);
-      boolean isRunning = isTaskRunning(taskInfoBO);
-      taskInfoBO.setIsRunning(isRunning);
-      return taskInfoBO;
-    }).collect(Collectors.toList());
-    pageSize.setData(dtoList);
-    return pageSize;
+    taskInfoPage.getData().forEach(taskInfoBO ->
+        taskInfoBO.setIsRunning(isTaskRunning(taskInfoBO)));
+    return taskInfoPage;
   }
 
   private boolean isTaskRunning(TaskInfoBO taskInfoBO) {
@@ -114,11 +104,11 @@ public class TaskInfoService {
     DispatchTaskModel dispatchTaskModel = new DispatchTaskModel();
     dispatchTaskModel.setType(LogType.FEATURE_TASK.getType());
     dispatchTaskModel.setUser(authService.getCurrentUserId());
-    dispatchTaskModel.setSourceId(taskId);
+    dispatchTaskModel.setSourceIds(Collections.singletonList(taskId));
     dispatchTaskModel.setSourceName(taskDetail.getTaskName());
-    String recordId = masterInvoker.runFeatureTask(dispatchTaskModel);
-    if (StringUtils.isBlank(recordId)) {
-      log.info("run task failed taskId={}", taskId);
+    FeatureDispatchResult dispatchResult = masterInvoker.runFeatureTask(dispatchTaskModel);
+    if (!dispatchResult.accepted()) {
+      log.info("run task failed taskId={} message={}", taskId, dispatchResult.getMessage());
       throw new ApiException(ErrorCode.TASK_RUN_FAILED);
     }
     return true;

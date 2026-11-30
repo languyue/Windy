@@ -1,15 +1,17 @@
 package com.zj.feature.service;
 
-import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.zj.contract.json.ContractJson;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.common.entity.dto.PageSize;
+import com.zj.contract.rpc.PageSize;
 import com.zj.feature.entity.ExecuteTemplateDto;
-import com.zj.common.entity.feature.ExecutorUnit;
+import com.zj.contract.feature.ExecutorUnit;
 import com.zj.common.enums.InvokerType;
 import com.zj.common.enums.TemplateType;
+import com.zj.common.entity.event.PluginChangedEvent;
 import com.zj.common.exception.ApiException;
-import com.zj.common.exception.ErrorCode;
+import com.zj.contract.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.feature.ExecutePointBO;
 import com.zj.domain.entity.bo.feature.ExecuteTemplateBO;
@@ -17,10 +19,10 @@ import com.zj.domain.entity.bo.feature.PluginInfoBO;
 import com.zj.domain.entity.bo.service.ResourceMemberBO;
 import com.zj.domain.entity.enums.MemberType;
 import com.zj.domain.entity.enums.SourceStatus;
-import com.zj.domain.repository.demand.IMemberRepository;
-import com.zj.domain.repository.feature.IExecutePointRepository;
-import com.zj.domain.repository.feature.IExecuteTemplateRepository;
-import com.zj.domain.repository.feature.IPluginRepository;
+import com.zj.domain.repository.demand.IMemberCommandRepository;
+import com.zj.domain.repository.feature.IExecutePointCommandRepository;
+import com.zj.domain.repository.feature.IExecuteTemplateCommandRepository;
+import com.zj.domain.repository.feature.IPluginCommandRepository;
 import com.zj.feature.entity.BatchTemplates;
 import com.zj.feature.entity.RelatedTemplateDto;
 import com.zj.feature.entity.UploadResultDto;
@@ -32,6 +34,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
@@ -58,31 +61,43 @@ public class TemplateService {
 
     public static final String PLUGINS_PATH = "plugins";
     private final UniqueIdService uniqueIdService;
-    private final IExecuteTemplateRepository templateRepository;
-    private final IExecutePointRepository executePointRepository;
-    private final IPluginRepository pluginRepository;
-    private final IMemberRepository memberRepository;
+    private final IExecuteTemplateCommandRepository templateRepository;
+    private final IExecutePointCommandRepository executePointRepository;
+    private final IPluginCommandRepository pluginRepository;
+    private final IMemberCommandRepository memberRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public TemplateService(UniqueIdService uniqueIdService,
-                           IExecuteTemplateRepository templateRepository,
-                           IExecutePointRepository executePointRepository, IPluginRepository pluginRepository,
-                           IMemberRepository memberRepository) {
+                           IExecuteTemplateCommandRepository templateRepository,
+                           IExecutePointCommandRepository executePointRepository, IPluginCommandRepository pluginRepository,
+                           IMemberCommandRepository memberRepository, ApplicationEventPublisher eventPublisher) {
         this.uniqueIdService = uniqueIdService;
         this.templateRepository = templateRepository;
         this.executePointRepository = executePointRepository;
         this.pluginRepository = pluginRepository;
         this.memberRepository = memberRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * 插件集合发生变化时发布事件，由监听方在事务提交后通知 master 扇出刷新。
+     * 发布本身不影响插件的主流程，通知失败由 client 的定时轮询兜底
+     * */
+    private void publishPluginChanged(String reason) {
+        PluginChangedEvent event = new PluginChangedEvent();
+        event.setReason(reason);
+        eventPublisher.publishEvent(event);
     }
 
     public PageSize<ExecuteTemplateDto> getTemplatePage(String serviceId, Integer pageNo, Integer size, String name) {
-        IPage<ExecuteTemplateBO> templateIPage = templateRepository.getPage(serviceId, pageNo, size, name);
+        PageSize<ExecuteTemplateBO> templateIPage = templateRepository.getPage(serviceId, pageNo, size, name);
         PageSize<ExecuteTemplateDto> pageSize = new PageSize<>();
-        if (CollectionUtils.isEmpty(templateIPage.getRecords())) {
+        if (CollectionUtils.isEmpty(templateIPage.getData())) {
             pageSize.setTotal(0);
             return pageSize;
         }
 
-        List<ExecuteTemplateDto> templateDTOS = templateIPage.getRecords().stream()
+        List<ExecuteTemplateDto> templateDTOS = templateIPage.getData().stream()
                 .map(this::toExecuteTemplateDto).collect(Collectors.toList());
         pageSize.setData(templateDTOS);
         pageSize.setTotal(templateIPage.getTotal());
@@ -110,7 +125,7 @@ public class TemplateService {
                 ExecuteTemplateBO.class);
         executeTemplate.setUpdateTime(System.currentTimeMillis());
         executeTemplate.setParameterDefines(executeTemplateDto.getParams());
-        executeTemplate.setHeader(JSON.toJSONString(executeTemplateDto.getHeaders()));
+        executeTemplate.setHeaders(executeTemplateDto.getHeaders());
         return templateRepository.updateTemplate(executeTemplate)
                 ? executeTemplate.getTemplateId() : "";
     }
@@ -137,6 +152,7 @@ public class TemplateService {
     }
 
 
+    @Transactional
     public Boolean refreshTemplate(String templateId) {
         List<ExecutePointBO> executePoints = executePointRepository.getTemplateExecutePoints(templateId);
         if (CollectionUtils.isEmpty(executePoints)) {
@@ -157,7 +173,7 @@ public class TemplateService {
         executorUnit.setService(executeTemplate.getService());
         executorUnit.setMethod(executeTemplate.getMethod());
         executorUnit.setInvokeType(executeTemplate.getInvokeType());
-        Map<String, String> map = JSON.parseObject(executeTemplate.getHeader(), Map.class);
+        Map<String, String> map = executeTemplate.getHeaders();
         executorUnit.setHeaders(map);
         Map<String, ParameterDefine> pointParameterMap = executorUnit.getParams().stream().collect(
                 Collectors.toMap(ParameterDefine::getParamKey, param -> param));
@@ -324,6 +340,12 @@ public class TemplateService {
             boolean deletePlugin = pluginRepository.deletePlugin(batchTemplates.getExistPlugins().get(0));
             log.info("delete old plugin result={}", deletePlugin);
         }
+
+        //启用新插件与删除旧插件都改变了可用插件集合，合并成一次刷新
+        if (StringUtils.isNotBlank(batchTemplates.getPluginId())
+                || CollectionUtils.isNotEmpty(batchTemplates.getExistPlugins())) {
+            publishPluginChanged("enable");
+        }
         return handleResult;
     }
 
@@ -335,13 +357,17 @@ public class TemplateService {
         executeTemplate.setTemplateId(templateId);
         executeTemplate.setCreateTime(System.currentTimeMillis());
         executeTemplate.setUpdateTime(System.currentTimeMillis());
-        executeTemplate.setHeader(JSON.toJSONString(executeTemplateDto.getHeaders()));
+        executeTemplate.setHeaders(executeTemplateDto.getHeaders());
         executeTemplate.setParameterDefines(executeTemplateDto.getParams());
         return executeTemplate;
     }
 
     public Boolean deletePlugin(String pluginId) {
-        return pluginRepository.deletePlugin(pluginId);
+        boolean result = pluginRepository.deletePlugin(pluginId);
+        if (result) {
+            publishPluginChanged("delete");
+        }
+        return result;
     }
 
     public List<ExecuteTemplateDto> getTemplatesByInvokeType(Integer invokeType) {
@@ -353,7 +379,7 @@ public class TemplateService {
     public ExecuteTemplateDto toExecuteTemplateDto(ExecuteTemplateBO executeTemplate) {
         ExecuteTemplateDto templateVo = OrikaUtil.convert(executeTemplate, ExecuteTemplateDto.class);
         templateVo.setParams(executeTemplate.getParameterDefines());
-        templateVo.setHeaders((Map<String, String>) JSON.parse(executeTemplate.getHeader()));
+        templateVo.setHeaders(executeTemplate.getHeaders());
         return templateVo;
     }
 
@@ -372,6 +398,7 @@ public class TemplateService {
                 .values());
     }
 
+    @Transactional
     public Boolean addRelatedTemplate(RelatedTemplateDto relatedTemplateDto) {
         List<ResourceMemberBO> resourceMembers =
                 relatedTemplateDto.getRelatedServiceIds().stream().map(relatedServiceId -> {

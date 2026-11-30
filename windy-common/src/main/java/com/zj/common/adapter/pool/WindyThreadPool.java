@@ -17,6 +17,7 @@ import org.springframework.util.concurrent.ListenableFutureTask;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * @author guyuelan
@@ -37,6 +38,17 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
   private final Map<String, Long> timeCache = new ConcurrentHashMap(128);
   private ThreadPoolExecutor executor;
 
+  /**
+   * 提交了但没能执行的任务数：要么被 reject 抛了异常，要么被 Discard 类策略静默丢掉。
+   * 这类任务在日志里只有一行 warn，事后翻日志才能发现，必须有计数器暴露给监控
+   */
+  private final AtomicLong rejectedTaskCounter = new AtomicLong();
+
+  /**
+   * 单次执行超过 {@link #MAX_SHOW_SPEND_TIME} 的任务数
+   */
+  private final AtomicLong slowTaskCounter = new AtomicLong();
+
   public ThreadPoolExecutor getThreadPoolExecutor() throws IllegalStateException {
     Assert.state(Objects.nonNull(executor), "ThreadPoolTaskExecutor not initialized");
     return executor;
@@ -48,6 +60,10 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
     try {
       TtlExecutors.getTtlExecutor(executor).execute(WrapperRunnable.wrapper(task));
     } catch (RejectedExecutionException rejectedExecutionException) {
+      rejectedTaskCounter.incrementAndGet();
+      log.warn("pool rejected task prefix={} poolSize={} activeCount={} queueSize={}",
+          getThreadNamePrefix(), getThreadPoolExecutor().getPoolSize(),
+          getThreadPoolExecutor().getActiveCount(), getThreadPoolExecutor().getQueue().size());
       throw new TaskRejectedException("Executor [" + executor + "] did not accept task: " + task,
           rejectedExecutionException);
     }
@@ -62,6 +78,7 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
     try {
       return TtlExecutors.getTtlExecutorService(executor).submit(WrapperRunnable.wrapper(task));
     } catch (RejectedExecutionException rejectedExecutionException) {
+      rejectedTaskCounter.incrementAndGet();
       throw new TaskRejectedException("Executor [" + executor + "] did not accept task: " + task,
           rejectedExecutionException);
     }
@@ -72,6 +89,7 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
     try {
       return TtlExecutors.getTtlExecutorService(executor).submit(WrapperRunnable.wrapperCall(task));
     } catch (RejectedExecutionException rejectedExecutionException) {
+      rejectedTaskCounter.incrementAndGet();
       throw new TaskRejectedException("Executor [" + executor + "] did not accept task: " + task,
           rejectedExecutionException);
     }
@@ -85,6 +103,7 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
       executor.execute(future);
       return future;
     } catch (RejectedExecutionException rejectedExecutionException) {
+      rejectedTaskCounter.incrementAndGet();
       throw new TaskRejectedException("Executor [" + executor + "] did not accept task: " + task,
           rejectedExecutionException);
     }
@@ -97,6 +116,7 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
       executor.execute(future);
       return future;
     } catch (RejectedExecutionException rejectedExecutionException) {
+      rejectedTaskCounter.incrementAndGet();
       throw new TaskRejectedException("Executor [" + executor + "] did not accept task: " + task,
           rejectedExecutionException);
     }
@@ -115,22 +135,16 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
       @Override
       protected void afterExecute(Runnable r, Throwable throwable) {
         Long startTime = timeCache.remove(String.valueOf(r.hashCode()));
-        long duration = System.currentTimeMillis() - startTime;
-        if (duration > MAX_SHOW_SPEND_TIME) {
-          int activeCount = WindyThreadPool.this.getActiveCount();
-          int coreSize = WindyThreadPool.this.getCorePoolSize();
-          int largestPoolSize = WindyThreadPool.this.getMaxPoolSize();
-          long completedTaskCount = WindyThreadPool.this.getCompletedTaskCount();
-          long taskCount = WindyThreadPool.this.getTaskCount();
-          int queueSize = WindyThreadPool.this.getQueueSize();
-          WindyThreadPool.log.info(
-              "duration:{},corePoolSize:{},activeCount:{},completed:{},taskCount:{},queue:{},largestPoolSize:{}",
-              duration, coreSize, activeCount, completedTaskCount, taskCount, queueSize,
-              largestPoolSize);
-          log.warn("pool runnable run time more than max time");
+        //直接交给线程池执行的任务不一定经过 beforeExecute，取不到开始时间是正常情况
+        if (Objects.nonNull(startTime)) {
+          long duration = System.currentTimeMillis() - startTime;
+          if (duration > MAX_SHOW_SPEND_TIME) {
+            slowTaskCounter.incrementAndGet();
+            logSlowTask(duration);
+          }
         }
         if (Objects.nonNull(throwable)) {
-          throwable.printStackTrace();
+          WindyThreadPool.log.error("pool task error prefix={}", getThreadNamePrefix(), throwable);
         }
       }
     };
@@ -140,6 +154,20 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
 
     this.executor = executor;
     return executor;
+  }
+
+  /**
+   * 多个池共用这一套实现，长任务日志必须带池标识，否则无法定位是哪个池在堆积
+   */
+  private void logSlowTask(long duration) {
+    ThreadPoolExecutor poolExecutor = getThreadPoolExecutor();
+    WindyThreadPool.log.info(
+        "slow task prefix={} duration={} activeCount={} completed={} taskCount={} queue={} "
+            + "poolSize={} largestPoolSize={}",
+        getThreadNamePrefix(), duration, poolExecutor.getActiveCount(),
+        poolExecutor.getCompletedTaskCount(), poolExecutor.getTaskCount(),
+        poolExecutor.getQueue().size(), poolExecutor.getPoolSize(),
+        poolExecutor.getLargestPoolSize());
   }
 
   public long getCompletedTaskCount() {
@@ -156,6 +184,22 @@ public class WindyThreadPool extends ExecutorConfigurationSupport implements
 
   public int getActiveCount() {
     return Optional.ofNullable(executor).map(ThreadPoolExecutor::getActiveCount).orElse(0);
+  }
+
+  public long getRejectedCount() {
+    return rejectedTaskCounter.get();
+  }
+
+  public long getSlowTaskCount() {
+    return slowTaskCounter.get();
+  }
+
+  /**
+   * Discard 类拒绝策略不会抛异常，任务被静默丢掉；由策略实现主动上报，否则这类池的
+   * 丢弃在监控上永远是 0
+   */
+  public void markTaskDiscarded() {
+    rejectedTaskCounter.incrementAndGet();
   }
 
   public void setCorePoolSize(Integer corePoolSize) {

@@ -1,14 +1,15 @@
 package com.zj.master.service;
 
-import com.zj.common.enums.ProcessStatus;
-import com.zj.common.entity.dto.ResponseStatusModel;
-import com.zj.common.entity.dto.ResponseStatusModel.PercentStatics;
+import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.rpc.NodeRecordStatus;
+import com.zj.contract.rpc.ResponseStatusModel;
+import com.zj.contract.rpc.ResponseStatusModel.PercentStatics;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
-import com.zj.domain.repository.feature.IFeatureHistoryRepository;
-import com.zj.domain.repository.feature.ITaskRecordRepository;
-import com.zj.domain.repository.pipeline.INodeRecordRepository;
+import com.zj.domain.repository.feature.IFeatureHistoryQueryRepository;
+import com.zj.domain.repository.feature.ITaskRecordQueryRepository;
+import com.zj.domain.repository.pipeline.INodeRecordQueryRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,15 +22,15 @@ import java.util.Objects;
 @Service
 public class RecordQueryService {
 
-  private final INodeRecordRepository nodeRecordRepository;
-  private final ITaskRecordRepository taskRecordRepository;
-  private final IFeatureHistoryRepository featureHistoryRepository;
+  private final INodeRecordQueryRepository nodeRecordRepository;
+  private final ITaskRecordQueryRepository taskRecordRepository;
+  private final IFeatureHistoryQueryRepository featureHistoryRepository;
 
   public static final String FORMAT_TIPS = "任务执行状态: 成功数: %s 成功率百分比: %s";
 
-  public RecordQueryService(INodeRecordRepository nodeRecordRepository,
-      ITaskRecordRepository taskRecordRepository,
-      IFeatureHistoryRepository featureHistoryRepository) {
+  public RecordQueryService(INodeRecordQueryRepository nodeRecordRepository,
+      ITaskRecordQueryRepository taskRecordRepository,
+      IFeatureHistoryQueryRepository featureHistoryRepository) {
     this.nodeRecordRepository = nodeRecordRepository;
     this.taskRecordRepository = taskRecordRepository;
     this.featureHistoryRepository = featureHistoryRepository;
@@ -56,7 +57,19 @@ public class RecordQueryService {
     return responseStatusModel;
   }
 
-  public NodeRecordBO getRecord(String recordId) {
-    return nodeRecordRepository.getRecordById(recordId);
+  /**
+   * 节点执行记录是 client 判断节点（含审批节点）能否继续推进的依据，
+   * 出口按契约视图投影，领域 BO 的 nodeId/historyId/上下文等字段不出进程
+   */
+  public NodeRecordStatus getRecord(String recordId) {
+    NodeRecordBO nodeRecord = nodeRecordRepository.getRecordById(recordId);
+    if (Objects.isNull(nodeRecord)) {
+      return null;
+    }
+    NodeRecordStatus nodeRecordStatus = new NodeRecordStatus();
+    nodeRecordStatus.setRecordId(nodeRecord.getRecordId());
+    nodeRecordStatus.setStatus(nodeRecord.getStatus());
+    nodeRecordStatus.setResult(nodeRecord.getResult());
+    return nodeRecordStatus;
   }
 }

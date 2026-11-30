@@ -1,0 +1,202 @@
+package com.zj.arch;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * SQLite 建库脚本产物守卫。
+ *
+ * <p>脚本由 shell/tools/gen_sqlite_schema.py 从 sql/windy.sql 生成，这里用真实的 sqlite-jdbc
+ * 导入一遍，确保产物可执行、可重复执行，并且与 MySQL 版本、PO 定义保持一致。转换规则一旦
+ * 被改坏（漏表、索引重名、种子数据转义错误），必须在提交前失败。</p>
+ *
+ * @author guyuelan
+ */
+public class SqliteSchemaScriptTest {
+
+  private static final int EXPECTED_TABLES = 52;
+
+  private static final int EXPECTED_INDEXES = 91;
+
+  private static final ObjectMapper MAPPER = new ObjectMapper();
+
+  @Test
+  void schemaAndSeedShouldBeImportableAndIdempotent() throws Exception {
+    Path repositoryRoot = findRepositoryRoot();
+    Path mysqlDump = repositoryRoot.resolve(
+        "windy-console/windy-starter/src/main/resources/sql/windy.sql");
+    Path schema = repositoryRoot.resolve(
+        "windy-domain/src/main/resources/db/sqlite/windy-sqlite-schema.sql");
+    Path data = repositoryRoot.resolve(
+        "windy-domain/src/main/resources/db/sqlite/windy-sqlite-data.sql");
+    assertTrue(Files.isRegularFile(schema),
+        "缺少 SQLite 建表脚本，请先执行 python3 shell/tools/gen_sqlite_schema.py: " + schema);
+    assertTrue(Files.isRegularFile(data),
+        "缺少 SQLite 种子数据，请先执行 python3 shell/tools/gen_sqlite_schema.py: " + data);
+
+    Set<String> mysqlTables = parseMysqlTables(Files.readString(mysqlDump));
+    Set<String> poTables = parsePoTables(
+        repositoryRoot.resolve("windy-domain/src/main/java/com/zj/infrastructure/entity/po"));
+    assertEquals(EXPECTED_TABLES, mysqlTables.size(), "MySQL dump 表数变化，SQLite 脚本需要同步重新生成");
+    assertEquals(EXPECTED_TABLES, poTables.size(), "PO 数量与表数不一致，检查新增表是否漏了 PO 或 @TableName");
+
+    String schemaSql = Files.readString(schema);
+    assertFalse(schemaSql.contains("ENGINE="), "建表脚本不得残留 MySQL 的 ENGINE 子句");
+    assertFalse(schemaSql.contains("AUTO_INCREMENT"), "建表脚本不得残留 AUTO_INCREMENT，主键由 MyBatis-Plus 雪花生成");
+    assertFalse(schemaSql.contains("COMMENT '"), "建表脚本不得残留 MySQL 的 COMMENT 子句");
+
+    Path tempDatabase = Files.createTempFile("windy-sqlite-", ".db");
+    try (Connection connection = DriverManager.getConnection(
+        "jdbc:sqlite:" + tempDatabase.toAbsolutePath())) {
+      // 连续执行两遍：模拟重启与两个进程各自初始化
+      executeScript(connection, schema);
+      executeScript(connection, data);
+      executeScript(connection, schema);
+      executeScript(connection, data);
+
+      Set<String> sqliteTables = queryNames(connection,
+          "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+      assertEquals(mysqlTables, sqliteTables, "SQLite 表集合必须与 MySQL dump 完全一致");
+
+      Set<String> missingTables = poTables.stream().filter(table -> !sqliteTables.contains(table))
+          .collect(Collectors.toCollection(TreeSet::new));
+      assertTrue(missingTables.isEmpty(), "建表脚本缺少 PO 对应的表: " + missingTables);
+
+      Set<String> indexes = queryNames(connection,
+          "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'");
+      assertEquals(EXPECTED_INDEXES, indexes.size(), "索引数量与 MySQL dump 不一致，检查重名索引是否被覆盖");
+
+      // 幂等：重复执行不会写重复种子
+      assertEquals(1, queryLong(connection, "SELECT count(*) FROM `user`"), "种子用户被重复写入");
+      assertEquals(22, queryLong(connection, "SELECT count(*) FROM `resource`"), "种子菜单被重复写入");
+      assertEquals(8, queryLong(connection, "SELECT count(*) FROM `user_role`"), "种子用户角色被重复写入");
+
+      assertEquals("admin", queryString(connection,
+          "SELECT password FROM `user` WHERE user_name='windy'"), "默认账号 windy/admin 缺失");
+
+      String configDetail = queryString(connection,
+          "SELECT config_detail FROM `system_config` WHERE config_name='default_pipeline'");
+      JsonNode outer = MAPPER.readTree(configDetail);
+      JsonNode inner = MAPPER.readTree(outer.get("configDetail").asText());
+      assertTrue(inner.isArray() && inner.size() > 0, "默认流水线图必须是可解析的 JSON 数组");
+
+      assertEquals("BLOB", queryString(connection,
+          "SELECT type FROM pragma_table_info('plugin_info') WHERE name='file_data'"),
+          "插件文件列必须是 BLOB");
+    } finally {
+      deleteQuietly(tempDatabase);
+      deleteQuietly(Paths.get(tempDatabase + "-wal"));
+      deleteQuietly(Paths.get(tempDatabase + "-shm"));
+      deleteQuietly(Paths.get(tempDatabase + "-journal"));
+    }
+  }
+
+  private static void executeScript(Connection connection, Path script) throws SQLException {
+    ScriptUtils.executeSqlScript(connection, new FileSystemResource(script));
+  }
+
+  private static Set<String> queryNames(Connection connection, String sql) throws SQLException {
+    Set<String> names = new LinkedHashSet<>();
+    try (Statement statement = connection.createStatement();
+         ResultSet resultSet = statement.executeQuery(sql)) {
+      while (resultSet.next()) {
+        names.add(resultSet.getString(1));
+      }
+    }
+    return names;
+  }
+
+  private static long queryLong(Connection connection, String sql) throws SQLException {
+    try (Statement statement = connection.createStatement();
+         ResultSet resultSet = statement.executeQuery(sql)) {
+      resultSet.next();
+      return resultSet.getLong(1);
+    }
+  }
+
+  private static String queryString(Connection connection, String sql) throws SQLException {
+    try (Statement statement = connection.createStatement();
+         ResultSet resultSet = statement.executeQuery(sql)) {
+      resultSet.next();
+      return resultSet.getString(1);
+    }
+  }
+
+  private static Set<String> parseMysqlTables(String dump) {
+    Matcher matcher = Pattern.compile("CREATE TABLE\\s+`([^`]+)`").matcher(dump);
+    Set<String> tables = new LinkedHashSet<>();
+    while (matcher.find()) {
+      tables.add(matcher.group(1));
+    }
+    return tables;
+  }
+
+  /**
+   * PO 的表名：优先取 @TableName，缺省按类名转下划线，与 MyBatis-Plus 默认策略一致
+   */
+  private static Set<String> parsePoTables(Path poDirectory) throws Exception {
+    Set<String> tables = new LinkedHashSet<>();
+    try (Stream<Path> files = Files.list(poDirectory)) {
+      for (Path domainDirectory : files.filter(Files::isDirectory).collect(Collectors.toList())) {
+        try (Stream<Path> poFiles = Files.list(domainDirectory)) {
+          for (Path poFile : poFiles.filter(path -> path.toString().endsWith(".java"))
+              .collect(Collectors.toList())) {
+            String source = Files.readString(poFile);
+            Matcher matcher = Pattern.compile("@TableName\\(\"([^\"]+)\"\\)").matcher(source);
+            if (matcher.find()) {
+              tables.add(matcher.group(1));
+              continue;
+            }
+            String fileName = poFile.getFileName().toString();
+            String className = fileName.substring(0, fileName.length() - ".java".length());
+            tables.add(className.replaceAll("(?<!^)(?=[A-Z])", "_").toLowerCase());
+          }
+        }
+      }
+    }
+    return tables;
+  }
+
+  private static void deleteQuietly(Path path) {
+    try {
+      Files.deleteIfExists(path);
+    } catch (Exception ignored) {
+      // 临时文件清理失败不影响断言结果
+    }
+  }
+
+  private static Path findRepositoryRoot() {
+    Path current = Paths.get("").toAbsolutePath();
+    for (int i = 0; i < 5 && current != null; i++) {
+      if (Files.isRegularFile(current.resolve("pom.xml"))
+          && Files.isDirectory(current.resolve("windy-domain"))) {
+        return current;
+      }
+      current = current.getParent();
+    }
+    throw new IllegalStateException("找不到仓库根目录，请从 windy-arch-test 模块目录执行测试");
+  }
+}

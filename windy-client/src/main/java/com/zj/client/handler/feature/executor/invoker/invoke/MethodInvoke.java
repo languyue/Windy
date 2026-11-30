@@ -1,36 +1,62 @@
 package com.zj.client.handler.feature.executor.invoker.invoke;
 
-import com.alibaba.fastjson.JSON;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.invoker.loader.PluginManager;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.common.entity.feature.ExecutorUnit;
+import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.support.ParamValueCaster;
 import com.zj.common.enums.InvokerType;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.plugin.loader.Feature;
 import com.zj.plugin.loader.FeatureDefine;
 import com.zj.plugin.loader.IAsyncNotifyListener;
-import com.zj.plugin.loader.ParamValueType;
 import com.zj.plugin.loader.ParameterDefine;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.ConstructorUtils;
 import org.apache.commons.lang3.reflect.MethodUtils;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.HashMap;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Component
 public class MethodInvoke implements IExecuteInvoker {
 
-    private final Map<String, Object> instanceMap = new HashMap<>();
+    private static final String BIND_LISTENER_METHOD = "bindListener";
+
+    private static final Class<?>[] BIND_LISTENER_PARAM_TYPES = {IAsyncNotifyListener.class};
+
+    private static final Object[] EMPTY_ARGS = new Object[0];
+
+    /**
+     * 执行类与实例的缓存，key统一为执行类全名
+     * 插件重载时整体替换引用，读侧取局部变量快照，避免重建窗口期读不到实例
+     * */
+    private volatile Map<String, Object> instanceMap = new ConcurrentHashMap<>();
+
+    /**
+     * 记录来源于插件的key，重载时只清理插件部分，保留Class.forName兜底缓存
+     * */
+    private volatile Set<String> pluginSources = Collections.emptySet();
+
+    /**
+     * 反射方法缓存。每个执行点都靠 MethodUtils 全量扫描方法表来匹配重载方法太浪费，
+     * (类, 方法名, 参数类型) 在插件不重载时是不变的
+     * */
+    private volatile Map<MethodKey, Method> methodCache = new ConcurrentHashMap<>();
 
     private final PluginManager pluginManager;
 
@@ -39,8 +65,24 @@ public class MethodInvoke implements IExecuteInvoker {
         new Thread(this::loadPluginFromDisk).start();
     }
 
-    public void loadPluginFromDisk() {
+    /**
+     * 重新扫描本地插件，以插件定义的最新实例覆盖缓存
+     *
+     * @return true表示实例表已按最新插件刷新
+     * */
+    public synchronized boolean loadPluginFromDisk() {
         List<Feature> features = pluginManager.loadPlugins();
+        if (Objects.isNull(features)) {
+            //加载失败时保留原有实例，不能把可用插件一起清掉
+            log.warn("load plugin from disk failed, keep the current instance map");
+            return false;
+        }
+
+        Map<String, Object> newMap = new ConcurrentHashMap<>(instanceMap);
+        //先丢弃上一轮来自插件的实例，已下线的插件不会残留在内存中
+        newMap.keySet().removeAll(pluginSources);
+        Set<String> newSources = new HashSet<>();
+
         features.forEach(feature -> {
             List<FeatureDefine> featureDefines = feature.scanFeatureDefines();
             if (CollectionUtils.isEmpty(featureDefines)) {
@@ -48,13 +90,27 @@ public class MethodInvoke implements IExecuteInvoker {
             }
 
             featureDefines.forEach(featureDefine -> {
-                if (!instanceMap.containsKey(featureDefine.getSource())) {
-                    log.info("get source ={} className={}", featureDefine.getSource(),
+                String source = featureDefine.getSource();
+                //ConcurrentHashMap不允许null键
+                if (StringUtils.isBlank(source)) {
+                    log.warn("feature define source is blank, skip it, className={}",
                             feature.getClass().getSimpleName());
-                    instanceMap.put(featureDefine.getSource(), feature);
+                    return;
                 }
+                //直接覆盖，同名插件的新版本才能生效
+                newMap.put(source, feature);
+                newSources.add(source);
+                log.info("load plugin instance source={} className={}", source,
+                        feature.getClass().getName());
             });
         });
+
+        instanceMap = newMap;
+        pluginSources = newSources;
+        //Method强引用着上一轮插件的Class，不换表整个插件ClassLoader都回收不掉
+        methodCache = new ConcurrentHashMap<>();
+        log.info("plugin instance map refreshed, plugin size={}", newSources.size());
+        return true;
     }
 
     @Override
@@ -81,15 +137,30 @@ public class MethodInvoke implements IExecuteInvoker {
                 }
             }
 
-            Object instance = instanceMap.get(executorUnit.getService());
+            String service = executorUnit.getService();
+            //取一次引用快照，避免与插件重载的整体替换竞争
+            Map<String, Object> instances = instanceMap;
+            Object instance = StringUtils.isBlank(service) ? null : instances.get(service);
             if (Objects.isNull(instance)) {
-                Class<?> cls = Class.forName(executorUnit.getService());
+                Class<?> cls = Class.forName(service);
                 instance = ConstructorUtils.invokeConstructor(cls);
-                instanceMap.put(executorUnit.getName(), instance);
+                //key必须与上面的读取保持一致使用类名，之前用name会导致缓存永不命中
+                Object exist = instanceMap.putIfAbsent(service, instance);
+                if (Objects.nonNull(exist)) {
+                    instance = exist;
+                }
             }
             bindListenerIfNeed(notifyListener, instance);
             log.info("start invoke obj = {}", instance.getClass().getName());
-            return MethodUtils.invokeMethod(instance, executorUnit.getMethod(), objects);
+            Object[] args = Objects.isNull(objects) ? EMPTY_ARGS : objects;
+            //按运行时参数类型匹配方法与 MethodUtils.invokeMethod 的规则一致，只是把结果缓存下来
+            Method method = findMethod(instance.getClass(), executorUnit.getMethod(),
+                    ClassUtils.toClass(args));
+            if (Objects.isNull(method)) {
+                throw new NoSuchMethodException("No such accessible method: " + executorUnit.getMethod()
+                        + "() on object: " + instance.getClass().getName());
+            }
+            return method.invoke(instance, args);
         } catch (Exception e) {
             log.error("invoke method error", e);
             String stringBuilder =
@@ -106,57 +177,80 @@ public class MethodInvoke implements IExecuteInvoker {
         }
     }
 
-    private void bindListenerIfNeed(IAsyncNotifyListener notifyListener, Object instance) throws NoSuchMethodException, IllegalAccessException, InvocationTargetException {
+    private void bindListenerIfNeed(IAsyncNotifyListener notifyListener, Object instance)
+            throws IllegalAccessException, InvocationTargetException {
         if (Objects.isNull(notifyListener)) {
             return;
         }
-        String bindMethodName = "bindListener";
-        Method method = MethodUtils.getMatchingMethod(instance.getClass(), bindMethodName, IAsyncNotifyListener.class);
+        //插件没有声明bindListener时同样会每次白扫一遍方法表，一并走缓存
+        Method method = findMethod(instance.getClass(), BIND_LISTENER_METHOD, BIND_LISTENER_PARAM_TYPES);
         if (Objects.nonNull(method)) {
-            MethodUtils.invokeMethod(instance, bindMethodName, notifyListener);
+            method.invoke(instance, notifyListener);
         }
     }
 
+    /**
+     * 先查方法缓存，未命中时做一次完整的参数类型匹配；找不到返回null，由调用方决定如何报错
+     * */
+    private Method findMethod(Class<?> targetClass, String methodName, Class<?>[] parameterTypes) {
+        MethodKey key = new MethodKey(targetClass, methodName, parameterTypes);
+        Map<MethodKey, Method> cache = methodCache;
+        Method method = cache.get(key);
+        if (Objects.nonNull(method)) {
+            return method;
+        }
+        method = MethodUtils.getMatchingAccessibleMethod(targetClass, methodName, parameterTypes);
+        if (Objects.nonNull(method)) {
+            cache.putIfAbsent(key, method);
+        }
+        return method;
+    }
+
+    /**
+     * 方法缓存的键。目标类直接参与相等判断，不同ClassLoader加载的同名类不会串用彼此的方法
+     * */
+    private static final class MethodKey {
+
+        private final Class<?> targetClass;
+        private final String methodName;
+        private final Class<?>[] parameterTypes;
+        private final int hashCode;
+
+        private MethodKey(Class<?> targetClass, String methodName, Class<?>[] parameterTypes) {
+            this.targetClass = targetClass;
+            this.methodName = methodName;
+            this.parameterTypes = parameterTypes;
+            this.hashCode = 31 * (31 * targetClass.hashCode() + methodName.hashCode())
+                    + Arrays.hashCode(parameterTypes);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof MethodKey)) {
+                return false;
+            }
+            MethodKey other = (MethodKey) o;
+            return hashCode == other.hashCode && Objects.equals(targetClass, other.targetClass)
+                    && Objects.equals(methodName, other.methodName)
+                    && Arrays.equals(parameterTypes, other.parameterTypes);
+        }
+
+        @Override
+        public int hashCode() {
+            return hashCode;
+        }
+    }
+
+    /**
+     * 插件参数在配置里存的是文本，交给 {@link ParamValueCaster} 按声明类型还原
+     */
     public static Object convertDataToType(ParameterDefine paramDefine) {
         if (Objects.isNull(paramDefine.getValue())) {
             return null;
         }
-
-        if (Objects.equals(ParamValueType.Map.name(), paramDefine.getType())) {
-            if (Objects.isNull(paramDefine.getValue())) {
-                return new HashMap<>();
-            }
-            return JSON.parse(JSON.toJSONString(paramDefine.getValue()));
-        }
-
-        if (Objects.equals(ParamValueType.Array.name(), paramDefine.getType())) {
-            if (paramDefine.getValue() instanceof String) {
-                return JSON.parseArray((String) paramDefine.getValue(), Object.class);
-            }
-            return paramDefine.getValue();
-        }
-
-        if (Objects.equals(ParamValueType.String.name(), paramDefine.getType())) {
-            return String.valueOf(paramDefine.getValue());
-        }
-
-        if (Objects.equals(ParamValueType.Integer.name(), paramDefine.getType())) {
-            return Integer.parseInt(String.valueOf(paramDefine.getValue()));
-        }
-
-        if (Objects.equals(ParamValueType.Long.name(), paramDefine.getType())) {
-            return Long.parseLong(String.valueOf(paramDefine.getValue()));
-        }
-
-        if (Objects.equals(ParamValueType.Float.name(), paramDefine.getType())) {
-            return Float.parseFloat(String.valueOf(paramDefine.getValue()));
-        }
-
-        if (Objects.equals(ParamValueType.Double.name(), paramDefine.getType())) {
-            return Double.parseDouble(String.valueOf(paramDefine.getValue()));
-        }
-
-        return paramDefine.getValue();
-
+        return ParamValueCaster.cast(paramDefine.getValue(), paramDefine.getType());
     }
 }

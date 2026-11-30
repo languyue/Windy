@@ -2,7 +2,7 @@
 
   <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
-      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36}.%line - %msg%n</pattern>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36} - %msg%n</pattern>
     </encoder>
   </appender>
 
@@ -23,7 +23,7 @@
       <maxFileSize>50MB</maxFileSize>
     </triggeringPolicy>
     <encoder>
-      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36}.%line - %msg%n</pattern>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36} - %msg%n</pattern>
     </encoder>
   </appender>
 
@@ -44,7 +44,7 @@
       <maxFileSize>50MB</maxFileSize>
     </triggeringPolicy>
     <encoder>
-      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36}.%line - %msg%n</pattern>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36} - %msg%n</pattern>
     </encoder>
   </appender>
 
@@ -65,15 +65,49 @@
       <maxFileSize>50MB</maxFileSize>
     </triggeringPolicy>
     <encoder>
-      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36}.%line - %msg%n</pattern>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{tid}] %-5level %logger{36} - %msg%n</pattern>
     </encoder>
   </appender>
 
-  <root level="info">
+  <!--
+    业务线程只做入队，落盘交给 AsyncAppender 自己的线程。
+    neverBlock=true：队列满时丢弃而不是阻塞调用线程，请求线程不能被日志拖住；
+    discardingThreshold=0：不按级别预先丢弃，只在队列真满时丢。
+    注意：AsyncAppender 默认不采集调用栈，pattern 里不能再出现 %line，否则每个事件都要做一次堆栈回溯。
+  -->
+  <appender name="async_console" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>8192</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <neverBlock>true</neverBlock>
     <appender-ref ref="console" />
+  </appender>
+
+  <appender name="async_info" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>8192</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <neverBlock>true</neverBlock>
     <appender-ref ref="info_log" />
+  </appender>
+
+  <appender name="async_warn" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>8192</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <neverBlock>true</neverBlock>
     <appender-ref ref="warn_log" />
+  </appender>
+
+  <appender name="async_error" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>8192</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <neverBlock>true</neverBlock>
     <appender-ref ref="error_log" />
+  </appender>
+
+  <root level="info">
+    <appender-ref ref="async_console" />
+    <appender-ref ref="async_info" />
+    <appender-ref ref="async_warn" />
+    <appender-ref ref="async_error" />
   </root>
 
 </configuration>

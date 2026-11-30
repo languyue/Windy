@@ -1,18 +1,18 @@
 package com.zj.client.handler.feature.executor;
 
-import com.zj.client.entity.bo.ExecutePoint;
-import com.zj.client.entity.bo.ExecuteRecord;
-import com.zj.client.entity.bo.FeatureHistory;
+import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.event.payload.ExecuteRecordPayload;
+import com.zj.contract.event.payload.FeatureHistoryPayload;
 import com.zj.client.handler.feature.executor.invoker.strategy.ExecuteStrategyFactory;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.client.handler.feature.executor.vo.FeatureParam;
+import com.zj.contract.feature.exec.FeatureExecuteParam;
 import com.zj.client.handler.notify.IResultEventNotify;
 import com.zj.client.utils.ExceptionUtils;
 import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.common.entity.dto.ResultEvent;
-import com.zj.common.entity.feature.FeatureResponse;
-import com.zj.common.enums.NotifyType;
-import com.zj.common.enums.ProcessStatus;
+import com.zj.contract.event.ResultEvent;
+import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.enums.NotifyType;
+import com.zj.contract.enums.ProcessStatus;
 import com.zj.common.enums.TemplateType;
 import com.zj.common.enums.TestStageType;
 import com.zj.common.utils.IpUtils;
@@ -22,6 +22,7 @@ import com.zj.plugin.loader.ExecuteDetailVo;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -47,30 +48,27 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
 
     private final IResultEventNotify resultEventNotify;
 
-    private final Executor featureExecutorPool;
-    private final Executor cleanDirtyPool;
+    private final Executor externalIoPool;
 
     public FeatureExecutorImpl(
             ExecuteStrategyFactory executeStrategyFactory, UniqueIdService uniqueIdService,
-            IResultEventNotify resultEventNotify, @Qualifier("featureExecutePool") Executor featureExecutorPool,
-            @Qualifier("cleanDirtyDataExecutePool") Executor cleanDirtyPool) {
+            IResultEventNotify resultEventNotify, @Qualifier("externalIoPool") Executor externalIoPool) {
         this.executeStrategyFactory = executeStrategyFactory;
         this.uniqueIdService = uniqueIdService;
         this.resultEventNotify = resultEventNotify;
-        this.featureExecutorPool = featureExecutorPool;
-        this.cleanDirtyPool = cleanDirtyPool;
+        this.externalIoPool = externalIoPool;
     }
 
     @Override
-    public void execute(FeatureParam featureParam) {
+    public void execute(FeatureExecuteParam featureParam) {
         String historyId = uniqueIdService.getUniqueId();
-        FeatureHistory featureHistory = saveFeatureHistory(featureParam.getFeatureId(), historyId,
+        FeatureHistoryPayload featureHistory = saveFeatureHistory(featureParam.getFeatureId(), historyId,
                 featureParam.getTaskRecordId());
 
         CompletableFuture.runAsync(() -> {
             //1 根据用户的选择先排序执行点
-            List<ExecutePoint> executePoints = featureParam.getExecutePointList().stream()
-                    .sorted(Comparator.comparing(ExecutePoint::getSortOrder)).collect(Collectors.toList());
+            List<ExecutePointVo> executePoints = featureParam.getExecutePointList().stream()
+                    .sorted(Comparator.comparing(ExecutePointVo::getSortOrder)).collect(Collectors.toList());
 
             AtomicInteger status = new AtomicInteger(ProcessStatus.SUCCESS.getType());
             FeatureExecuteContext featureExecuteContext = new FeatureExecuteContext();
@@ -78,10 +76,10 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
             featureExecuteContext.setHistoryId(historyId);
             Map<String, Object> globalContext = new HashMap<>();
             CountDownLatch countDownLatch = null;
-            for (ExecutePoint executePoint : executePoints) {
+            for (ExecutePointVo executePoint : executePoints) {
                 TraceUtils.startNextSpan();
                 waitIFExistAsyncPoint(countDownLatch);
-                ExecuteRecord executeRecord = new ExecuteRecord();
+                ExecuteRecordPayload executeRecord = new ExecuteRecordPayload();
                 String recordId = uniqueIdService.getUniqueId();
                 executeRecord.setExecuteRecordId(recordId);
                 executeRecord.setHistoryId(historyId);
@@ -139,16 +137,16 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                     .status(ProcessStatus.exchange(status.get()))
                     .context(globalContext)
                     .params(featureHistory);
-            resultEventNotify.notifyEvent(resultEvent);
-        }, featureExecutorPool);
+            resultEventNotify.submit(resultEvent);
+        }, externalIoPool);
     }
 
     /**
      * 异步执行清理动作
      */
-    private void cleanFeatureDirtyDataAsync(List<ExecutePoint> executePoints,
+    private void cleanFeatureDirtyDataAsync(List<ExecutePointVo> executePoints,
                                             FeatureExecuteContext featureExecuteContext) {
-        List<ExecutePoint> cleanPoints =
+        List<ExecutePointVo> cleanPoints =
                 executePoints.stream().filter(executePoint -> Objects.equals(executePoint.getTestStage(),
                         TestStageType.CLEAN.getType())).collect(Collectors.toList());
         if (CollectionUtils.isEmpty(cleanPoints)) {
@@ -157,14 +155,19 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         }
         FeatureExecuteContext newContext = OrikaUtil.convert(featureExecuteContext, FeatureExecuteContext.class);
         log.info("start run clean stage points");
-        CompletableFuture.runAsync(() -> cleanPoints.forEach(executePoint -> {
-            try {
-                log.info("start execute clean stage point={}", executePoint.getExecutorUnit().getName());
-                executeStrategyFactory.execute(executePoint, newContext);
-            } catch (Exception e) {
-                log.debug("execute clean stage point error {}", e.getMessage());
-            }
-        }), cleanDirtyPool);
+        try {
+            CompletableFuture.runAsync(() -> cleanPoints.forEach(executePoint -> {
+                try {
+                    log.info("start execute clean stage point={}", executePoint.getExecutorUnit().getName());
+                    executeStrategyFactory.execute(executePoint, newContext);
+                } catch (Exception e) {
+                    log.debug("execute clean stage point error {}", e.getMessage());
+                }
+            }), externalIoPool);
+        } catch (TaskRejectedException e) {
+            //清理是尽力而为，池满被拒绝时不能影响主流程的结果上报
+            log.warn("clean stage task rejected, skip clean recordId={}", newContext.getRecordId());
+        }
     }
 
     /**
@@ -190,8 +193,8 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         return allSuccess ? ProcessStatus.SUCCESS.getType() : ProcessStatus.FAIL.getType();
     }
 
-    private void saveRecord(FeatureParam featureParam, ExecutePoint executePoint,
-                            ExecuteRecord executeRecord) {
+    private void saveRecord(FeatureExecuteParam featureParam, ExecutePointVo executePoint,
+                            ExecuteRecordPayload executeRecord) {
         executeRecord.setExecutePointId(executePoint.getPointId());
         executeRecord.setExecutePointName(executePoint.getDescription());
         executeRecord.setExecuteType(executePoint.getExecuteType());
@@ -203,11 +206,11 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                 .clientIp(IpUtils.getLocalIP())
                 .logId(featureParam.getLogId())
                 .status(ProcessStatus.exchange(executeRecord.getStatus())).params(executeRecord);
-        resultEventNotify.notifyEvent(resultEvent);
+        resultEventNotify.submit(resultEvent);
     }
 
-    public FeatureHistory saveFeatureHistory(String featureId, String historyId, String taskId) {
-        FeatureHistory featureHistory = new FeatureHistory();
+    public FeatureHistoryPayload saveFeatureHistory(String featureId, String historyId, String taskId) {
+        FeatureHistoryPayload featureHistory = new FeatureHistoryPayload();
         featureHistory.setFeatureId(featureId);
         featureHistory.setExecuteStatus(ProcessStatus.RUNNING.getType());
         featureHistory.setHistoryId(historyId);
@@ -217,11 +220,11 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         ResultEvent resultEvent = new ResultEvent().executeId(historyId)
                 .notifyType(NotifyType.CREATE_FEATURE_HISTORY)
                 .status(ProcessStatus.RUNNING).params(featureHistory);
-        resultEventNotify.notifyEvent(resultEvent);
+        resultEventNotify.submit(resultEvent);
         return featureHistory;
     }
 
-    private FeatureResponse createFailResponse(ExecutePoint executePoint, Exception e) {
+    private FeatureResponse createFailResponse(ExecutePointVo executePoint, Exception e) {
         ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
         executeDetailVo.setErrorMessage(ExceptionUtils.getSimplifyError(e));
         executeDetailVo.setStatus(false);
