@@ -1,5 +1,6 @@
 package com.zj.infrastructure.entity.po.feature;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import lombok.Data;
 
 /**
@@ -41,6 +42,7 @@ public class TestCaseConfig {
   /**
    * 参数值，落库时按文本存储，运行态按 paramType 还原
    * */
+  @TableField("param_value")
   private Object value;
 
   /**

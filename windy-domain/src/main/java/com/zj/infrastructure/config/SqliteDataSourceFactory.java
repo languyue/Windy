@@ -30,14 +30,13 @@ import java.sql.Statement;
 public final class SqliteDataSourceFactory {
 
     /**
-     * 与 sql/windy.sql 保持一致的表数量，用于识别不完整的建库结果
+     * 建表脚本版本，写入 PRAGMA user_version。
+     *
+     * <p>SQLite 无法原地修改表结构（ALTER COLUMN、加主键都要重建表），
+     * 因此不做版本迁移：版本不一致时直接拒绝启动并提示删库重建。
+     * 建表与建索引都带 IF NOT EXISTS，版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int EXPECTED_TABLES = 52;
-
-    /**
-     * 建表脚本的版本，写入 PRAGMA user_version，后续加表时递增
-     */
-    private static final int SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 5;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -94,20 +93,20 @@ public final class SqliteDataSourceFactory {
     private static void initializeDatabase(SQLiteDataSource dataSource, Path databaseFile) {
         try (Connection connection = dataSource.getConnection()) {
             int schemaVersion = readSchemaVersion(connection);
-            int tableCount = countUserTables(connection);
-            if (schemaVersion < SCHEMA_VERSION || tableCount < EXPECTED_TABLES) {
-                log.info("initialize sqlite schema, file={}, schemaVersion={}, tables={}",
-                    databaseFile, schemaVersion, tableCount);
-                ScriptUtils.executeSqlScript(connection, new ClassPathResource(SCHEMA_SCRIPT));
-                execute(connection, "PRAGMA user_version = " + SCHEMA_VERSION);
-                tableCount = countUserTables(connection);
+            if (schemaVersion != 0 && schemaVersion != SCHEMA_VERSION) {
+                throw new IllegalStateException(String.format(
+                    "本地 SQLite 库版本 %d 与当前 %d 不一致，请删除文件后重建: %s",
+                    schemaVersion, SCHEMA_VERSION, databaseFile));
             }
+            log.info("initialize sqlite schema, file={}, schemaVersion={}", databaseFile, schemaVersion);
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource(SCHEMA_SCRIPT));
+            execute(connection, "PRAGMA user_version = " + SCHEMA_VERSION);
             if (isEmpty(connection, "user")) {
                 log.info("import sqlite seed data, file={}", databaseFile);
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(DATA_SCRIPT));
             }
-            log.info("sqlite database ready, file={}, schemaVersion={}, tables={}",
-                databaseFile, readSchemaVersion(connection), tableCount);
+            log.info("sqlite database ready, file={}, tables={}",
+                databaseFile, countUserTables(connection));
         } catch (SQLException e) {
             throw new IllegalStateException("初始化 SQLite 数据库失败: " + databaseFile, e);
         }

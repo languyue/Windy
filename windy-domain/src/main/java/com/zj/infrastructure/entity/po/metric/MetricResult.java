@@ -1,5 +1,6 @@
 package com.zj.infrastructure.entity.po.metric;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
@@ -25,6 +26,7 @@ public class MetricResult {
     /**
      * 计算后的值
      */
+    @TableField("metric_value")
     private Double value;
 
     /**

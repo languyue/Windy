@@ -1,5 +1,6 @@
 package com.zj.infrastructure.entity.po.service;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import lombok.Data;
 
 /**
@@ -38,6 +39,7 @@ public class ServiceApi {
    * type = http时api内容为uri
    * type = http时api内容为service#method
    * */
+  @TableField("resource_path")
   private String resource;
 
   /**

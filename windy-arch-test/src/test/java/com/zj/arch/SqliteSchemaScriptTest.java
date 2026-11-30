@@ -39,7 +39,7 @@ public class SqliteSchemaScriptTest {
 
   private static final int EXPECTED_TABLES = 52;
 
-  private static final int EXPECTED_INDEXES = 40;
+  private static final int EXPECTED_INDEXES = 91;
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 

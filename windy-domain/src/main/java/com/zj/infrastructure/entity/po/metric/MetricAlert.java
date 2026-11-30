@@ -1,5 +1,6 @@
 package com.zj.infrastructure.entity.po.metric;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
@@ -25,6 +26,7 @@ public class MetricAlert {
     /**
      * 计算条件
      */
+    @TableField("trigger_condition")
     private String condition;
 
     /**

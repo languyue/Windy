@@ -1,5 +1,6 @@
 package com.zj.infrastructure.entity.po.demand;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import lombok.Data;
 
 @Data
@@ -20,6 +21,7 @@ public class BusinessStatus {
     /**
      * 业务类型值
      */
+    @TableField("status_value")
     private Integer value;
 
     /**

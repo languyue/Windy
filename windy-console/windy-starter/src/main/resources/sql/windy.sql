@@ -30,7 +30,8 @@ CREATE TABLE `bind_branch` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  KEY `idx_pipeline_id` (`pipeline_id`)
+  KEY `idx_pipeline_id` (`pipeline_id`),
+  KEY `idx_bind_id` (`bind_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -58,9 +59,9 @@ CREATE TABLE `bug` (
   `bug_name` varchar(100) NOT NULL DEFAULT '' COMMENT '缺陷名称',
   `environment` varchar(100) DEFAULT NULL COMMENT '环境',
   `scene` varchar(1000) NOT NULL DEFAULT '' COMMENT 'bug现象',
-  `replay_step` varchar(100) DEFAULT NULL COMMENT '复现步骤',
-  `expect_result` varchar(100) DEFAULT NULL COMMENT '预期结果',
-  `real_result` varchar(100) DEFAULT NULL COMMENT '实际结果',
+  `replay_step` text DEFAULT NULL COMMENT '复现步骤',
+  `expect_result` text DEFAULT NULL COMMENT '预期结果',
+  `real_result` text DEFAULT NULL COMMENT '实际结果',
   `proposer_name` varchar(100) DEFAULT '' COMMENT '提出的团队',
   `proposer` varchar(100) NOT NULL DEFAULT '' COMMENT '提出人',
   `acceptor_name` varchar(100) DEFAULT NULL COMMENT '接受团队',
@@ -70,13 +71,16 @@ CREATE TABLE `bug` (
   `level` int(11) NOT NULL COMMENT 'bug严重级别',
   `status` int(2) NOT NULL DEFAULT '1' COMMENT 'bug状态',
   `relation_id` varchar(64) DEFAULT NULL COMMENT '需求ID',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   `iteration_id` varchar(64) DEFAULT NULL COMMENT '迭代ID',
   `space_id` varchar(64) NOT NULL DEFAULT '' COMMENT '空间ID',
   `workload` int(4) NOT NULL DEFAULT '0' COMMENT '开发人日',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `bug_id` (`bug_id`)
+  UNIQUE KEY `uk_bug_id` (`bug_id`),
+  KEY `idx_space_status_create` (`space_id`,`status`,`create_time`),
+  KEY `idx_acceptor_status` (`acceptor`,`status`),
+  KEY `idx_iteration_id` (`iteration_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -134,7 +138,7 @@ CREATE TABLE `business_status` (
   `status_name` varchar(40) DEFAULT NULL COMMENT '状态名称',
   `type` varchar(50) DEFAULT NULL COMMENT '状态类型',
   `sort` int(3) DEFAULT NULL COMMENT '排序',
-  `value` int(11) DEFAULT NULL COMMENT '状态值',
+  `status_value` int(11) DEFAULT NULL COMMENT '状态值',
   `status_color` varchar(20) DEFAULT NULL COMMENT '状态颜色',
   `operate_type` int(2) DEFAULT '1' COMMENT '状态类型： 1 可变更状态 2 状态不可变更',
   PRIMARY KEY (`id`)
@@ -196,11 +200,12 @@ CREATE TABLE `code_change` (
   `service_id` varchar(100) NOT NULL COMMENT '服务Id',
   `relation_type` int(3) DEFAULT NULL COMMENT '关联类型(需求、缺陷、工作项)',
   `relation_name` varchar(100) DEFAULT NULL COMMENT '关联资源名称',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_change_id` (`change_id`),
-  UNIQUE KEY `uniq_service_id_change_branch` (`service_id`,`change_branch`)
+  UNIQUE KEY `uk_change_id` (`change_id`),
+  UNIQUE KEY `uk_service_id_change_branch` (`service_id`,`change_branch`),
+  KEY `idx_relation_id_type` (`relation_id`,`relation_type`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -229,10 +234,11 @@ CREATE TABLE `comment` (
   `comment` varchar(1000) DEFAULT NULL COMMENT '评论的内容',
   `user_id` varchar(64) DEFAULT NULL COMMENT '评论的用户ID',
   `user_name` varchar(40) DEFAULT NULL COMMENT '用户名称',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
+  PRIMARY KEY (`id`),
+  KEY `idx_relative_create` (`relative_id`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -253,9 +259,9 @@ DROP TABLE IF EXISTS `demand`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `demand` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `demand_id` varchar(64) DEFAULT NULL COMMENT '需求Id',
+  `demand_id` varchar(64) NOT NULL COMMENT '需求Id',
   `demand_name` varchar(50) DEFAULT NULL COMMENT '需求名称',
-  `demand_content` varchar(1000) DEFAULT NULL COMMENT '需求内容',
+  `demand_content` text DEFAULT NULL COMMENT '需求内容',
   `customer_value` varchar(40) DEFAULT NULL COMMENT '客户价值',
   `proposer_name` varchar(64) NOT NULL DEFAULT '' COMMENT '需求提出人名称',
   `proposer` varchar(64) NOT NULL DEFAULT '' COMMENT '需求提出人ID',
@@ -268,12 +274,15 @@ CREATE TABLE `demand` (
   `start_time` bigint(20) DEFAULT NULL COMMENT '需求开始时间',
   `workload` int(4) DEFAULT '0' COMMENT '工作量(人日)',
   `tag` varchar(40) DEFAULT NULL COMMENT '需求标签',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `iteration_id` varchar(64) DEFAULT NULL COMMENT '迭代ID',
   `space_id` varchar(64) DEFAULT NULL COMMENT '空间ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_demand_id` (`demand_id`)
+  UNIQUE KEY `uk_demand_id` (`demand_id`),
+  KEY `idx_space_status_create` (`space_id`,`status`,`create_time`),
+  KEY `idx_iteration_id` (`iteration_id`),
+  KEY `idx_proposer` (`proposer`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -308,8 +317,9 @@ CREATE TABLE `dispatch_log` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  KEY `idx_log_id` (`log_id`),
-  KEY `idx_source_id` (`source_id`)
+  UNIQUE KEY `uk_log_id` (`log_id`),
+  KEY `idx_log_status_create_time` (`log_status`,`create_time`),
+  KEY `idx_create_time` (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -336,10 +346,10 @@ CREATE TABLE `environment` (
   `env_status` int(11) DEFAULT NULL COMMENT '环境状态 1 正常 2 暂停 3 已删除',
   `env_type` int(11) NOT NULL DEFAULT '1' COMMENT '1 ssh 2 k8s 3 docker',
   `env_params` text COMMENT '环境相关配置',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_env_name` (`env_name`)
+  UNIQUE KEY `uk_env_name` (`env_name`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -373,10 +383,10 @@ CREATE TABLE `execute_point` (
   `test_stage` int(11) NOT NULL COMMENT '用例阶段',
   `sort_order` int(11) DEFAULT NULL COMMENT '排序',
   `template_id` varchar(64) DEFAULT NULL COMMENT '模版Id',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_point_id` (`point_id`),
+  UNIQUE KEY `uk_point_id` (`point_id`),
   KEY `idx_feature_id` (`feature_id`),
   KEY `idx_template_id` (`template_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
@@ -404,17 +414,18 @@ DROP TABLE IF EXISTS `execute_record`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `execute_record` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `execute_record_id` varchar(64) DEFAULT NULL COMMENT '执行点记录',
-  `history_id` varchar(64) DEFAULT NULL COMMENT '历史记录ID',
-  `status` int(2) DEFAULT NULL COMMENT '执行点运行状态',
+  `execute_record_id` varchar(64) NOT NULL COMMENT '执行点记录',
+  `history_id` varchar(64) NOT NULL COMMENT '历史记录ID',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '执行点运行状态',
   `execute_result` text COMMENT '执行结果',
   `execute_point_name` varchar(100) DEFAULT NULL COMMENT '执行点名称',
   `execute_point_id` varchar(64) DEFAULT NULL COMMENT '执行点ID',
   `execute_type` int(2) DEFAULT NULL COMMENT '执行类型',
   `test_stage` int(2) DEFAULT NULL COMMENT '测试阶段',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_execute_record_id` (`execute_record_id`),
   KEY `idx_history_id` (`history_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -449,9 +460,10 @@ CREATE TABLE `execute_template` (
   `invoke_type` int(2) DEFAULT NULL COMMENT '执行调用方式 1 本地方法  2 Http',
   `header` text COMMENT 'invoke_type为http时，请求Header',
   `related_id` varchar(64) DEFAULT NULL COMMENT '关联的模版的Id',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_template_id` (`template_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -492,11 +504,13 @@ CREATE TABLE `feature_history` (
   `feature_name` varchar(100) DEFAULT NULL COMMENT '用例名称',
   `record_id` varchar(100) DEFAULT NULL COMMENT '执行记录Id',
   `execute_status` int(2) DEFAULT NULL COMMENT '执行状态',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`),
   KEY `idx_record_id` (`record_id`),
-  KEY `idx_history_id` (`history_id`)
+  KEY `idx_history_id` (`history_id`),
+  KEY `idx_feature_id` (`feature_id`),
+  KEY `idx_create_time` (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -525,13 +539,13 @@ CREATE TABLE `feature_info` (
   `parent_id` varchar(100) DEFAULT NULL COMMENT '父节点Id',
   `feature_type` int(2) NOT NULL DEFAULT '1' COMMENT '用例类型',
   `status` int(2) NOT NULL DEFAULT '1' COMMENT '用例状态',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   `sort_order` int(5) DEFAULT '1' COMMENT '排序',
   `description` varchar(256) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_test_case_id` (`test_case_id`),
-  KEY `idx_feature_id` (`feature_id`)
+  UNIQUE KEY `uk_feature_id` (`feature_id`),
+  KEY `idx_test_case_id` (`test_case_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -561,9 +575,10 @@ DROP TABLE IF EXISTS `feature_tag`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `feature_tag` (
-  `feature_id` varchar(64) DEFAULT NULL COMMENT '用例Id',
+  `feature_id` varchar(64) NOT NULL COMMENT '用例Id',
   `tag_value` varchar(100) NOT NULL COMMENT '标签值',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间'
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`feature_id`,`tag_value`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -589,14 +604,13 @@ CREATE TABLE `generate_record` (
   `service_id` varchar(64) NOT NULL DEFAULT '' COMMENT '服务Id',
   `execute_params` varchar(256) DEFAULT NULL COMMENT '执行参数',
   `result` text COMMENT '执行记录',
-  `status` int(11) DEFAULT NULL COMMENT '执行状态',
-  `version` varchar(50) DEFAULT NULL COMMENT '二方包版本',
+  `status` int(11) NOT NULL DEFAULT '1' COMMENT '执行状态',
+  `version` varchar(50) NOT NULL COMMENT '二方包版本',
   `description` varchar(255) DEFAULT NULL COMMENT '版本描述',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_service_id_version` (`service_id`,`version`),
-  KEY `idx_service_id` (`service_id`)
+  UNIQUE KEY `uk_service_id_version` (`service_id`,`version`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -624,12 +638,13 @@ CREATE TABLE `iteration` (
   `start_time` bigint(20) NOT NULL COMMENT '迭代开始时间',
   `end_time` bigint(20) NOT NULL COMMENT '迭代结束时间',
   `status` int(11) NOT NULL DEFAULT '1' COMMENT '迭代状态',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `user_id` varchar(64) NOT NULL DEFAULT '' COMMENT '迭代创建人ID',
   `space_id` varchar(64) NOT NULL DEFAULT '' COMMENT '空间ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_iteration_id` (`iteration_id`)
+  UNIQUE KEY `uk_iteration_id` (`iteration_id`),
+  KEY `idx_space_status` (`space_id`,`status`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -653,12 +668,13 @@ CREATE TABLE `metric_alert_rule` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `rule_id` varchar(64) DEFAULT NULL COMMENT '规则ID',
   `metric_id` varchar(64) DEFAULT NULL COMMENT '关联指标ID',
-  `condition` varchar(100) DEFAULT NULL COMMENT '触发条件',
+  `trigger_condition` varchar(100) DEFAULT NULL COMMENT '触发条件',
   `notify_channel` int(11) DEFAULT NULL COMMENT '通知方式',
   `notify_template` varchar(200) DEFAULT NULL COMMENT '通知模版方式',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_metric_id` (`metric_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -680,13 +696,14 @@ DROP TABLE IF EXISTS `metric_definition`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `metric_definition` (
   `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-  `metric_id` varchar(64) DEFAULT NULL COMMENT '指标ID',
+  `metric_id` varchar(64) NOT NULL COMMENT '指标ID',
   `metric_name` varchar(100) DEFAULT NULL COMMENT '指标名称',
   `category` varchar(50) DEFAULT NULL COMMENT '指标分类',
   `calc_type` varchar(100) DEFAULT NULL COMMENT '计算方式',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_metric_id` (`metric_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -709,14 +726,15 @@ DROP TABLE IF EXISTS `metric_result`;
 CREATE TABLE `metric_result` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `metric_id` varchar(64) NOT NULL COMMENT '指标ID',
-  `value` double DEFAULT NULL COMMENT '统计值',
+  `metric_value` decimal(18,4) DEFAULT NULL COMMENT '统计值',
   `dimension` int(11) DEFAULT NULL COMMENT '统计维度: 1个人 2团队',
   `related_id` varchar(64) DEFAULT NULL COMMENT '关联ID：用户ID或者团队ID',
   `tag` varchar(40) DEFAULT NULL COMMENT '标签计算结果的类型区分',
   `result_name` varchar(50) DEFAULT NULL COMMENT '计算结果的名称，用于表示计算的结果类型',
   `result_type` varchar(30) DEFAULT NULL,
-  `create_time` bigint(20) DEFAULT NULL COMMENT '统计时间点',
-  PRIMARY KEY (`id`)
+  `create_time` bigint(20) NOT NULL COMMENT '统计时间点',
+  PRIMARY KEY (`id`),
+  KEY `idx_tag_result_create` (`tag`,`result_name`,`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -741,7 +759,7 @@ CREATE TABLE `metric_source_data` (
   `source_system` varchar(50) DEFAULT NULL COMMENT '数据来源系统',
   `data_type` varchar(50) DEFAULT NULL COMMENT '数据类型（需求/代码/缺陷）',
   `raw_json` text COMMENT '原始数据（完整Payload）',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -764,17 +782,18 @@ DROP TABLE IF EXISTS `microservice`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `microservice` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `service_id` varchar(64) DEFAULT NULL COMMENT '服务Id',
+  `service_id` varchar(64) NOT NULL COMMENT '服务Id',
   `git_url` varchar(1000) DEFAULT NULL COMMENT '服务git地址',
   `service_name` varchar(100) NOT NULL COMMENT '服务名称',
   `description` varchar(300) NOT NULL COMMENT '服务描述',
   `priority` int(4) DEFAULT NULL COMMENT '服务优先级',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `config` text COMMENT '服务配置(包含服务的上下文、git配置、k8s配置等)',
   `api_coverage` int(4) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_service_name` (`service_name`)
+  UNIQUE KEY `uk_service_name` (`service_name`),
+  UNIQUE KEY `uk_service_id` (`service_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -802,9 +821,10 @@ CREATE TABLE `node_bind` (
   `node_name` varchar(100) NOT NULL COMMENT '配置名称',
   `user_id` varchar(100) DEFAULT NULL COMMENT '创建人',
   `description` varchar(256) DEFAULT NULL COMMENT '描述',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_node_id` (`node_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -838,9 +858,10 @@ CREATE TABLE `node_config` (
   `type` int(2) DEFAULT NULL COMMENT '配置类型',
   `config_detail` text COMMENT '配置详情',
   `sort_order` int(2) DEFAULT NULL COMMENT '排序',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_config_id` (`config_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -867,13 +888,14 @@ CREATE TABLE `node_record` (
   `history_id` varchar(64) NOT NULL COMMENT '历史流水线记录Id',
   `code` int(4) DEFAULT NULL COMMENT '处理结果状态码',
   `record_result` text COMMENT '任务处理结果',
-  `context` varchar(256) DEFAULT NULL COMMENT '任务执行上下文,作用域整个流水线',
-  `status` int(2) DEFAULT NULL COMMENT '任务状态',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `context` text DEFAULT NULL COMMENT '任务执行上下文,作用域整个流水线',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '任务状态',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_history_node` (`history_id`,`node_id`),
   KEY `idx_record_id` (`record_id`),
-  KEY `idx_history_id` (`history_id`)
+  KEY `idx_node_id` (`node_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -897,12 +919,12 @@ CREATE TABLE `optimistic_lock` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `biz_code` varchar(60) NOT NULL COMMENT '定时业务类型',
   `node_name` varchar(100) DEFAULT NULL COMMENT '实例节点名称',
-  `ip` varchar(20) DEFAULT NULL COMMENT '节点ip',
+  `ip` varchar(45) DEFAULT NULL COMMENT '节点ip',
   `start_time` bigint(20) DEFAULT NULL COMMENT '持有锁开始时间',
   `end_time` bigint(20) DEFAULT NULL COMMENT '持有锁结束时间',
   `version` bigint(20) DEFAULT NULL COMMENT '乐观锁版本',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_biz_code` (`biz_code`)
+  UNIQUE KEY `uk_biz_code` (`biz_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='分布式乐观锁';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -928,13 +950,13 @@ CREATE TABLE `pipeline` (
   `pipeline_name` varchar(100) DEFAULT NULL COMMENT '流水线名称',
   `service_id` varchar(100) NOT NULL COMMENT '服务Id',
   `pipeline_type` int(2) DEFAULT NULL COMMENT '流水线类型 1 发布流水线 2 每日构建流水线 3 个人流水线',
-  `config` varchar(256) DEFAULT NULL COMMENT '流水线配置信息',
+  `config` text DEFAULT NULL COMMENT '流水线配置信息',
   `execute_type` int(2) DEFAULT NULL COMMENT '执行方式 1 手动执行 2push 3merge',
   `pipeline_status` int(2) DEFAULT '1' COMMENT '流水线状态',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_pipeline_id` (`pipeline_id`),
+  UNIQUE KEY `uk_pipeline_id` (`pipeline_id`),
   KEY `idx_service_id` (`service_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -969,13 +991,13 @@ CREATE TABLE `pipeline_action` (
   `result` varchar(256) DEFAULT NULL COMMENT '响应结果比较',
   `description` varchar(256) DEFAULT NULL COMMENT '执行点描述',
   `execute_type` varchar(10) NOT NULL COMMENT '执行类型',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `headers` varchar(256) DEFAULT NULL COMMENT '节点触发的header',
   `query_expression` varchar(256) DEFAULT NULL COMMENT '查询结果比较表达式',
   `body_type` varchar(50) DEFAULT NULL COMMENT '节点触发任务http的body类型',
   PRIMARY KEY (`id`),
-  KEY `idx_action_id` (`action_id`),
+  UNIQUE KEY `uk_action_id` (`action_id`),
   KEY `idx_node_id` (`node_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1012,11 +1034,12 @@ CREATE TABLE `pipeline_history` (
   `config` varchar(256) DEFAULT '' COMMENT '流水线执行的配置',
   `pipeline_status` int(2) NOT NULL COMMENT '流水线执行结果',
   `executor` varchar(50) DEFAULT NULL COMMENT '执行人',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `idx_history_id` (`history_id`),
-  KEY `idx_pipeline_id` (`pipeline_id`)
+  UNIQUE KEY `uk_history_id` (`history_id`),
+  KEY `idx_pipeline_id_create_time` (`pipeline_id`,`create_time`),
+  KEY `idx_create_time` (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='流水线执行历史';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1047,7 +1070,9 @@ CREATE TABLE `pipeline_node` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
   `sort_order` int(3) DEFAULT NULL COMMENT '排序',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_node_id` (`node_id`),
+  KEY `idx_pipeline_id` (`pipeline_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1082,7 +1107,9 @@ CREATE TABLE `pipeline_stage` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
   `sort_order` int(3) DEFAULT NULL COMMENT '排序',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_pipeline_id_type` (`pipeline_id`,`type`),
+  KEY `idx_stage_id` (`stage_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1116,13 +1143,15 @@ CREATE TABLE `plugin_info` (
   `plugin_name` varchar(64) NOT NULL COMMENT '插件名称',
   `plugin_type` int(11) NOT NULL DEFAULT '1' COMMENT '插件类型 1 模版插件',
   `file_data` mediumblob NOT NULL COMMENT '文件内容',
-  `plugin_id` varchar(64) DEFAULT NULL COMMENT '插件Id',
+  `plugin_id` varchar(64) NOT NULL COMMENT '插件Id',
   `status` int(11) NOT NULL DEFAULT '2' COMMENT '是否可用 1可用 2 不可用',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `hash_value` varchar(64) DEFAULT NULL COMMENT '文件hash值',
   PRIMARY KEY (`id`),
-  KEY `idx_plugin_name_status` (`plugin_name`,`status`)
+  UNIQUE KEY `uk_plugin_id` (`plugin_id`),
+  KEY `idx_plugin_name_status` (`plugin_name`,`status`),
+  KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1150,11 +1179,12 @@ CREATE TABLE `publish_bind` (
   `publish_id` varchar(64) NOT NULL COMMENT '发布Id',
   `publish_line` varchar(64) DEFAULT '' COMMENT '关联的发布流水线id',
   `status` int(2) NOT NULL DEFAULT '1' COMMENT '发布状态 1 待发布  2 发布中',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `message` varchar(256) DEFAULT NULL COMMENT '分支发布描述信息',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_service_id_branch` (`service_id`,`branch`)
+  UNIQUE KEY `uk_service_id_branch` (`service_id`,`branch`),
+  KEY `idx_publish_id` (`publish_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1178,7 +1208,7 @@ CREATE TABLE `resource` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'Primary key, auto-incremented',
   `resource_id` varchar(64) NOT NULL DEFAULT '' COMMENT '资源ID',
   `resource_name` varchar(255) NOT NULL COMMENT '资源名称',
-  `parent_id` varchar(255) DEFAULT NULL COMMENT '父节点ID',
+  `parent_id` varchar(64) DEFAULT NULL COMMENT '父节点ID',
   `sort_order` int(11) DEFAULT NULL COMMENT '排序',
   `content` varchar(2048) DEFAULT NULL COMMENT '资源内容',
   `visible` tinyint(1) NOT NULL DEFAULT '1' COMMENT '是否可见',
@@ -1187,7 +1217,8 @@ CREATE TABLE `resource` (
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
   `operate` varchar(10) DEFAULT NULL COMMENT '资源操作类型',
   `resource_type` int(2) NOT NULL DEFAULT '1' COMMENT '资源类型(1 权限菜单 2 接口资源)',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_resource_id` (`resource_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 COMMENT='资源表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1234,9 +1265,11 @@ CREATE TABLE `resource_member` (
   `id` bigint(11) unsigned NOT NULL AUTO_INCREMENT,
   `resource_id` varchar(64) DEFAULT NULL COMMENT '资源ID',
   `relation_id` varchar(64) DEFAULT NULL COMMENT '用户、组织ID',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `member_type` varchar(20) DEFAULT NULL COMMENT '关联成员类型',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_resource_member_type` (`resource_id`,`member_type`),
+  KEY `idx_relation_member_type` (`relation_id`,`member_type`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1268,7 +1301,8 @@ CREATE TABLE `role` (
   `status` tinyint(4) NOT NULL DEFAULT '1' COMMENT '状态',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '更新时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_role_id` (`role_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 COMMENT='角色表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1297,9 +1331,10 @@ DROP TABLE IF EXISTS `role_resource`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `role_resource` (
-  `resource_id` varchar(255) NOT NULL COMMENT '资源ID',
-  `role_id` varchar(255) NOT NULL COMMENT '角色ID',
-  PRIMARY KEY (`resource_id`,`role_id`)
+  `resource_id` varchar(64) NOT NULL COMMENT '资源ID',
+  `role_id` varchar(64) NOT NULL COMMENT '角色ID',
+  PRIMARY KEY (`resource_id`,`role_id`),
+  KEY `idx_role_id` (`role_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色资源关联表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1344,25 +1379,27 @@ DROP TABLE IF EXISTS `service_api`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `service_api` (
   `id` bigint(20) NOT NULL,
-  `api_id` varchar(64) DEFAULT NULL COMMENT 'apiId',
+  `api_id` varchar(64) NOT NULL COMMENT 'apiId',
   `api_name` varchar(100) NOT NULL COMMENT 'api名称',
   `service_id` varchar(64) NOT NULL COMMENT '所属服务Id',
   `parent_id` varchar(64) DEFAULT NULL COMMENT '父节点Id',
   `type` varchar(10) DEFAULT NULL COMMENT 'api类型 http dubbo',
   `method` varchar(100) DEFAULT NULL COMMENT 'api对应的方法 http对应方法名 dubbo对应接口方法名',
-  `resource` varchar(256) DEFAULT NULL COMMENT 'api信息http对应的url dubbo对应服务名',
+  `resource_path` varchar(256) DEFAULT NULL COMMENT 'api信息http对应的url dubbo对应服务名',
   `description` varchar(256) DEFAULT NULL COMMENT '接口描述',
   `api_type` int(1) DEFAULT '1' COMMENT '0 目录 1 api',
   `request_parameter` text COMMENT '请求参数',
   `response_parameter` text COMMENT '响应参数',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `body_class` varchar(50) DEFAULT NULL COMMENT '请求体类名',
   `result_class` varchar(50) DEFAULT NULL COMMENT '请求响应结果类名',
   `class_name` varchar(50) DEFAULT NULL COMMENT '文件类名',
   `class_method` varchar(50) DEFAULT NULL COMMENT '文件方法名,如果文件类名相同则方法再同一个类文件中',
   `header` varchar(1000) DEFAULT NULL COMMENT 'http请求的Header',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_service_id` (`service_id`),
+  UNIQUE KEY `uk_api_id` (`api_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1393,7 +1430,7 @@ CREATE TABLE `service_generate` (
   `artifact_id` varchar(50) NOT NULL COMMENT 'maven的artifactId',
   `version` varchar(50) NOT NULL COMMENT '包的版本号',
   `service_id` varchar(64) NOT NULL COMMENT '服务Id',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -1417,13 +1454,14 @@ DROP TABLE IF EXISTS `space`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `space` (
   `id` bigint(11) unsigned NOT NULL AUTO_INCREMENT,
-  `space_id` varchar(64) DEFAULT NULL COMMENT '空间ID',
+  `space_id` varchar(64) NOT NULL COMMENT '空间ID',
   `space_name` varchar(50) DEFAULT NULL COMMENT '空间名称',
   `description` varchar(256) DEFAULT NULL COMMENT '空间描述',
   `user_id` varchar(64) DEFAULT NULL COMMENT '用户ID',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
-  `update_time` bigint(11) DEFAULT NULL COMMENT '修改时间',
-  PRIMARY KEY (`id`)
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_space_id` (`space_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1451,13 +1489,14 @@ CREATE TABLE `sub_dispatch_log` (
   `sub_task_name` varchar(100) DEFAULT NULL COMMENT '子任务名称',
   `execute_id` varchar(64) NOT NULL COMMENT '具体任务的Id',
   `execute_param` varchar(500) DEFAULT NULL COMMENT '运行参数',
-  `status` int(11) DEFAULT NULL COMMENT '子任务状态',
-  `log_id` varchar(100) DEFAULT NULL COMMENT '执行记录Id',
-  `client_ip` varchar(20) DEFAULT NULL COMMENT 'client的ip',
+  `status` int(11) NOT NULL DEFAULT '1' COMMENT '子任务状态',
+  `log_id` varchar(100) NOT NULL COMMENT '执行记录Id',
+  `client_ip` varchar(45) DEFAULT NULL COMMENT 'client的ip',
   `execute_type` varchar(10) DEFAULT NULL COMMENT '客户端执行 IP',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
-  PRIMARY KEY (`id`)
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_log_execute` (`log_id`,`execute_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1485,9 +1524,10 @@ CREATE TABLE `system_config` (
   `type` int(2) DEFAULT NULL COMMENT '配置类型',
   `config_detail` text COMMENT '配置详情',
   `sort` int(2) DEFAULT NULL COMMENT '排序',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_config_name` (`config_name`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1511,7 +1551,7 @@ DROP TABLE IF EXISTS `task_info`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `task_info` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `task_id` varchar(100) DEFAULT NULL COMMENT '任务ID',
+  `task_id` varchar(100) NOT NULL COMMENT '任务ID',
   `user_id` varchar(100) DEFAULT NULL COMMENT '创建者ID',
   `service_id` varchar(100) DEFAULT NULL COMMENT '服务Id',
   `test_case_id` varchar(100) DEFAULT NULL COMMENT '测试集Id',
@@ -1519,10 +1559,10 @@ CREATE TABLE `task_info` (
   `description` varchar(100) DEFAULT NULL COMMENT '任务描述',
   `task_config` varchar(2000) DEFAULT NULL COMMENT '任务执行参数',
   `machines` varchar(100) DEFAULT NULL COMMENT '执行机器列表',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_task_id` (`task_id`),
+  UNIQUE KEY `uk_task_id` (`task_id`),
   KEY `idx_service_id` (`service_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1550,11 +1590,11 @@ CREATE TABLE `task_record` (
   `record_id` varchar(64) NOT NULL DEFAULT '' COMMENT '任务记录ID',
   `task_id` varchar(64) NOT NULL DEFAULT '' COMMENT '任务ID',
   `test_case_id` varchar(64) NOT NULL DEFAULT '' COMMENT '测试集Id',
-  `status` int(2) DEFAULT NULL COMMENT '执行状态',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '执行状态',
   `task_name` varchar(100) NOT NULL COMMENT '任务名称',
   `task_config` varchar(2000) DEFAULT NULL COMMENT '任务执行参数',
   `machines` varchar(100) DEFAULT NULL COMMENT '执行机器列表',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   `trigger_id` varchar(64) DEFAULT NULL COMMENT '任务触发源ID',
   `percent` int(3) DEFAULT NULL COMMENT '任务执行百分比',
@@ -1562,8 +1602,11 @@ CREATE TABLE `task_record` (
   `execute_user` varchar(64) DEFAULT '' COMMENT '任务执行人',
   `user_id` varchar(64) DEFAULT NULL COMMENT '执行人ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_record_id` (`record_id`),
-  KEY `idx_task_id` (`task_id`)
+  UNIQUE KEY `uk_record_id` (`record_id`),
+  KEY `idx_task_id` (`task_id`),
+  KEY `idx_trigger_id` (`trigger_id`),
+  KEY `idx_user_type_update` (`user_id`,`type`,`update_time`),
+  KEY `idx_create_time` (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1591,11 +1634,11 @@ CREATE TABLE `test_case` (
   `test_case_name` varchar(100) DEFAULT NULL COMMENT '用例集名称',
   `description` varchar(100) DEFAULT NULL COMMENT '用例集描述',
   `user_id` varchar(64) DEFAULT NULL COMMENT '创建人ID',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   `case_type` int(3) DEFAULT '1' COMMENT '测试集类型',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_test_case_id` (`test_case_id`),
+  UNIQUE KEY `uk_test_case_id` (`test_case_id`),
   KEY `idx_service_id` (`service_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1626,12 +1669,14 @@ CREATE TABLE `test_case_config` (
   `type` int(2) DEFAULT NULL COMMENT '节点类型',
   `param_key` varchar(100) DEFAULT NULL COMMENT '参数key',
   `param_type` varchar(100) DEFAULT NULL COMMENT '参数类型',
-  `value` varchar(1000) DEFAULT NULL COMMENT '参数值',
+  `param_value` varchar(1000) DEFAULT NULL COMMENT '参数值',
   `description` varchar(100) DEFAULT NULL COMMENT '参数描述',
   `sort_order` int(2) DEFAULT NULL COMMENT '排序',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_union_id` (`union_id`),
+  KEY `idx_config_id` (`config_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1655,7 +1700,7 @@ DROP TABLE IF EXISTS `user`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `user` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'Primary key, auto-incremented',
-  `user_id` varchar(255) NOT NULL COMMENT '用户ID',
+  `user_id` varchar(64) NOT NULL COMMENT '用户ID',
   `user_name` varchar(255) NOT NULL COMMENT '用户名称',
   `nick_name` varchar(255) DEFAULT NULL COMMENT '用户昵称',
   `password` varchar(255) NOT NULL COMMENT '用户密码',
@@ -1664,7 +1709,9 @@ CREATE TABLE `user` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
   `group_id` varchar(64) DEFAULT NULL COMMENT '群组ID',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_id` (`user_id`),
+  UNIQUE KEY `uk_user_name` (`user_name`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1689,7 +1736,8 @@ DROP TABLE IF EXISTS `user_role`;
 CREATE TABLE `user_role` (
   `user_id` varchar(64) NOT NULL DEFAULT '' COMMENT '用户ID',
   `role_id` varchar(64) NOT NULL DEFAULT '' COMMENT '角色ID',
-  PRIMARY KEY (`user_id`,`role_id`)
+  PRIMARY KEY (`user_id`,`role_id`),
+  KEY `idx_role_id` (`role_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户角色关联表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1720,13 +1768,14 @@ DROP TABLE IF EXISTS `windy_group`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `windy_group` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'Primary key, auto-incremented',
-  `group_id` varchar(255) NOT NULL COMMENT '组织ID',
+  `group_id` varchar(64) NOT NULL COMMENT '组织ID',
   `group_name` varchar(255) NOT NULL COMMENT '组织名称',
   `description` varchar(1024) DEFAULT NULL COMMENT '组织描述',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
   `parent_id` varchar(64) DEFAULT NULL COMMENT '父组织id',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_group_id` (`group_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 COMMENT='组织表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1750,18 +1799,20 @@ DROP TABLE IF EXISTS `work_task`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `work_task` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `task_id` varchar(64) DEFAULT NULL COMMENT '工作项ID',
+  `task_id` varchar(64) NOT NULL COMMENT '工作项ID',
   `task_name` varchar(50) DEFAULT NULL COMMENT '工作项名称',
   `description` varchar(256) DEFAULT NULL COMMENT '工作项描述',
   `related_id` varchar(64) DEFAULT NULL COMMENT '关联需求、任务ID',
   `related_type` int(11) DEFAULT NULL COMMENT '关联类型(需求、缺陷)',
   `creator` varchar(64) DEFAULT NULL COMMENT '创建人ID',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  `status` int(2) DEFAULT '1' COMMENT '工作项状态',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '工作项状态',
   `workload` int(11) DEFAULT NULL COMMENT '工作量(人日)',
   `complete_time` bigint(20) DEFAULT NULL COMMENT '完成时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_task_id` (`task_id`),
+  KEY `idx_creator_status` (`creator`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1789,11 +1840,12 @@ CREATE TABLE `approval_request` (
   `approver` varchar(64) DEFAULT NULL COMMENT '审批人',
   `approve_status` int(2) DEFAULT NULL COMMENT '审批结论，取ProcessStatus',
   `comment` varchar(512) DEFAULT NULL COMMENT '审批意见',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_approval_record_id` (`record_id`),
-  KEY `idx_approval_history_id` (`history_id`)
+  KEY `idx_approval_history_id` (`history_id`),
+  KEY `idx_approver_status` (`approver`,`approve_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
@@ -1807,7 +1859,7 @@ CREATE TABLE `case_global_context` (
   `union_id` varchar(64) NOT NULL COMMENT '测试集Id',
   `param_key` varchar(128) NOT NULL COMMENT '全局上下文参数Key',
   `param_value` varchar(1024) DEFAULT NULL COMMENT '全局上下文参数值',
-  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_case_global_param` (`union_id`, `param_key`)

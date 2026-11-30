@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS `bug` (
   `level` INTEGER NOT NULL,
   `status` INTEGER NOT NULL DEFAULT '1',
   `relation_id` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `iteration_id` TEXT DEFAULT NULL,
   `space_id` TEXT NOT NULL DEFAULT '',
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS `business_status` (
   `status_name` TEXT DEFAULT NULL,
   `type` TEXT DEFAULT NULL,
   `sort` INTEGER DEFAULT NULL,
-  `value` INTEGER DEFAULT NULL,
+  `status_value` INTEGER DEFAULT NULL,
   `status_color` TEXT DEFAULT NULL,
   `operate_type` INTEGER DEFAULT '1',
   PRIMARY KEY (id)
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS `code_change` (
   `service_id` TEXT NOT NULL,
   `relation_type` INTEGER DEFAULT NULL,
   `relation_name` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -85,14 +85,14 @@ CREATE TABLE IF NOT EXISTS `comment` (
   `comment` TEXT DEFAULT NULL,
   `user_id` TEXT DEFAULT NULL,
   `user_name` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS `demand` (
   `id` INTEGER NOT NULL,
-  `demand_id` TEXT DEFAULT NULL,
+  `demand_id` TEXT NOT NULL,
   `demand_name` TEXT DEFAULT NULL,
   `demand_content` TEXT DEFAULT NULL,
   `customer_value` TEXT DEFAULT NULL,
@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS `demand` (
   `start_time` INTEGER DEFAULT NULL,
   `workload` INTEGER DEFAULT '0',
   `tag` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `iteration_id` TEXT DEFAULT NULL,
   `space_id` TEXT DEFAULT NULL,
@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS `environment` (
   `env_status` INTEGER DEFAULT NULL,
   `env_type` INTEGER NOT NULL DEFAULT '1',
   `env_params` TEXT,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -153,22 +153,22 @@ CREATE TABLE IF NOT EXISTS `execute_point` (
   `test_stage` INTEGER NOT NULL,
   `sort_order` INTEGER DEFAULT NULL,
   `template_id` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS `execute_record` (
   `id` INTEGER NOT NULL,
-  `execute_record_id` TEXT DEFAULT NULL,
-  `history_id` TEXT DEFAULT NULL,
-  `status` INTEGER DEFAULT NULL,
+  `execute_record_id` TEXT NOT NULL,
+  `history_id` TEXT NOT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
   `execute_result` TEXT,
   `execute_point_name` TEXT DEFAULT NULL,
   `execute_point_id` TEXT DEFAULT NULL,
   `execute_type` INTEGER DEFAULT NULL,
   `test_stage` INTEGER DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -187,7 +187,7 @@ CREATE TABLE IF NOT EXISTS `execute_template` (
   `invoke_type` INTEGER DEFAULT NULL,
   `header` TEXT,
   `related_id` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -199,7 +199,7 @@ CREATE TABLE IF NOT EXISTS `feature_history` (
   `feature_name` TEXT DEFAULT NULL,
   `record_id` TEXT DEFAULT NULL,
   `execute_status` INTEGER DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -213,7 +213,7 @@ CREATE TABLE IF NOT EXISTS `feature_info` (
   `parent_id` TEXT DEFAULT NULL,
   `feature_type` INTEGER NOT NULL DEFAULT '1',
   `status` INTEGER NOT NULL DEFAULT '1',
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `sort_order` INTEGER DEFAULT '1',
   `description` TEXT DEFAULT NULL,
@@ -221,9 +221,10 @@ CREATE TABLE IF NOT EXISTS `feature_info` (
 );
 
 CREATE TABLE IF NOT EXISTS `feature_tag` (
-  `feature_id` TEXT DEFAULT NULL,
+  `feature_id` TEXT NOT NULL,
   `tag_value` TEXT NOT NULL,
-  `create_time` INTEGER DEFAULT NULL
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (feature_id,tag_value)
 );
 
 CREATE TABLE IF NOT EXISTS `generate_record` (
@@ -232,8 +233,8 @@ CREATE TABLE IF NOT EXISTS `generate_record` (
   `service_id` TEXT NOT NULL DEFAULT '',
   `execute_params` TEXT DEFAULT NULL,
   `result` TEXT,
-  `status` INTEGER DEFAULT NULL,
-  `version` TEXT DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `version` TEXT NOT NULL,
   `description` TEXT DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
@@ -248,7 +249,7 @@ CREATE TABLE IF NOT EXISTS `iteration` (
   `start_time` INTEGER NOT NULL,
   `end_time` INTEGER NOT NULL,
   `status` INTEGER NOT NULL DEFAULT '1',
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `user_id` TEXT NOT NULL DEFAULT '',
   `space_id` TEXT NOT NULL DEFAULT '',
@@ -259,21 +260,21 @@ CREATE TABLE IF NOT EXISTS `metric_alert_rule` (
   `id` INTEGER NOT NULL,
   `rule_id` TEXT DEFAULT NULL,
   `metric_id` TEXT DEFAULT NULL,
-  `condition` TEXT DEFAULT NULL,
+  `trigger_condition` TEXT DEFAULT NULL,
   `notify_channel` INTEGER DEFAULT NULL,
   `notify_template` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS `metric_definition` (
   `id` INTEGER NOT NULL,
-  `metric_id` TEXT DEFAULT NULL,
+  `metric_id` TEXT NOT NULL,
   `metric_name` TEXT DEFAULT NULL,
   `category` TEXT DEFAULT NULL,
   `calc_type` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -281,13 +282,13 @@ CREATE TABLE IF NOT EXISTS `metric_definition` (
 CREATE TABLE IF NOT EXISTS `metric_result` (
   `id` INTEGER NOT NULL,
   `metric_id` TEXT NOT NULL,
-  `value` REAL DEFAULT NULL,
+  `metric_value` REAL DEFAULT NULL,
   `dimension` INTEGER DEFAULT NULL,
   `related_id` TEXT DEFAULT NULL,
   `tag` TEXT DEFAULT NULL,
   `result_name` TEXT DEFAULT NULL,
   `result_type` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   PRIMARY KEY (id)
 );
 
@@ -296,18 +297,18 @@ CREATE TABLE IF NOT EXISTS `metric_source_data` (
   `source_system` TEXT DEFAULT NULL,
   `data_type` TEXT DEFAULT NULL,
   `raw_json` TEXT,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS `microservice` (
   `id` INTEGER NOT NULL,
-  `service_id` TEXT DEFAULT NULL,
+  `service_id` TEXT NOT NULL,
   `git_url` TEXT DEFAULT NULL,
   `service_name` TEXT NOT NULL,
   `description` TEXT NOT NULL,
   `priority` INTEGER DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `config` TEXT,
   `api_coverage` INTEGER DEFAULT NULL,
@@ -320,7 +321,7 @@ CREATE TABLE IF NOT EXISTS `node_bind` (
   `node_name` TEXT NOT NULL,
   `user_id` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -332,7 +333,7 @@ CREATE TABLE IF NOT EXISTS `node_config` (
   `type` INTEGER DEFAULT NULL,
   `config_detail` TEXT,
   `sort_order` INTEGER DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -345,8 +346,8 @@ CREATE TABLE IF NOT EXISTS `node_record` (
   `code` INTEGER DEFAULT NULL,
   `record_result` TEXT,
   `context` TEXT DEFAULT NULL,
-  `status` INTEGER DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -371,7 +372,7 @@ CREATE TABLE IF NOT EXISTS `pipeline` (
   `config` TEXT DEFAULT NULL,
   `execute_type` INTEGER DEFAULT NULL,
   `pipeline_status` INTEGER DEFAULT '1',
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -387,7 +388,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_action` (
   `result` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
   `execute_type` TEXT NOT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `headers` TEXT DEFAULT NULL,
   `query_expression` TEXT DEFAULT NULL,
@@ -404,7 +405,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_history` (
   `config` TEXT DEFAULT '',
   `pipeline_status` INTEGER NOT NULL,
   `executor` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -441,7 +442,7 @@ CREATE TABLE IF NOT EXISTS `plugin_info` (
   `plugin_name` TEXT NOT NULL,
   `plugin_type` INTEGER NOT NULL DEFAULT '1',
   `file_data` BLOB NOT NULL,
-  `plugin_id` TEXT DEFAULT NULL,
+  `plugin_id` TEXT NOT NULL,
   `status` INTEGER NOT NULL DEFAULT '2',
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
@@ -457,7 +458,7 @@ CREATE TABLE IF NOT EXISTS `publish_bind` (
   `publish_id` TEXT NOT NULL,
   `publish_line` TEXT DEFAULT '',
   `status` INTEGER NOT NULL DEFAULT '1',
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `message` TEXT DEFAULT NULL,
   PRIMARY KEY (id)
@@ -483,7 +484,7 @@ CREATE TABLE IF NOT EXISTS `resource_member` (
   `id` INTEGER NOT NULL,
   `resource_id` TEXT DEFAULT NULL,
   `relation_id` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `member_type` TEXT DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -508,18 +509,18 @@ CREATE TABLE IF NOT EXISTS `role_resource` (
 
 CREATE TABLE IF NOT EXISTS `service_api` (
   `id` INTEGER NOT NULL,
-  `api_id` TEXT DEFAULT NULL,
+  `api_id` TEXT NOT NULL,
   `api_name` TEXT NOT NULL,
   `service_id` TEXT NOT NULL,
   `parent_id` TEXT DEFAULT NULL,
   `type` TEXT DEFAULT NULL,
   `method` TEXT DEFAULT NULL,
-  `resource` TEXT DEFAULT NULL,
+  `resource_path` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
   `api_type` INTEGER DEFAULT '1',
   `request_parameter` TEXT,
   `response_parameter` TEXT,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `body_class` TEXT DEFAULT NULL,
   `result_class` TEXT DEFAULT NULL,
@@ -537,18 +538,18 @@ CREATE TABLE IF NOT EXISTS `service_generate` (
   `artifact_id` TEXT NOT NULL,
   `version` TEXT NOT NULL,
   `service_id` TEXT NOT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS `space` (
   `id` INTEGER NOT NULL,
-  `space_id` TEXT DEFAULT NULL,
+  `space_id` TEXT NOT NULL,
   `space_name` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
   `user_id` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -559,12 +560,12 @@ CREATE TABLE IF NOT EXISTS `sub_dispatch_log` (
   `sub_task_name` TEXT DEFAULT NULL,
   `execute_id` TEXT NOT NULL,
   `execute_param` TEXT DEFAULT NULL,
-  `status` INTEGER DEFAULT NULL,
-  `log_id` TEXT DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `log_id` TEXT NOT NULL,
   `client_ip` TEXT DEFAULT NULL,
   `execute_type` TEXT DEFAULT NULL,
   `update_time` INTEGER NOT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   PRIMARY KEY (id)
 );
 
@@ -576,14 +577,14 @@ CREATE TABLE IF NOT EXISTS `system_config` (
   `type` INTEGER DEFAULT NULL,
   `config_detail` TEXT,
   `sort` INTEGER DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS `task_info` (
   `id` INTEGER NOT NULL,
-  `task_id` TEXT DEFAULT NULL,
+  `task_id` TEXT NOT NULL,
   `user_id` TEXT DEFAULT NULL,
   `service_id` TEXT DEFAULT NULL,
   `test_case_id` TEXT DEFAULT NULL,
@@ -591,7 +592,7 @@ CREATE TABLE IF NOT EXISTS `task_info` (
   `description` TEXT DEFAULT NULL,
   `task_config` TEXT DEFAULT NULL,
   `machines` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -601,11 +602,11 @@ CREATE TABLE IF NOT EXISTS `task_record` (
   `record_id` TEXT NOT NULL DEFAULT '',
   `task_id` TEXT NOT NULL DEFAULT '',
   `test_case_id` TEXT NOT NULL DEFAULT '',
-  `status` INTEGER DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
   `task_name` TEXT NOT NULL,
   `task_config` TEXT DEFAULT NULL,
   `machines` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `trigger_id` TEXT DEFAULT NULL,
   `percent` INTEGER DEFAULT NULL,
@@ -623,7 +624,7 @@ CREATE TABLE IF NOT EXISTS `test_case` (
   `test_case_name` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
   `user_id` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   `case_type` INTEGER DEFAULT '1',
   PRIMARY KEY (id)
@@ -637,10 +638,10 @@ CREATE TABLE IF NOT EXISTS `test_case_config` (
   `type` INTEGER DEFAULT NULL,
   `param_key` TEXT DEFAULT NULL,
   `param_type` TEXT DEFAULT NULL,
-  `value` TEXT DEFAULT NULL,
+  `param_value` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
   `sort_order` INTEGER DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -678,15 +679,15 @@ CREATE TABLE IF NOT EXISTS `windy_group` (
 
 CREATE TABLE IF NOT EXISTS `work_task` (
   `id` INTEGER NOT NULL,
-  `task_id` TEXT DEFAULT NULL,
+  `task_id` TEXT NOT NULL,
   `task_name` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
   `related_id` TEXT DEFAULT NULL,
   `related_type` INTEGER DEFAULT NULL,
   `creator` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
-  `status` INTEGER DEFAULT '1',
+  `status` INTEGER NOT NULL DEFAULT '1',
   `workload` INTEGER DEFAULT NULL,
   `complete_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
@@ -701,7 +702,7 @@ CREATE TABLE IF NOT EXISTS `approval_request` (
   `approver` TEXT DEFAULT NULL,
   `approve_status` INTEGER DEFAULT NULL,
   `comment` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
@@ -711,48 +712,100 @@ CREATE TABLE IF NOT EXISTS `case_global_context` (
   `union_id` TEXT NOT NULL,
   `param_key` TEXT NOT NULL,
   `param_value` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
+
 CREATE INDEX IF NOT EXISTS `bind_branch_idx_pipeline_id` ON `bind_branch` (pipeline_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `bug_bug_id` ON `bug` (bug_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `code_change_unique_change_id` ON `code_change` (change_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `code_change_uniq_service_id_change_branch` ON `code_change` (service_id,change_branch);
-CREATE UNIQUE INDEX IF NOT EXISTS `demand_uniq_demand_id` ON `demand` (demand_id);
-CREATE INDEX IF NOT EXISTS `dispatch_log_idx_log_id` ON `dispatch_log` (log_id);
-CREATE INDEX IF NOT EXISTS `dispatch_log_idx_source_id` ON `dispatch_log` (source_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `environment_uniq_env_name` ON `environment` (env_name);
-CREATE UNIQUE INDEX IF NOT EXISTS `execute_point_uniq_point_id` ON `execute_point` (point_id);
+CREATE INDEX IF NOT EXISTS `bind_branch_idx_bind_id` ON `bind_branch` (bind_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `bug_uk_bug_id` ON `bug` (bug_id);
+CREATE INDEX IF NOT EXISTS `bug_idx_space_status_create` ON `bug` (space_id,status,create_time);
+CREATE INDEX IF NOT EXISTS `bug_idx_acceptor_status` ON `bug` (acceptor,status);
+CREATE INDEX IF NOT EXISTS `bug_idx_iteration_id` ON `bug` (iteration_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `code_change_uk_change_id` ON `code_change` (change_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `code_change_uk_service_id_change_branch` ON `code_change` (service_id,change_branch);
+CREATE INDEX IF NOT EXISTS `code_change_idx_relation_id_type` ON `code_change` (relation_id,relation_type);
+CREATE INDEX IF NOT EXISTS `comment_idx_relative_create` ON `comment` (relative_id,create_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `demand_uk_demand_id` ON `demand` (demand_id);
+CREATE INDEX IF NOT EXISTS `demand_idx_space_status_create` ON `demand` (space_id,status,create_time);
+CREATE INDEX IF NOT EXISTS `demand_idx_iteration_id` ON `demand` (iteration_id);
+CREATE INDEX IF NOT EXISTS `demand_idx_proposer` ON `demand` (proposer);
+CREATE UNIQUE INDEX IF NOT EXISTS `dispatch_log_uk_log_id` ON `dispatch_log` (log_id);
+CREATE INDEX IF NOT EXISTS `dispatch_log_idx_log_status_create_time` ON `dispatch_log` (log_status,create_time);
+CREATE INDEX IF NOT EXISTS `dispatch_log_idx_create_time` ON `dispatch_log` (create_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_uk_env_name` ON `environment` (env_name);
+CREATE UNIQUE INDEX IF NOT EXISTS `execute_point_uk_point_id` ON `execute_point` (point_id);
 CREATE INDEX IF NOT EXISTS `execute_point_idx_feature_id` ON `execute_point` (feature_id);
 CREATE INDEX IF NOT EXISTS `execute_point_idx_template_id` ON `execute_point` (template_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `execute_record_uk_execute_record_id` ON `execute_record` (execute_record_id);
 CREATE INDEX IF NOT EXISTS `execute_record_idx_history_id` ON `execute_record` (history_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `execute_template_uk_template_id` ON `execute_template` (template_id);
 CREATE INDEX IF NOT EXISTS `feature_history_idx_record_id` ON `feature_history` (record_id);
 CREATE INDEX IF NOT EXISTS `feature_history_idx_history_id` ON `feature_history` (history_id);
+CREATE INDEX IF NOT EXISTS `feature_history_idx_feature_id` ON `feature_history` (feature_id);
+CREATE INDEX IF NOT EXISTS `feature_history_idx_create_time` ON `feature_history` (create_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `feature_info_uk_feature_id` ON `feature_info` (feature_id);
 CREATE INDEX IF NOT EXISTS `feature_info_idx_test_case_id` ON `feature_info` (test_case_id);
-CREATE INDEX IF NOT EXISTS `feature_info_idx_feature_id` ON `feature_info` (feature_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `generate_record_uniq_service_id_version` ON `generate_record` (service_id,version);
-CREATE INDEX IF NOT EXISTS `generate_record_idx_service_id` ON `generate_record` (service_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `iteration_uniq_iteration_id` ON `iteration` (iteration_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `microservice_uniq_service_name` ON `microservice` (service_name);
+CREATE UNIQUE INDEX IF NOT EXISTS `generate_record_uk_service_id_version` ON `generate_record` (service_id,version);
+CREATE UNIQUE INDEX IF NOT EXISTS `iteration_uk_iteration_id` ON `iteration` (iteration_id);
+CREATE INDEX IF NOT EXISTS `iteration_idx_space_status` ON `iteration` (space_id,status);
+CREATE INDEX IF NOT EXISTS `metric_alert_rule_idx_metric_id` ON `metric_alert_rule` (metric_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `metric_definition_uk_metric_id` ON `metric_definition` (metric_id);
+CREATE INDEX IF NOT EXISTS `metric_result_idx_tag_result_create` ON `metric_result` (tag,result_name,create_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `microservice_uk_service_name` ON `microservice` (service_name);
+CREATE UNIQUE INDEX IF NOT EXISTS `microservice_uk_service_id` ON `microservice` (service_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `node_bind_uk_node_id` ON `node_bind` (node_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `node_config_uk_config_id` ON `node_config` (config_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `node_record_uk_history_node` ON `node_record` (history_id,node_id);
 CREATE INDEX IF NOT EXISTS `node_record_idx_record_id` ON `node_record` (record_id);
-CREATE INDEX IF NOT EXISTS `node_record_idx_history_id` ON `node_record` (history_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `optimistic_lock_unique_biz_code` ON `optimistic_lock` (biz_code);
-CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_unique_pipeline_id` ON `pipeline` (pipeline_id);
+CREATE INDEX IF NOT EXISTS `node_record_idx_node_id` ON `node_record` (node_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `optimistic_lock_uk_biz_code` ON `optimistic_lock` (biz_code);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_uk_pipeline_id` ON `pipeline` (pipeline_id);
 CREATE INDEX IF NOT EXISTS `pipeline_idx_service_id` ON `pipeline` (service_id);
-CREATE INDEX IF NOT EXISTS `pipeline_action_idx_action_id` ON `pipeline_action` (action_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_action_uk_action_id` ON `pipeline_action` (action_id);
 CREATE INDEX IF NOT EXISTS `pipeline_action_idx_node_id` ON `pipeline_action` (node_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_history_idx_history_id` ON `pipeline_history` (history_id);
-CREATE INDEX IF NOT EXISTS `pipeline_history_idx_pipeline_id` ON `pipeline_history` (pipeline_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_history_uk_history_id` ON `pipeline_history` (history_id);
+CREATE INDEX IF NOT EXISTS `pipeline_history_idx_pipeline_id_create_time` ON `pipeline_history` (pipeline_id,create_time);
+CREATE INDEX IF NOT EXISTS `pipeline_history_idx_create_time` ON `pipeline_history` (create_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_node_uk_node_id` ON `pipeline_node` (node_id);
+CREATE INDEX IF NOT EXISTS `pipeline_node_idx_pipeline_id` ON `pipeline_node` (pipeline_id);
+CREATE INDEX IF NOT EXISTS `pipeline_stage_idx_pipeline_id_type` ON `pipeline_stage` (pipeline_id,type);
+CREATE INDEX IF NOT EXISTS `pipeline_stage_idx_stage_id` ON `pipeline_stage` (stage_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `plugin_info_uk_plugin_id` ON `plugin_info` (plugin_id);
 CREATE INDEX IF NOT EXISTS `plugin_info_idx_plugin_name_status` ON `plugin_info` (plugin_name,status);
-CREATE UNIQUE INDEX IF NOT EXISTS `publish_bind_unique_service_id_branch` ON `publish_bind` (service_id,branch);
-CREATE UNIQUE INDEX IF NOT EXISTS `task_info_unique_task_id` ON `task_info` (task_id);
+CREATE INDEX IF NOT EXISTS `plugin_info_idx_status` ON `plugin_info` (status);
+CREATE UNIQUE INDEX IF NOT EXISTS `publish_bind_uk_service_id_branch` ON `publish_bind` (service_id,branch);
+CREATE INDEX IF NOT EXISTS `publish_bind_idx_publish_id` ON `publish_bind` (publish_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `resource_uk_resource_id` ON `resource` (resource_id);
+CREATE INDEX IF NOT EXISTS `resource_member_idx_resource_member_type` ON `resource_member` (resource_id,member_type);
+CREATE INDEX IF NOT EXISTS `resource_member_idx_relation_member_type` ON `resource_member` (relation_id,member_type);
+CREATE UNIQUE INDEX IF NOT EXISTS `role_uk_role_id` ON `role` (role_id);
+CREATE INDEX IF NOT EXISTS `role_resource_idx_role_id` ON `role_resource` (role_id);
+CREATE INDEX IF NOT EXISTS `service_api_idx_service_id` ON `service_api` (service_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `service_api_uk_api_id` ON `service_api` (api_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `space_uk_space_id` ON `space` (space_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `sub_dispatch_log_uk_log_execute` ON `sub_dispatch_log` (log_id,execute_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `system_config_uk_config_name` ON `system_config` (config_name);
+CREATE UNIQUE INDEX IF NOT EXISTS `task_info_uk_task_id` ON `task_info` (task_id);
 CREATE INDEX IF NOT EXISTS `task_info_idx_service_id` ON `task_info` (service_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `task_record_unique_record_id` ON `task_record` (record_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `task_record_uk_record_id` ON `task_record` (record_id);
 CREATE INDEX IF NOT EXISTS `task_record_idx_task_id` ON `task_record` (task_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `test_case_unique_test_case_id` ON `test_case` (test_case_id);
+CREATE INDEX IF NOT EXISTS `task_record_idx_trigger_id` ON `task_record` (trigger_id);
+CREATE INDEX IF NOT EXISTS `task_record_idx_user_type_update` ON `task_record` (user_id,type,update_time);
+CREATE INDEX IF NOT EXISTS `task_record_idx_create_time` ON `task_record` (create_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `test_case_uk_test_case_id` ON `test_case` (test_case_id);
 CREATE INDEX IF NOT EXISTS `test_case_idx_service_id` ON `test_case` (service_id);
+CREATE INDEX IF NOT EXISTS `test_case_config_idx_union_id` ON `test_case_config` (union_id);
+CREATE INDEX IF NOT EXISTS `test_case_config_idx_config_id` ON `test_case_config` (config_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `user_uk_user_id` ON `user` (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `user_uk_user_name` ON `user` (user_name);
+CREATE INDEX IF NOT EXISTS `user_role_idx_role_id` ON `user_role` (role_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `windy_group_uk_group_id` ON `windy_group` (group_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `work_task_uk_task_id` ON `work_task` (task_id);
+CREATE INDEX IF NOT EXISTS `work_task_idx_creator_status` ON `work_task` (creator,status);
 CREATE UNIQUE INDEX IF NOT EXISTS `approval_request_uk_approval_record_id` ON `approval_request` (record_id);
 CREATE INDEX IF NOT EXISTS `approval_request_idx_approval_history_id` ON `approval_request` (history_id);
+CREATE INDEX IF NOT EXISTS `approval_request_idx_approver_status` ON `approval_request` (approver,approve_status);
 CREATE UNIQUE INDEX IF NOT EXISTS `case_global_context_uk_case_global_param` ON `case_global_context` (union_id, param_key);

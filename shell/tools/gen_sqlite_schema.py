@@ -28,7 +28,7 @@ SCHEMA_OUT = os.path.join(OUT_DIR, "windy-sqlite-schema.sql")
 DATA_OUT = os.path.join(OUT_DIR, "windy-sqlite-data.sql")
 
 EXPECTED_TABLES = 52
-EXPECTED_INDEXES = 40
+EXPECTED_INDEXES = 91
 
 # 开箱可用需要的种子：账号、组织、菜单、角色、权限关联、默认流水线图、状态字典、构建工具、用例模板
 SEED_TABLES = [
@@ -461,7 +461,7 @@ def main():
     if len(index_lines) != EXPECTED_INDEXES:
         raise AssertionError("schema index count %d != %d" % (len(index_lines), EXPECTED_INDEXES))
 
-    schema_sql = "\n".join(schema_lines + index_lines) + "\n"
+    schema_sql = "\n".join(schema_lines + [""] + index_lines) + "\n"
     data_sql = "\n".join(data_lines) + "\n"
 
     self_check(schema_sql, data_sql)
