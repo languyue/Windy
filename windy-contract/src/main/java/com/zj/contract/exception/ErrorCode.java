@@ -91,6 +91,15 @@ public enum ErrorCode {
   RESOURCE_IS_BIND(400,"Auth.000006","资源被绑定无法删除"),
   ROLE_IS_BIND(400,"Auth.000007","角色被绑定无法删除"),
   GROUP_EXIST_USER(500,"Auth.000008","组织下存在用户无法删除"),
+  USER_PASSWORD_RESET_REQUIRED(403,"Auth.000009","密码已重置，请修改密码后继续使用"),
+  SSO_USER_NOT_BOUND(400,"Auth.000010","SSO 用户未绑定平台账号，请联系管理员"),
+  API_TOKEN_INVALID(401,"Auth.000011","API Token 无效"),
+  API_TOKEN_EXPIRED(401,"Auth.000012","API Token 已过期"),
+  API_TOKEN_REVOKED(401,"Auth.000013","API Token 已吊销"),
+  SSO_PROVIDER_NOT_FIND(400,"Auth.000014","SSO 提供商不存在或未启用"),
+  SSO_AUTHENTICATE_ERROR(400,"Auth.000015","SSO 认证失败"),
+  USER_PASSWORD_ILLEGAL(400,"Auth.000016","密码至少6位，且不能与用户名相同"),
+  API_TOKEN_OPERATE_INVALID(400,"Auth.000017","API Token 操作范围包含不支持的方法"),
   ;
 
   ErrorCode(int httpStatus, String code, String message) {
