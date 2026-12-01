@@ -33,6 +33,11 @@ public class User {
     private String salt;
 
     /**
+     * 登录后是否需要重置密码 1 是 0 否
+     */
+    private Integer passwordResetRequired;
+
+    /**
      * 组织ID
      */
     private String groupId;

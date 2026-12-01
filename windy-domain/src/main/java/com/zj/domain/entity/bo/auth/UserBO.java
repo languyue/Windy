@@ -36,6 +36,11 @@ public class UserBO {
     private String salt;
 
     /**
+     * 登录后是否需要重置密码 1 是 0 否
+     */
+    private Integer passwordResetRequired;
+
+    /**
      * 用户状态 1 正常 0 冻结
      */
     private Integer status;
