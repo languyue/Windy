@@ -108,7 +108,7 @@ INSERT OR IGNORE INTO `role_resource` VALUES
 INSERT OR IGNORE INTO `system_config` VALUES
 (1,'b973c0dd53844fc5b241acf79d44e798','default_pipeline',NULL,1,'{"configDetail":"[{\"id\":\"0\",\"name\":\"开始\",\"status\":\"success\",\"root\":true,\"group\":\"0\",\"disable\":true,\"next\":[{\"index\":1,\"weight\":0}]},{\"id\":\"1\",\"name\":\"结束\",\"disable\":true,\"status\":\"success\",\"group\":\"1\",\"root\":true}]"}',1,1692543958895,1692543958895);
 INSERT OR IGNORE INTO `user` VALUES
-(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','admin','f5ca4b5992bd4366b84a046cc7ee18fd',1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8');
+(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8');
 INSERT OR IGNORE INTO `user_role` VALUES
 ('6af9723bf78445b1a2c2948bc04d97c8','5422e309eb7545279a33787706112601'),
 ('6af9723bf78445b1a2c2948bc04d97c8','5422e309eb7545279a3378ui706112602'),

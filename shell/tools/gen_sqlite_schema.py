@@ -27,8 +27,8 @@ OUT_DIR = os.path.join(ROOT, "windy-domain", "src", "main", "resources", "db", "
 SCHEMA_OUT = os.path.join(OUT_DIR, "windy-sqlite-schema.sql")
 DATA_OUT = os.path.join(OUT_DIR, "windy-sqlite-data.sql")
 
-EXPECTED_TABLES = 52
-EXPECTED_INDEXES = 91
+EXPECTED_TABLES = 54
+EXPECTED_INDEXES = 96
 
 # 开箱可用需要的种子：账号、组织、菜单、角色、权限关联、默认流水线图、状态字典、构建工具、用例模板
 SEED_TABLES = [
@@ -367,10 +367,12 @@ def self_check(schema_sql, data_sql):
             raise AssertionError("index count %d != %d" % (len(indexes), EXPECTED_INDEXES))
 
         user = connection.execute(
-            "SELECT user_name, password FROM `user` WHERE user_name='windy'"
+            "SELECT user_name, password, password_reset_required FROM `user` WHERE user_name='windy'"
         ).fetchone()
-        if not user or user[1] != "admin":
-            raise AssertionError("default account windy/admin missing")
+        if not user or not str(user[1]).startswith("$2a$"):
+            raise AssertionError("default account windy password must be bcrypt hashed")
+        if user[2] != 1:
+            raise AssertionError("default account windy must require password reset")
 
         config = connection.execute(
             "SELECT config_detail FROM `system_config` WHERE config_name='default_pipeline'"

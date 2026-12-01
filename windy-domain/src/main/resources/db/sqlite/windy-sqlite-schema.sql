@@ -653,6 +653,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   `nick_name` TEXT DEFAULT NULL,
   `password` TEXT NOT NULL,
   `salt` TEXT DEFAULT NULL,
+  `password_reset_required` INTEGER NOT NULL DEFAULT '0',
   `status` INTEGER NOT NULL DEFAULT '1',
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER NOT NULL,
@@ -712,6 +713,34 @@ CREATE TABLE IF NOT EXISTS `case_global_context` (
   `union_id` TEXT NOT NULL,
   `param_key` TEXT NOT NULL,
   `param_value` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `api_token` (
+  `id` INTEGER NOT NULL,
+  `token_id` TEXT NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `token_name` TEXT DEFAULT NULL,
+  `token_hash` TEXT NOT NULL,
+  `scope_type` INTEGER NOT NULL DEFAULT '1',
+  `scope_resources` TEXT DEFAULT NULL,
+  `scope_operate` TEXT DEFAULT NULL,
+  `expire_time` INTEGER DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `create_time` INTEGER NOT NULL,
+  `last_used_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `user_identity` (
+  `id` INTEGER NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `provider_type` TEXT NOT NULL,
+  `provider_id` TEXT NOT NULL,
+  `external_id` TEXT NOT NULL,
+  `display_name` TEXT DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
@@ -809,3 +838,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS `approval_request_uk_approval_record_id` ON `a
 CREATE INDEX IF NOT EXISTS `approval_request_idx_approval_history_id` ON `approval_request` (history_id);
 CREATE INDEX IF NOT EXISTS `approval_request_idx_approver_status` ON `approval_request` (approver,approve_status);
 CREATE UNIQUE INDEX IF NOT EXISTS `case_global_context_uk_case_global_param` ON `case_global_context` (union_id, param_key);
+CREATE UNIQUE INDEX IF NOT EXISTS `api_token_uk_api_token_id` ON `api_token` (token_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `api_token_uk_api_token_hash` ON `api_token` (token_hash);
+CREATE INDEX IF NOT EXISTS `api_token_idx_api_token_user_id` ON `api_token` (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `user_identity_uk_user_identity_external` ON `user_identity` (provider_id, external_id);
+CREATE INDEX IF NOT EXISTS `user_identity_idx_user_identity_user_id` ON `user_identity` (user_id);

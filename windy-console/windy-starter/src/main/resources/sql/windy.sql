@@ -1705,6 +1705,7 @@ CREATE TABLE `user` (
   `nick_name` varchar(255) DEFAULT NULL COMMENT '用户昵称',
   `password` varchar(255) NOT NULL COMMENT '用户密码',
   `salt` varchar(255) DEFAULT NULL COMMENT '密码加密盐',
+  `password_reset_required` tinyint(4) NOT NULL DEFAULT '0' COMMENT '登录后是否需要重置密码 1 是 0 否',
   `status` tinyint(4) NOT NULL DEFAULT '1' COMMENT '用户状态 1 正常 0 冻结',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
@@ -1722,7 +1723,7 @@ CREATE TABLE `user` (
 LOCK TABLES `user` WRITE;
 /*!40000 ALTER TABLE `user` DISABLE KEYS */;
 INSERT INTO `user` VALUES
-(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','admin','f5ca4b5992bd4366b84a046cc7ee18fd',1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8');
+(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8');
 /*!40000 ALTER TABLE `user` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1864,6 +1865,51 @@ CREATE TABLE `case_global_context` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_case_global_param` (`union_id`, `param_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Table structure for table `api_token`
+-- 用户级 API Token：库内只保存 SHA-256 摘要，写 owner 是 console
+--
+
+DROP TABLE IF EXISTS `api_token`;
+CREATE TABLE `api_token` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `token_id` varchar(64) NOT NULL COMMENT 'token标识',
+  `user_id` varchar(64) NOT NULL COMMENT '归属用户ID',
+  `token_name` varchar(128) DEFAULT NULL COMMENT 'token名称',
+  `token_hash` varchar(128) NOT NULL COMMENT 'token明文的SHA-256摘要',
+  `scope_type` int(2) NOT NULL DEFAULT '1' COMMENT '授权范围 1 跟随用户 2 指定资源',
+  `scope_resources` varchar(2048) DEFAULT NULL COMMENT '指定资源ID，逗号分隔',
+  `scope_operate` varchar(256) DEFAULT NULL COMMENT '允许的操作方法，逗号分隔，NULL不限制',
+  `expire_time` bigint(20) DEFAULT NULL COMMENT '过期时间戳(毫秒)',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '状态 1 正常 0 已吊销',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间戳(毫秒)',
+  `last_used_time` bigint(20) DEFAULT NULL COMMENT '最近使用时间戳(毫秒)',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_api_token_id` (`token_id`),
+  UNIQUE KEY `uk_api_token_hash` (`token_hash`),
+  KEY `idx_api_token_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户API访问凭证';
+
+--
+-- Table structure for table `user_identity`
+-- 外部身份绑定：OIDC/CAS/LDAP 账号与平台用户的映射，写 owner 是 console
+--
+
+DROP TABLE IF EXISTS `user_identity`;
+CREATE TABLE `user_identity` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `user_id` varchar(64) NOT NULL COMMENT '平台用户ID',
+  `provider_type` varchar(32) NOT NULL COMMENT '认证类型 OIDC/CAS/LDAP',
+  `provider_id` varchar(128) NOT NULL COMMENT '提供商标识',
+  `external_id` varchar(255) NOT NULL COMMENT '外部身份唯一标识',
+  `display_name` varchar(255) DEFAULT NULL COMMENT '外部身份展示名称',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间戳(毫秒)',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间戳(毫秒)',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_identity_external` (`provider_id`, `external_id`),
+  KEY `idx_user_identity_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='外部身份绑定';
 
 --
 -- Dumping routines for database 'windy'

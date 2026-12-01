@@ -37,9 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class SqliteSchemaScriptTest {
 
-  private static final int EXPECTED_TABLES = 52;
+  private static final int EXPECTED_TABLES = 54;
 
-  private static final int EXPECTED_INDEXES = 91;
+  private static final int EXPECTED_INDEXES = 96;
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -57,13 +57,13 @@ public class SqliteSchemaScriptTest {
     assertTrue(Files.isRegularFile(data),
         "缺少 SQLite 种子数据，请先执行 python3 shell/tools/gen_sqlite_schema.py: " + data);
 
-    Set<String> mysqlTables = parseMysqlTables(Files.readString(mysqlDump));
+    Set<String> mysqlTables = parseMysqlTables(readString(mysqlDump));
     Set<String> poTables = parsePoTables(
         repositoryRoot.resolve("windy-domain/src/main/java/com/zj/infrastructure/entity/po"));
     assertEquals(EXPECTED_TABLES, mysqlTables.size(), "MySQL dump 表数变化，SQLite 脚本需要同步重新生成");
     assertEquals(EXPECTED_TABLES, poTables.size(), "PO 数量与表数不一致，检查新增表是否漏了 PO 或 @TableName");
 
-    String schemaSql = Files.readString(schema);
+    String schemaSql = readString(schema);
     assertFalse(schemaSql.contains("ENGINE="), "建表脚本不得残留 MySQL 的 ENGINE 子句");
     assertFalse(schemaSql.contains("AUTO_INCREMENT"), "建表脚本不得残留 AUTO_INCREMENT，主键由 MyBatis-Plus 雪花生成");
     assertFalse(schemaSql.contains("COMMENT '"), "建表脚本不得残留 MySQL 的 COMMENT 子句");
@@ -94,8 +94,13 @@ public class SqliteSchemaScriptTest {
       assertEquals(22, queryLong(connection, "SELECT count(*) FROM `resource`"), "种子菜单被重复写入");
       assertEquals(8, queryLong(connection, "SELECT count(*) FROM `user_role`"), "种子用户角色被重复写入");
 
-      assertEquals("admin", queryString(connection,
-          "SELECT password FROM `user` WHERE user_name='windy'"), "默认账号 windy/admin 缺失");
+      String seedPassword = queryString(connection,
+          "SELECT password FROM `user` WHERE user_name='windy'");
+      assertTrue(seedPassword.startsWith("$2a$"),
+          "默认账号 windy 的密码必须是 BCrypt 摘要，不能落库明文");
+      assertEquals(1, queryLong(connection,
+          "SELECT password_reset_required FROM `user` WHERE user_name='windy'"),
+          "默认账号首次登录必须强制重置密码");
 
       String configDetail = queryString(connection,
           "SELECT config_detail FROM `system_config` WHERE config_name='default_pipeline'");
@@ -164,7 +169,7 @@ public class SqliteSchemaScriptTest {
         try (Stream<Path> poFiles = Files.list(domainDirectory)) {
           for (Path poFile : poFiles.filter(path -> path.toString().endsWith(".java"))
               .collect(Collectors.toList())) {
-            String source = Files.readString(poFile);
+            String source = readString(poFile);
             Matcher matcher = Pattern.compile("@TableName\\(\"([^\"]+)\"\\)").matcher(source);
             if (matcher.find()) {
               tables.add(matcher.group(1));
@@ -178,6 +183,10 @@ public class SqliteSchemaScriptTest {
       }
     }
     return tables;
+  }
+
+  private static String readString(Path path) throws Exception {
+    return new String(Files.readAllBytes(path), java.nio.charset.StandardCharsets.UTF_8);
   }
 
   private static void deleteQuietly(Path path) {

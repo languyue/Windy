@@ -32,11 +32,12 @@ public final class SqliteDataSourceFactory {
     /**
      * 建表脚本版本，写入 PRAGMA user_version。
      *
-     * <p>SQLite 无法原地修改表结构（ALTER COLUMN、加主键都要重建表），
-     * 因此不做版本迁移：版本不一致时直接拒绝启动并提示删库重建。
-     * 建表与建索引都带 IF NOT EXISTS，版本一致时每次启动只补建缺失对象。</p>
+     * <p>SQLite 无法原地修改列定义（ALTER COLUMN、加主键都要重建表），
+     * 因此只支持 ADD COLUMN 这类向前兼容的增量迁移；更高版本或需要重建表的变更
+     * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
+     * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 5;
+    private static final int SCHEMA_VERSION = 6;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -93,10 +94,13 @@ public final class SqliteDataSourceFactory {
     private static void initializeDatabase(SQLiteDataSource dataSource, Path databaseFile) {
         try (Connection connection = dataSource.getConnection()) {
             int schemaVersion = readSchemaVersion(connection);
-            if (schemaVersion != 0 && schemaVersion != SCHEMA_VERSION) {
+            if (schemaVersion > SCHEMA_VERSION) {
                 throw new IllegalStateException(String.format(
-                    "本地 SQLite 库版本 %d 与当前 %d 不一致，请删除文件后重建: %s",
+                    "本地 SQLite 库版本 %d 高于当前支持的 %d，请使用新版本程序或备份后重建: %s",
                     schemaVersion, SCHEMA_VERSION, databaseFile));
+            }
+            if (schemaVersion > 0 && schemaVersion < SCHEMA_VERSION) {
+                migrateSchema(connection, schemaVersion);
             }
             log.info("initialize sqlite schema, file={}, schemaVersion={}", databaseFile, schemaVersion);
             ScriptUtils.executeSqlScript(connection, new ClassPathResource(SCHEMA_SCRIPT));
@@ -110,6 +114,37 @@ public final class SqliteDataSourceFactory {
         } catch (SQLException e) {
             throw new IllegalStateException("初始化 SQLite 数据库失败: " + databaseFile, e);
         }
+    }
+
+    /**
+     * 按版本顺序执行向前兼容的增量迁移。
+     */
+    private static void migrateSchema(Connection connection, int fromVersion) throws SQLException {
+        if (fromVersion < 6) {
+            addColumnIfMissing(connection, "api_token", "scope_operate", "TEXT DEFAULT NULL");
+        }
+    }
+
+    private static void addColumnIfMissing(Connection connection, String table, String column,
+        String definition) throws SQLException {
+        if (hasColumn(connection, table, column)) {
+            return;
+        }
+        execute(connection, String.format("ALTER TABLE `%s` ADD COLUMN `%s` %s", table, column, definition));
+        log.info("migrate sqlite schema: add column {}.{}", table, column);
+    }
+
+    private static boolean hasColumn(Connection connection, String table, String column)
+        throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery("PRAGMA table_info(`" + table + "`)")) {
+            while (resultSet.next()) {
+                if (column.equalsIgnoreCase(resultSet.getString("name"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void createParentDirectory(Path databaseFile) {
