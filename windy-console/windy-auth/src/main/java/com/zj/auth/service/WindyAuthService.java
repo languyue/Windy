@@ -5,39 +5,36 @@ import com.zj.common.adapter.auth.IAuthService;
 import com.zj.common.adapter.auth.UserDetail;
 import com.zj.common.exception.ApiException;
 import com.zj.contract.exception.ErrorCode;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-
-import javax.servlet.http.HttpServletRequest;
 import java.util.Objects;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
 
+/**
+ * 从安全上下文读取当前调用者，支持 Web 会话与 API Token。
+ *
+ * @author guyuelan
+ */
 @Slf4j
 @Component
 public class WindyAuthService implements IAuthService {
 
-    private final TokenHolder tokenHolder;
-
-    public WindyAuthService(TokenHolder tokenHolder) {
-        this.tokenHolder = tokenHolder;
-    }
-
     @Override
     public String getCurrentUserId() {
         UserSession userSession = getUserSession();
-        if (userSession == null) return null;
+        if (Objects.isNull(userSession)) {
+            return null;
+        }
         return userSession.getUserId();
     }
 
     private UserSession getUserSession() {
-        ServletRequestAttributes requestAttributes =
-                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-        if (Objects.isNull(requestAttributes)) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (Objects.isNull(authentication) || !(authentication.getPrincipal() instanceof UserSession)) {
             return null;
         }
-        HttpServletRequest servletRequest = requestAttributes.getRequest();
-        return tokenHolder.getUserSessionByToken(servletRequest);
+        return (UserSession) authentication.getPrincipal();
     }
 
     @Override
@@ -51,7 +48,7 @@ public class WindyAuthService implements IAuthService {
                 .userId(userSession.getUserId())
                 .userName(userSession.getUsername())
                 .nickName(userSession.getUserBO().getNickName())
-                .groupId(userSession.getUserId())
+                .groupId(userSession.getUserBO().getGroupId())
                 .build();
     }
 }

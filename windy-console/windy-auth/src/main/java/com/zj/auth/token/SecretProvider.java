@@ -1,19 +1,5 @@
-package com.zj.auth.service;
+package com.zj.auth.token;
 
-import cn.hutool.jwt.JWT;
-import cn.hutool.jwt.JWTUtil;
-import cn.hutool.jwt.signers.JWTSigner;
-import cn.hutool.jwt.signers.JWTSignerUtil;
-import com.zj.auth.entity.Constants;
-import com.zj.auth.entity.LoginResult;
-import com.zj.auth.entity.UserSession;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
-import javax.annotation.PostConstruct;
-import javax.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,12 +8,23 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
-import java.util.HashMap;
-import java.util.Map;
+import javax.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang.StringUtils;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
+/**
+ * Web JWT 签名密钥的解析与持久化。
+ *
+ * <p>优先使用环境变量或启动参数 TOKEN_SECRET，其次兼容历史配置 windy.token.secret，
+ * 都未配置时自动生成并持久化到用户目录，保证重启后密钥稳定。</p>
+ *
+ * @author guyuelan
+ */
 @Slf4j
 @Component
-public class TokenHolder {
+public class SecretProvider {
 
     /**
      * hs256签名要求的密钥长度，对应256bit
@@ -37,9 +34,6 @@ public class TokenHolder {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private static final String SECRET_FILE_NAME = "token.secret";
-
-    @Value("${windy.token.expire}")
-    private Integer tokenExpire;
 
     /**
      * 优先通过环境变量或者启动参数-DTOKEN_SECRET配置
@@ -61,18 +55,16 @@ public class TokenHolder {
 
     private String tokenSecret;
 
-    private final ISessionCache sessionCache;
-
-    public TokenHolder(ISessionCache sessionCache) {
-        this.sessionCache = sessionCache;
-    }
-
     @PostConstruct
     public void initTokenSecret() {
         tokenSecret = resolveSecret();
         if (tokenSecret.length() < SECRET_BYTE_LENGTH) {
             log.warn("token secret is too short, hs256 recommend at least {} characters", SECRET_BYTE_LENGTH);
         }
+    }
+
+    public String getSecret() {
+        return tokenSecret;
     }
 
     private String resolveSecret() {
@@ -148,73 +140,5 @@ public class TokenHolder {
             secretBuilder.append(Character.forDigit(secretByte & 0xF, 16));
         }
         return secretBuilder.toString();
-    }
-
-    public LoginResult createToken(UserSession userSession) {
-        String userId = userSession.getUserId();
-        String token = generateJWTToken(userId);
-        refreshToken(token, userSession);
-
-        saveCache(userSession);
-        return new LoginResult(token, tokenExpire);
-    }
-
-    private void saveCache(UserSession userSession) {
-        sessionCache.setCacheValue(userSession.getUserId(), userSession);
-    }
-
-    private void refreshToken(String token, UserSession userSession) {
-        userSession.setToken(token);
-        userSession.setExpireTime(System.currentTimeMillis() + tokenExpire * 1000);
-    }
-
-    private static Map<String, Object> getPayload(String userId) {
-        Map<String, Object> payload = new HashMap<>();
-        payload.put(Constants.TOKEN_VERSION_KEY, Constants.TOKEN_VERSION);
-        payload.put(Constants.TOKEN_IAT_KEY, System.currentTimeMillis());
-        payload.put(Constants.TOKEN_ISS_KEY, Constants.TOKEN_ISS);
-        payload.put(Constants.TOKEN_SUB_KEY, userId);
-        return payload;
-    }
-
-    public boolean verifyToken(String token, String secret) {
-        if (StringUtils.isBlank(token)) {
-            log.info("token is empty verify error");
-            return false;
-        }
-        JWTSigner jwtSigner = JWTSignerUtil.hs256(secret.getBytes(StandardCharsets.UTF_8));
-        try {
-            return JWTUtil.verify(token, jwtSigner);
-        } catch (Exception e) {
-            log.info("verify token error");
-        }
-        return false;
-    }
-
-    public String generateJWTToken(String userId) {
-        JWTSigner jwtSigner = JWTSignerUtil.hs256(tokenSecret.getBytes(StandardCharsets.UTF_8));
-        return JWTUtil.createToken(getPayload(userId), jwtSigner);
-    }
-
-    public UserSession getUserSessionByToken(HttpServletRequest request) {
-        String authTokenValue = request.getHeader(Constants.AUTHORIZATION_KEY);
-        if (StringUtils.isBlank(authTokenValue) || !authTokenValue.startsWith(Constants.TOKEN_PREFIX)){
-            log.info("token value is invalid, not start with: {}", Constants.TOKEN_PREFIX);
-            return null;
-        }
-
-        authTokenValue =  authTokenValue.replace(Constants.TOKEN_PREFIX,"");
-        boolean verifyResult = verifyToken(authTokenValue, tokenSecret);
-        if (!verifyResult) {
-            log.info("verify token fail");
-            return null;
-        }
-
-        JWT jwt = JWTUtil.parseToken(authTokenValue);
-        return sessionCache.getCacheValue((String) jwt.getPayload(Constants.TOKEN_SUB_KEY));
-    }
-
-    public void deleteToken(UserSession session) {
-        sessionCache.removeCache(session.getUserId());
     }
 }

@@ -1,21 +1,19 @@
 package com.zj.auth.config;
 
 import com.zj.auth.entity.Constants;
-import com.zj.auth.handler.JwtAuthenticationTokenFilter;
+import com.zj.auth.handler.AuthenticationTokenFilter;
 import com.zj.auth.handler.LogoutSuccessHandlerImpl;
 import com.zj.auth.handler.UserAccessDecisionManager;
 import com.zj.auth.handler.UserAccessDeniedHandler;
 import com.zj.auth.handler.UserNotLoginHandler;
-import com.zj.auth.handler.WindyUserDetailsService;
 import org.springframework.context.annotation.Bean;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.ObjectPostProcessor;
-import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityConfigurerAdapter;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.password.NoOpPasswordEncoder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.access.intercept.FilterSecurityInterceptor;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.firewall.HttpFirewall;
@@ -23,19 +21,16 @@ import org.springframework.security.web.firewall.StrictHttpFirewall;
 
 @EnableGlobalMethodSecurity(prePostEnabled = true, securedEnabled = true)
 public class AuthSecurityConfig extends WebSecurityConfigurerAdapter {
-    public final WindyUserDetailsService windyUserDetailsService;
-    private final JwtAuthenticationTokenFilter jwtAuthenticationTokenFilter;
+    private final AuthenticationTokenFilter authenticationTokenFilter;
     private final LogoutSuccessHandlerImpl logoutSuccessHandler;
     private final UserAccessDecisionManager accessDecisionManager;
 
     public AuthSecurityConfig(LogoutSuccessHandlerImpl logoutSuccessHandler,
                               UserAccessDecisionManager accessDecisionManager,
-                              WindyUserDetailsService windyUserDetailsService,
-                              JwtAuthenticationTokenFilter jwtAuthenticationTokenFilter) {
+                              AuthenticationTokenFilter authenticationTokenFilter) {
         this.logoutSuccessHandler = logoutSuccessHandler;
         this.accessDecisionManager = accessDecisionManager;
-        this.windyUserDetailsService = windyUserDetailsService;
-        this.jwtAuthenticationTokenFilter = jwtAuthenticationTokenFilter;
+        this.authenticationTokenFilter = authenticationTokenFilter;
     }
 
     @Override
@@ -47,6 +42,7 @@ public class AuthSecurityConfig extends WebSecurityConfigurerAdapter {
                 .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS).and()
                 .authorizeRequests()
                 .antMatchers(Constants.USER_LOGIN_URL).permitAll()
+                .antMatchers(Constants.SSO_API_PREFIX + "/**").permitAll()
                 .antMatchers("/css/**", "/js/**", "/images/**", "/webjars/**", "/static/**").permitAll()
                 .anyRequest().authenticated()
                 .withObjectPostProcessor(new ObjectPostProcessor<FilterSecurityInterceptor>() {
@@ -59,14 +55,13 @@ public class AuthSecurityConfig extends WebSecurityConfigurerAdapter {
                 .and()
                 .anonymous().disable()
                 .headers().frameOptions().disable();
-        httpSecurity.logout().logoutUrl("/v1/devops/user/logout").logoutSuccessHandler(logoutSuccessHandler);
-        httpSecurity.addFilterBefore(jwtAuthenticationTokenFilter, UsernamePasswordAuthenticationFilter.class);
+        httpSecurity.logout().logoutUrl(Constants.USER_LOGOUT_URL).logoutSuccessHandler(logoutSuccessHandler);
+        httpSecurity.addFilterBefore(authenticationTokenFilter, UsernamePasswordAuthenticationFilter.class);
     }
 
     @Bean
-    @Override
-    public AuthenticationManager authenticationManagerBean() throws Exception {
-        return super.authenticationManagerBean();
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
     }
 
     @Bean
@@ -74,10 +69,5 @@ public class AuthSecurityConfig extends WebSecurityConfigurerAdapter {
         StrictHttpFirewall firewall = new StrictHttpFirewall();
         firewall.setAllowUrlEncodedDoubleSlash(true);
         return firewall;
-    }
-
-    @Override
-    protected void configure(AuthenticationManagerBuilder auth) throws Exception {
-        auth.userDetailsService(windyUserDetailsService).passwordEncoder(NoOpPasswordEncoder.getInstance());
     }
 }

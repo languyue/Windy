@@ -1,8 +1,11 @@
 package com.zj.auth.handler;
 
 import com.zj.auth.entity.UserSession;
-import com.zj.auth.service.PermissionService;
+import com.zj.auth.service.AuthorizationService;
 import com.zj.contract.exception.ErrorCode;
+import java.util.Collection;
+import java.util.Objects;
+import javax.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDecisionManager;
 import org.springframework.security.access.AccessDeniedException;
@@ -12,27 +15,19 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.FilterInvocation;
 import org.springframework.stereotype.Component;
 
-import javax.servlet.http.HttpServletRequest;
-import java.util.Collection;
-import java.util.Objects;
-
 @Slf4j
 @Component
 public class UserAccessDecisionManager implements AccessDecisionManager {
-    private final PermissionService permissionService;
+    private final AuthorizationService authorizationService;
 
-    public UserAccessDecisionManager(PermissionService permissionService) {
-        this.permissionService = permissionService;
+    public UserAccessDecisionManager(AuthorizationService authorizationService) {
+        this.authorizationService = authorizationService;
     }
 
     @Override
     public void decide(Authentication authentication, Object object, Collection<ConfigAttribute> configAttributes) throws AccessDeniedException, InsufficientAuthenticationException {
         FilterInvocation fi = (FilterInvocation) object;
-        if (permissionService.isInWhiteList(fi.getRequestUrl())){
-            return;
-        }
-
-        if (Objects.isNull(authentication.getPrincipal())){
+        if (Objects.isNull(authentication.getPrincipal())) {
             return;
         }
 
@@ -42,7 +37,8 @@ public class UserAccessDecisionManager implements AccessDecisionManager {
         }
 
         HttpServletRequest request = fi.getRequest();
-        boolean authCheck = permissionService.authCheck(request, userSession);
+        boolean authCheck = authorizationService.isAuthorized(request.getRequestURI(), request.getMethod(),
+                userSession);
         if (!authCheck) {
             throw new AccessDeniedException(ErrorCode.USER_NOT_HAVE_PERMISSION.getMessage());
         }

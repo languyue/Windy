@@ -89,7 +89,7 @@ public class GroupService {
     }
 
     // 构建树的方法
-    public GroupUserTree buildGroupUserTree(GroupTree groupTree) {
+    private GroupUserTree buildGroupUserTree(GroupTree groupTree) {
         // 构建当前组织节点
         GroupUserTree groupUserNode = new GroupUserTree();
         groupUserNode.setUserId(groupTree.getGroupId());

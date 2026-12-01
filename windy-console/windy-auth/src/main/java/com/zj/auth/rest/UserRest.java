@@ -1,9 +1,11 @@
 package com.zj.auth.rest;
 
-import com.zj.auth.entity.LoginResult;
-import com.zj.auth.entity.LoginUser;
 import com.zj.auth.entity.UpdatePassword;
 import com.zj.auth.service.UserService;
+import com.zj.contract.auth.LoginRequest;
+import com.zj.contract.auth.LoginResult;
+import com.zj.contract.auth.ResetPasswordResult;
+import com.zj.contract.auth.UserView;
 import com.zj.contract.exception.ErrorCode;
 import com.zj.contract.rpc.PageSize;
 import com.zj.contract.rpc.ResponseMeta;
@@ -31,8 +33,8 @@ public class UserRest {
     }
 
     @PostMapping("/user/login")
-    public ResponseMeta<LoginResult> login(@RequestBody LoginUser loginUser) {
-        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.login(loginUser));
+    public ResponseMeta<LoginResult> login(@RequestBody LoginRequest loginRequest) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.login(loginRequest));
     }
 
     @PostMapping("/users")
@@ -46,7 +48,7 @@ public class UserRest {
     }
 
     @PutMapping("/users/{userId}/reset")
-    public ResponseMeta<Boolean> resetPassword(@PathVariable("userId") String userId) {
+    public ResponseMeta<ResetPasswordResult> resetPassword(@PathVariable("userId") String userId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.resetPassword(userId));
     }
 
@@ -62,24 +64,25 @@ public class UserRest {
     }
 
     @GetMapping("/user")
-    public ResponseMeta<List<UserBO>> getUserByName(@RequestParam("name") String name) {
-        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getUserByName(name));
+    public ResponseMeta<List<UserView>> getUserByName(@RequestParam("name") String name) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getUserViewsByName(name));
     }
 
     @GetMapping("/users/{userId}")
-    public ResponseMeta<UserBO> getUser(@PathVariable("userId") String userId) {
-        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getUser(userId));
+    public ResponseMeta<UserView> getUser(@PathVariable("userId") String userId) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getUserView(userId));
     }
 
     @GetMapping("/groups/{groupId}/users")
-    public ResponseMeta<PageSize<UserBO>> getGroupUsers(@PathVariable("groupId") String groupId,
-                                                        @RequestParam(value = "page", defaultValue = "1") Integer page,
-                                                        @RequestParam(value = "size", defaultValue = "10") Integer size) {
-        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getGroupUsers(groupId, page, size));
+    public ResponseMeta<PageSize<UserView>> getGroupUsers(@PathVariable("groupId") String groupId,
+                                                          @RequestParam(value = "page", defaultValue = "1") Integer page,
+                                                          @RequestParam(value = "size", defaultValue = "10") Integer size) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS,
+            userService.getGroupUserViews(groupId, page, size));
     }
 
     @GetMapping("/user/detail")
-    public ResponseMeta<UserBO> login() {
-        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getUser());
+    public ResponseMeta<UserView> login() {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getUserView());
     }
 }

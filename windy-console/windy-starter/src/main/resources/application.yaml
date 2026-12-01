@@ -80,3 +80,36 @@ windy:
   token:
     expire: 86400
     # 密钥不再明文保存，通过环境变量 TOKEN_SECRET 注入；未配置时启动自动生成到 ~/.windy/token.secret
+  sso:
+    # SSO 回调完成后携带一次性 code 跳转的前端页面
+    frontend-callback-url: /#/sso-callback
+    # 未配置时登录页不展示任何 SSO 入口
+    providers: []
+    # 配置示例（OIDC）：
+    # providers:
+    #   - provider-id: corp-oidc
+    #     provider-name: 企业统一登录
+    #     type: OIDC
+    #     enabled: true
+    #     binding-mode: AUTO_BY_USERNAME
+    #     issuer-uri: https://idp.example.com/realms/corp
+    #     client-id: windy
+    #     client-secret: ${SSO_CLIENT_SECRET}
+    #     redirect-uri: http://localhost:9768/v1/devops/sso/corp-oidc/callback
+    #     scopes: openid profile email
+    #     user-name-claim: preferred_username
+    # 配置示例（CAS）：
+    #   - provider-id: corp-cas
+    #     provider-name: CAS 登录
+    #     type: CAS
+    #     cas-server-url: https://cas.example.com/cas
+    #     cas-service-url: http://localhost:9768/v1/devops/sso/corp-cas/callback
+    # 配置示例（LDAP）：
+    #   - provider-id: corp-ldap
+    #     provider-name: LDAP 登录
+    #     type: LDAP
+    #     ldap-url: ldap://ldap.example.com:389
+    #     user-search-base: ou=people,dc=example,dc=com
+    #     user-search-filter: (uid={0})
+    #     manager-dn: cn=admin,dc=example,dc=com
+    #     manager-password: ${LDAP_MANAGER_PASSWORD}

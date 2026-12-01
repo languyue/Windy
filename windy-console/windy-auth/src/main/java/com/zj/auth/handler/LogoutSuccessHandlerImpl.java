@@ -3,7 +3,7 @@ package com.zj.auth.handler;
 
 import com.zj.auth.entity.Constants;
 import com.zj.auth.entity.UserSession;
-import com.zj.auth.service.TokenHolder;
+import com.zj.auth.token.TokenService;
 import com.zj.contract.exception.ErrorCode;
 import com.zj.contract.json.WireJson;
 import com.zj.contract.rpc.ResponseMeta;
@@ -19,20 +19,25 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.stereotype.Component;
 
+/**
+ * 登出时只吊销 Web 会话，API Token 需在 token 管理中单独吊销。
+ *
+ * @author guyuelan
+ */
 @Component
 public class LogoutSuccessHandlerImpl implements LogoutSuccessHandler {
 
-    private final TokenHolder tokenHolder;
+    private final TokenService tokenService;
 
-    public LogoutSuccessHandlerImpl(TokenHolder tokenHolder) {
-        this.tokenHolder = tokenHolder;
+    public LogoutSuccessHandlerImpl(TokenService tokenService) {
+        this.tokenService = tokenService;
     }
 
     @Override
     public void onLogoutSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
-        UserSession session = tokenHolder.getUserSessionByToken(request);
+        UserSession session = tokenService.resolveWebSession(request);
         if (Objects.nonNull(session)) {
-            tokenHolder.deleteToken(session);
+            tokenService.revokeWebSession(session.getUserId());
         }
         response.setStatus(HttpStatus.OK.value());
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
