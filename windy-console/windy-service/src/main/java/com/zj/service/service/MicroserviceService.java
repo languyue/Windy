@@ -167,7 +167,8 @@ public class MicroserviceService {
 
     private String chooseGitType(ServiceDto serviceDto) {
         ServiceConfig serviceConfig = serviceDto.getServiceConfig();
-        if ( Objects.isNull(serviceConfig.getGitAccessInfo())) {
+        if (Objects.isNull(serviceConfig) || Objects.isNull(serviceConfig.getGitAccessInfo())
+                || StringUtils.isBlank(serviceConfig.getGitAccessInfo().getGitType())) {
             return systemConfig.getGitAccess().getGitType();
         }
         return serviceConfig.getGitAccessInfo().getGitType();

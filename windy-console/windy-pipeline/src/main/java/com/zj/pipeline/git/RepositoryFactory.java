@@ -40,7 +40,13 @@ public class RepositoryFactory {
   }
 
   public IGitRepositoryHandler getRepository(String gitType) {
-    return repositoryHandlerMap.get(gitType);
+    if (StringUtils.isBlank(gitType)) {
+      log.info("git type is blank, can not find repository handler");
+      throw new ApiException(ErrorCode.NOT_FIND_REPO_CONFIG);
+    }
+    return repositoryHandlerMap.entrySet().stream()
+        .filter(entry -> entry.getKey().equalsIgnoreCase(gitType)).map(Map.Entry::getValue)
+        .findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FIND_REPO_CONFIG));
   }
 
   public GitAccessInfo getServiceRepositoryAccessInfo(String serviceId) {
@@ -48,6 +54,9 @@ public class RepositoryFactory {
     GitAccessInfo gitAccessInfo = Optional.ofNullable(service.getServiceConfig())
             .map(ServiceConfig::getGitAccessInfo).filter(access -> StringUtils.isNotBlank(access.getAccessToken()))
             .orElseGet(systemConfigRepository::getGitAccess);
+    if (StringUtils.isBlank(gitAccessInfo.getGitType())) {
+      gitAccessInfo.setGitType(systemConfigRepository.getGitAccess().getGitType());
+    }
     ServiceContext serviceContext = service.getServiceConfig().getServiceContext();
     if (Objects.nonNull(serviceContext)) {
       gitAccessInfo.setMainBranch(serviceContext.getMainBranch());

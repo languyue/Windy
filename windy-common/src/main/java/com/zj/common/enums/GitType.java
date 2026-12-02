@@ -2,7 +2,6 @@ package com.zj.common.enums;
 
 import lombok.Getter;
 
-import java.util.Objects;
 import java.util.stream.Stream;
 
 @Getter
@@ -17,7 +16,7 @@ public enum GitType {
   }
 
   public static GitType exchange(String name) {
-    return Stream.of(GitType.values()).filter(type -> Objects.equals(type.name(), name)).findFirst()
+    return Stream.of(GitType.values()).filter(type -> type.name().equalsIgnoreCase(name)).findFirst()
         .orElse(GitType.Gitlab);
   }
 }
