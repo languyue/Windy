@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS `bind_branch` (
 CREATE TABLE IF NOT EXISTS `bug` (
   `id` INTEGER NOT NULL,
   `bug_id` TEXT NOT NULL,
+  `parent_id` TEXT DEFAULT NULL,
   `bug_name` TEXT NOT NULL DEFAULT '',
   `environment` TEXT DEFAULT NULL,
   `scene` TEXT NOT NULL DEFAULT '',
@@ -29,6 +30,7 @@ CREATE TABLE IF NOT EXISTS `bug` (
   `start_time` INTEGER DEFAULT NULL,
   `tags` TEXT DEFAULT NULL,
   `level` INTEGER NOT NULL,
+  `expect_time` INTEGER DEFAULT NULL,
   `status` INTEGER NOT NULL DEFAULT '1',
   `relation_id` TEXT DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
@@ -93,6 +95,7 @@ CREATE TABLE IF NOT EXISTS `comment` (
 CREATE TABLE IF NOT EXISTS `demand` (
   `id` INTEGER NOT NULL,
   `demand_id` TEXT NOT NULL,
+  `parent_id` TEXT DEFAULT NULL,
   `demand_name` TEXT DEFAULT NULL,
   `demand_content` TEXT DEFAULT NULL,
   `customer_value` TEXT DEFAULT NULL,
@@ -753,6 +756,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS `bug_uk_bug_id` ON `bug` (bug_id);
 CREATE INDEX IF NOT EXISTS `bug_idx_space_status_create` ON `bug` (space_id,status,create_time);
 CREATE INDEX IF NOT EXISTS `bug_idx_acceptor_status` ON `bug` (acceptor,status);
 CREATE INDEX IF NOT EXISTS `bug_idx_iteration_id` ON `bug` (iteration_id);
+CREATE INDEX IF NOT EXISTS `bug_idx_bug_parent_id` ON `bug` (parent_id);
+CREATE INDEX IF NOT EXISTS `bug_idx_bug_space_expect` ON `bug` (space_id,expect_time);
 CREATE UNIQUE INDEX IF NOT EXISTS `code_change_uk_change_id` ON `code_change` (change_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `code_change_uk_service_id_change_branch` ON `code_change` (service_id,change_branch);
 CREATE INDEX IF NOT EXISTS `code_change_idx_relation_id_type` ON `code_change` (relation_id,relation_type);
@@ -761,6 +766,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS `demand_uk_demand_id` ON `demand` (demand_id);
 CREATE INDEX IF NOT EXISTS `demand_idx_space_status_create` ON `demand` (space_id,status,create_time);
 CREATE INDEX IF NOT EXISTS `demand_idx_iteration_id` ON `demand` (iteration_id);
 CREATE INDEX IF NOT EXISTS `demand_idx_proposer` ON `demand` (proposer);
+CREATE INDEX IF NOT EXISTS `demand_idx_demand_parent_id` ON `demand` (parent_id);
+CREATE INDEX IF NOT EXISTS `demand_idx_demand_space_expect` ON `demand` (space_id,expect_time);
 CREATE UNIQUE INDEX IF NOT EXISTS `dispatch_log_uk_log_id` ON `dispatch_log` (log_id);
 CREATE INDEX IF NOT EXISTS `dispatch_log_idx_log_status_create_time` ON `dispatch_log` (log_status,create_time);
 CREATE INDEX IF NOT EXISTS `dispatch_log_idx_create_time` ON `dispatch_log` (create_time);

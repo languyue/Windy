@@ -69,6 +69,16 @@ public class IterationRepositoryImpl extends ServiceImpl<IterationMapper, Iterat
     }
 
     @Override
+    public List<IterationBO> getIterationsByIds(List<String> iterationIds) {
+        if (CollectionUtils.isEmpty(iterationIds)) {
+            return Collections.emptyList();
+        }
+        List<Iteration> iterations = list(Wrappers.lambdaQuery(Iteration.class)
+                .in(Iteration::getIterationId, iterationIds));
+        return OrikaUtil.convertList(iterations, IterationBO.class);
+    }
+
+    @Override
     public boolean deleteIteration(String iterationId) {
         return remove(Wrappers.lambdaQuery(Iteration.class).eq(Iteration::getIterationId, iterationId));
     }

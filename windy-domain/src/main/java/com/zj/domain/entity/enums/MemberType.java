@@ -6,7 +6,8 @@ import lombok.Getter;
 public enum MemberType {
     SERVICE_MEMBER("service"),
     ITERATION_MEMBER("iteration"),
-    FEATURE_MEMBER("feature"),;
+    FEATURE_MEMBER("feature"),
+    SPACE_MEMBER("space"),;
 
     private final String type;
 

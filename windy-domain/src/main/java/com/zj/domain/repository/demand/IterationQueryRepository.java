@@ -30,4 +30,11 @@ public interface IterationQueryRepository {
   */
   IterationBO getIteration(String iterationId);
 
+  /**
+  * 批量获取迭代，用于列表补全迭代名称
+  * @param iterationIds 迭代ID列表
+  * @return 迭代列表
+  */
+  List<IterationBO> getIterationsByIds(List<String> iterationIds);
+
 }

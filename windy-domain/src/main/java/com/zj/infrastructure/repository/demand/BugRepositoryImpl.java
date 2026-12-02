@@ -10,7 +10,9 @@ import com.zj.contract.rpc.PageSize;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.BugQueryBO;
+import com.zj.domain.entity.bo.demand.WorkItemQueryBO;
 import com.zj.domain.entity.enums.BugStatus;
+import com.zj.domain.entity.enums.WorkItemScope;
 import com.zj.infrastructure.entity.po.demand.Bug;
 import com.zj.infrastructure.mapper.demand.BugMapper;
 import com.zj.domain.repository.demand.IBugCommandRepository;
@@ -163,7 +165,9 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
             return false;
         }
         UpdateWrapper<Bug> updateWrapper = new UpdateWrapper<>();
-        updateWrapper.set(BUG_STATUS_COLUM_NAME, status).in(BUG_ID_COLUMN_NAME, bugIds);
+        updateWrapper.set(BUG_STATUS_COLUM_NAME, status)
+                .set(UPDATE_TIME_COLUMN_NAME, System.currentTimeMillis())
+                .in(BUG_ID_COLUMN_NAME, bugIds);
         return baseMapper.update(null, updateWrapper) > 0;
     }
 
@@ -186,5 +190,60 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
     public List<BugBO> getAllBugs() {
         List<Bug> list = list();
         return OrikaUtil.convertList(list, BugBO.class);
+    }
+
+    @Override
+    public List<BugBO> queryWorkItems(WorkItemQueryBO query) {
+        LambdaQueryWrapper<Bug> wrapper = Wrappers.lambdaQuery(Bug.class);
+        if (StringUtils.isNotBlank(query.getSpaceId())) {
+            wrapper.eq(Bug::getSpaceId, query.getSpaceId());
+        }
+        if (StringUtils.isNotBlank(query.getName())) {
+            wrapper.like(Bug::getBugName, query.getName());
+        }
+        appendBaseFilters(query, wrapper);
+        appendScopeFilter(query, wrapper);
+        return OrikaUtil.convertList(list(wrapper), BugBO.class);
+    }
+
+    /**
+     * 列表通用筛选：状态、优先级、时间区间、处理人；预计结束区间会自动排除未设置的条目
+     */
+    private void appendBaseFilters(WorkItemQueryBO query, LambdaQueryWrapper<Bug> wrapper) {
+        Optional.ofNullable(query.getStatus()).ifPresent(status -> wrapper.eq(Bug::getStatus, status));
+        Optional.ofNullable(query.getLevel()).ifPresent(level -> wrapper.eq(Bug::getLevel, level));
+        Optional.ofNullable(query.getCreateTimeStart()).ifPresent(start -> wrapper.ge(Bug::getCreateTime, start));
+        Optional.ofNullable(query.getCreateTimeEnd()).ifPresent(end -> wrapper.le(Bug::getCreateTime, end));
+        if (Objects.nonNull(query.getExpectTimeStart()) || Objects.nonNull(query.getExpectTimeEnd())) {
+            wrapper.isNotNull(Bug::getExpectTime).gt(Bug::getExpectTime, 0L);
+            Optional.ofNullable(query.getExpectTimeStart())
+                    .ifPresent(start -> wrapper.ge(Bug::getExpectTime, start));
+            Optional.ofNullable(query.getExpectTimeEnd())
+                    .ifPresent(end -> wrapper.le(Bug::getExpectTime, end));
+        }
+    }
+
+    /**
+     * 数据范围：todo/done 的用户维度锁定为当前登录用户，不接受前端传其他处理人
+     */
+    private void appendScopeFilter(WorkItemQueryBO query, LambdaQueryWrapper<Bug> wrapper) {
+        WorkItemScope scope = Optional.ofNullable(query.getScope()).orElse(WorkItemScope.ALL);
+        if (WorkItemScope.TODO == scope || WorkItemScope.DONE == scope) {
+            List<Integer> notHandleStatus = BugStatus.getNotHandleBugs().stream().map(BugStatus::getType)
+                    .collect(Collectors.toList());
+            wrapper.eq(Bug::getAcceptor, query.getCurrentUserId());
+            if (WorkItemScope.TODO == scope) {
+                wrapper.in(Bug::getStatus, notHandleStatus);
+            } else {
+                wrapper.notIn(Bug::getStatus, notHandleStatus);
+            }
+            return;
+        }
+        if (WorkItemScope.CREATED == scope) {
+            wrapper.eq(Bug::getProposer, query.getCurrentUserId());
+        }
+        if (StringUtils.isNotBlank(query.getAcceptor())) {
+            wrapper.eq(Bug::getAcceptor, query.getAcceptor());
+        }
     }
 }

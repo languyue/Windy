@@ -3,6 +3,7 @@ package com.zj.demand.rest;
 import com.zj.contract.exception.ErrorCode;
 import com.zj.contract.rpc.ResponseMeta;
 import com.zj.demand.entity.SpaceDto;
+import com.zj.demand.entity.SpaceMemberDto;
 import com.zj.demand.service.SpaceService;
 import com.zj.domain.entity.bo.demand.SpaceBO;
 import com.zj.domain.entity.vo.Create;
@@ -53,5 +54,22 @@ public class SpaceRest {
     @GetMapping("/spaces/{spaceId}")
     public ResponseMeta<SpaceBO> getSpace(@PathVariable("spaceId") String spaceId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, spaceService.getSpace(spaceId));
+    }
+
+    @GetMapping("/spaces/{spaceId}/members")
+    public ResponseMeta<List<SpaceMemberDto>> querySpaceMembers(@PathVariable("spaceId") String spaceId) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, spaceService.querySpaceMembers(spaceId));
+    }
+
+    @PostMapping("/spaces/{spaceId}/members")
+    public ResponseMeta<Boolean> addSpaceMember(@PathVariable("spaceId") String spaceId,
+                                                @RequestBody SpaceMemberDto spaceMemberDto) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, spaceService.addSpaceMember(spaceId, spaceMemberDto.getUserId()));
+    }
+
+    @DeleteMapping("/spaces/{spaceId}/members/{userId}")
+    public ResponseMeta<Boolean> deleteSpaceMember(@PathVariable("spaceId") String spaceId,
+                                                   @PathVariable("userId") String userId) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, spaceService.deleteSpaceMember(spaceId, userId));
     }
 }

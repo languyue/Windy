@@ -56,6 +56,7 @@ DROP TABLE IF EXISTS `bug`;
 CREATE TABLE `bug` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `bug_id` varchar(100) NOT NULL COMMENT '缺陷Id',
+  `parent_id` varchar(64) DEFAULT NULL COMMENT '父缺陷bug_id，NULL/空表示顶层',
   `bug_name` varchar(100) NOT NULL DEFAULT '' COMMENT '缺陷名称',
   `environment` varchar(100) DEFAULT NULL COMMENT '环境',
   `scene` varchar(1000) NOT NULL DEFAULT '' COMMENT 'bug现象',
@@ -67,8 +68,9 @@ CREATE TABLE `bug` (
   `acceptor_name` varchar(100) DEFAULT NULL COMMENT '接受团队',
   `acceptor` varchar(100) DEFAULT NULL COMMENT '接受人',
   `start_time` bigint(20) DEFAULT NULL COMMENT '开始时间',
-  `tags` varchar(100) DEFAULT NULL COMMENT '标签',
+  `tags` varchar(255) DEFAULT NULL COMMENT '标签，英文逗号拼接',
   `level` int(11) NOT NULL COMMENT 'bug严重级别',
+  `expect_time` bigint(20) DEFAULT NULL COMMENT '预计结束时间（毫秒时间戳），NULL表示未设置',
   `status` int(2) NOT NULL DEFAULT '1' COMMENT 'bug状态',
   `relation_id` varchar(64) DEFAULT NULL COMMENT '需求ID',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
@@ -80,7 +82,9 @@ CREATE TABLE `bug` (
   UNIQUE KEY `uk_bug_id` (`bug_id`),
   KEY `idx_space_status_create` (`space_id`,`status`,`create_time`),
   KEY `idx_acceptor_status` (`acceptor`,`status`),
-  KEY `idx_iteration_id` (`iteration_id`)
+  KEY `idx_iteration_id` (`iteration_id`),
+  KEY `idx_bug_parent_id` (`parent_id`),
+  KEY `idx_bug_space_expect` (`space_id`,`expect_time`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -152,12 +156,12 @@ CREATE TABLE `business_status` (
 LOCK TABLES `business_status` WRITE;
 /*!40000 ALTER TABLE `business_status` DISABLE KEYS */;
 INSERT INTO `business_status` VALUES
-(1,'待接受','DEMAND',1,1,NULL,1),
-(2,'已接受','DEMAND',2,2,NULL,1),
-(3,'研发中','DEMAND',3,3,NULL,1),
-(4,'待验收','DEMAND',4,4,NULL,1),
-(5,'已发布','DEMAND',5,5,NULL,2),
-(6,'已拒绝','DEMAND',6,6,NULL,3),
+(1,'待接受','DEMAND',1,1,'#909399',1),
+(2,'已接受','DEMAND',2,2,'#409EFF',1),
+(3,'研发中','DEMAND',3,3,'#22d3ee',1),
+(4,'待验收','DEMAND',4,4,'#E6A23C',1),
+(5,'已发布','DEMAND',5,5,'#67C23A',2),
+(6,'已拒绝','DEMAND',6,6,'#F56C6C',3),
 (7,'待接受','BUG',1,1,'#E4E7ED',1),
 (8,'处理中','BUG',2,2,'#409EFF',1),
 (9,'测试中','BUG',3,3,'#409EFF',1),
@@ -179,7 +183,11 @@ INSERT INTO `business_status` VALUES
 (25,'功能优化','DEMAND_VALUE',2,2,NULL,1),
 (26,'功能修复','DEMAND_VALUE',3,3,NULL,1),
 (27,'性能','DEMAND_VALUE',4,4,NULL,1),
-(28,'产品稳定性','DEMAND_VALUE',5,5,NULL,1);
+(28,'产品稳定性','DEMAND_VALUE',5,5,NULL,1),
+(29,'线上问题','BUG_TAG',1,1,'#F56C6C',1),
+(30,'性能问题','BUG_TAG',2,2,'#E6A23C',1),
+(31,'兼容性','BUG_TAG',3,3,'#409EFF',1),
+(32,'安全','BUG_TAG',4,4,'#67C23A',1);
 /*!40000 ALTER TABLE `business_status` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -260,6 +268,7 @@ DROP TABLE IF EXISTS `demand`;
 CREATE TABLE `demand` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `demand_id` varchar(64) NOT NULL COMMENT '需求Id',
+  `parent_id` varchar(64) DEFAULT NULL COMMENT '父需求demand_id，NULL/空表示顶层',
   `demand_name` varchar(50) DEFAULT NULL COMMENT '需求名称',
   `demand_content` text DEFAULT NULL COMMENT '需求内容',
   `customer_value` varchar(40) DEFAULT NULL COMMENT '客户价值',
@@ -273,7 +282,7 @@ CREATE TABLE `demand` (
   `expect_time` bigint(20) NOT NULL COMMENT '期待完成时间',
   `start_time` bigint(20) DEFAULT NULL COMMENT '需求开始时间',
   `workload` int(4) DEFAULT '0' COMMENT '工作量(人日)',
-  `tag` varchar(40) DEFAULT NULL COMMENT '需求标签',
+  `tag` varchar(255) DEFAULT NULL COMMENT '需求标签，英文逗号拼接',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
   `iteration_id` varchar(64) DEFAULT NULL COMMENT '迭代ID',
@@ -282,7 +291,9 @@ CREATE TABLE `demand` (
   UNIQUE KEY `uk_demand_id` (`demand_id`),
   KEY `idx_space_status_create` (`space_id`,`status`,`create_time`),
   KEY `idx_iteration_id` (`iteration_id`),
-  KEY `idx_proposer` (`proposer`)
+  KEY `idx_proposer` (`proposer`),
+  KEY `idx_demand_parent_id` (`parent_id`),
+  KEY `idx_demand_space_expect` (`space_id`,`expect_time`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

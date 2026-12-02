@@ -37,7 +37,7 @@ public final class SqliteDataSourceFactory {
      * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
      * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 6;
+    private static final int SCHEMA_VERSION = 7;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -122,6 +122,11 @@ public final class SqliteDataSourceFactory {
     private static void migrateSchema(Connection connection, int fromVersion) throws SQLException {
         if (fromVersion < 6) {
             addColumnIfMissing(connection, "api_token", "scope_operate", "TEXT DEFAULT NULL");
+        }
+        if (fromVersion < 7) {
+            addColumnIfMissing(connection, "demand", "parent_id", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "bug", "parent_id", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "bug", "expect_time", "INTEGER DEFAULT NULL");
         }
     }
 

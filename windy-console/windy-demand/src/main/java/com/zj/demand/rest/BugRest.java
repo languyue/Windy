@@ -8,6 +8,7 @@ import com.zj.demand.entity.BugDto;
 import com.zj.demand.service.BugService;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.BusinessStatusBO;
+import com.zj.domain.entity.vo.Update;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.validation.groups.Default;
 import java.util.List;
 
 @RestController
@@ -36,7 +38,7 @@ public class BugRest {
     }
 
     @PutMapping("/bug")
-    public ResponseMeta<Boolean> updateBug(@Validated @RequestBody BugDto bugDto) {
+    public ResponseMeta<Boolean> updateBug(@Validated({Default.class, Update.class}) @RequestBody BugDto bugDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.updateBug(bugDto));
     }
 

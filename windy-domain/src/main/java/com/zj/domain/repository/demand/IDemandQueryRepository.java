@@ -3,6 +3,7 @@ package com.zj.domain.repository.demand;
 import com.zj.contract.rpc.PageSize;
 import com.zj.domain.entity.bo.demand.DemandBO;
 import com.zj.domain.entity.bo.demand.DemandQueryBO;
+import com.zj.domain.entity.bo.demand.WorkItemQueryBO;
 import java.util.List;
 
 
@@ -71,5 +72,12 @@ public interface IDemandQueryRepository {
   * @return 返回需求列表
   */
   List<DemandBO> getNotCompleteDemands();
+
+  /**
+  * 按工作台条件查询需求，不分页，排序与分页由业务层处理
+  * @param query 查询条件
+  * @return 需求列表
+  */
+  List<DemandBO> queryWorkItems(WorkItemQueryBO query);
 
 }

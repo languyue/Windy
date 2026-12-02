@@ -51,6 +51,16 @@ public class MemberRepositoryImpl extends ServiceImpl<ResourceMemberMapper, Reso
 
     @Override
     public boolean addResourceMember(ResourceMemberBO resourceMemberBO) {
+        boolean exist = count(Wrappers.lambdaQuery(ResourceMember.class)
+                .eq(ResourceMember::getResourceId, resourceMemberBO.getResourceId())
+                .eq(ResourceMember::getRelationId, resourceMemberBO.getRelationId())
+                .eq(ResourceMember::getMemberType, resourceMemberBO.getMemberType())) > 0;
+        if (exist) {
+            log.info("resource member already exist, resourceId={}, relationId={}, memberType={}",
+                    resourceMemberBO.getResourceId(), resourceMemberBO.getRelationId(),
+                    resourceMemberBO.getMemberType());
+            return true;
+        }
         ResourceMember resourceMember = OrikaUtil.convert(resourceMemberBO, ResourceMember.class);
         resourceMember.setCreateTime(System.currentTimeMillis());
         return save(resourceMember);
@@ -67,6 +77,15 @@ public class MemberRepositoryImpl extends ServiceImpl<ResourceMemberMapper, Reso
     public boolean deleteResourceMember(String resourceId, String relationId) {
         return remove(Wrappers.lambdaQuery(ResourceMember.class).eq(ResourceMember::getResourceId,
                 resourceId).eq(ResourceMember::getRelationId, relationId));
+    }
+
+    @Override
+    public boolean deleteResourceMember(String resourceId, String relationId, MemberType memberType) {
+        // 删除语义幂等：成员本就不存在时也返回成功，调用侧不需要区分
+        remove(Wrappers.lambdaQuery(ResourceMember.class).eq(ResourceMember::getResourceId, resourceId)
+                .eq(ResourceMember::getRelationId, relationId)
+                .eq(ResourceMember::getMemberType, memberType.getType()));
+        return true;
     }
 
     @Override

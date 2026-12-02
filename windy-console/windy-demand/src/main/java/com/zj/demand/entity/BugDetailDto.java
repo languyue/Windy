@@ -24,6 +24,11 @@ public class BugDetailDto {
     private String bugId;
 
     /**
+     * 父缺陷Id，为空表示顶层缺陷
+     * */
+    private String parentId;
+
+    /**
      * bug发生环境
      * */
     private String environment;
@@ -77,6 +82,11 @@ public class BugDetailDto {
      * */
     @NotNull(groups = Create.class)
     private Integer level;
+
+    /**
+     * 预计结束时间（毫秒时间戳），为空表示未设置
+     * */
+    private Long expectTime;
 
     /**
      * bug状态

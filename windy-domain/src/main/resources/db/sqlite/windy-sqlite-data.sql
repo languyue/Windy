@@ -5,12 +5,12 @@ INSERT OR IGNORE INTO `build_tool` VALUES
 (1,'44dd1c32dba94680823838d8475edf49','openjdk-11','Java','/usr/local/openjdk-11',NULL,1731552526809,1731552526809,NULL),
 (2,'dbce81f924584ea7a609d739fdd90419','mvn-3.8.8','Maven','/opt/windy-client/maven',NULL,1731649152143,1734933608239,'');
 INSERT OR IGNORE INTO `business_status` VALUES
-(1,'待接受','DEMAND',1,1,NULL,1),
-(2,'已接受','DEMAND',2,2,NULL,1),
-(3,'研发中','DEMAND',3,3,NULL,1),
-(4,'待验收','DEMAND',4,4,NULL,1),
-(5,'已发布','DEMAND',5,5,NULL,2),
-(6,'已拒绝','DEMAND',6,6,NULL,3),
+(1,'待接受','DEMAND',1,1,'#909399',1),
+(2,'已接受','DEMAND',2,2,'#409EFF',1),
+(3,'研发中','DEMAND',3,3,'#22d3ee',1),
+(4,'待验收','DEMAND',4,4,'#E6A23C',1),
+(5,'已发布','DEMAND',5,5,'#67C23A',2),
+(6,'已拒绝','DEMAND',6,6,'#F56C6C',3),
 (7,'待接受','BUG',1,1,'#E4E7ED',1),
 (8,'处理中','BUG',2,2,'#409EFF',1),
 (9,'测试中','BUG',3,3,'#409EFF',1),
@@ -32,7 +32,11 @@ INSERT OR IGNORE INTO `business_status` VALUES
 (25,'功能优化','DEMAND_VALUE',2,2,NULL,1),
 (26,'功能修复','DEMAND_VALUE',3,3,NULL,1),
 (27,'性能','DEMAND_VALUE',4,4,NULL,1),
-(28,'产品稳定性','DEMAND_VALUE',5,5,NULL,1);
+(28,'产品稳定性','DEMAND_VALUE',5,5,NULL,1),
+(29,'线上问题','BUG_TAG',1,1,'#F56C6C',1),
+(30,'性能问题','BUG_TAG',2,2,'#E6A23C',1),
+(31,'兼容性','BUG_TAG',3,3,'#409EFF',1),
+(32,'安全','BUG_TAG',4,4,'#67C23A',1);
 INSERT OR IGNORE INTO `execute_point` VALUES
 (1926167393361588225,'b968e660f78045a89fa049c138e1b2d8',1,'4f50da32ce58404ca0b9a3ff2e90c5f2','hello接口','{"description":"hello接口","headers":{},"invokeType":2,"method":"GET","name":"hello接口","params":[{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String","value":"${host}"}],"service":"${host}/hello"}','null','null',2,0,'81c6894170554959800ae5a9e69015f8',1748069067695,1748069067695),
 (1926167592834297857,'a50a100c82dc472d8cf2c2ef94b377e2',1,'b8e92c13c9b64952a44e9dc8c88230c1','message测试接口','{"description":"message测试接口","headers":{},"invokeType":2,"method":"POST","name":"message接口","params":[{"description":"用户名称","initData":{},"paramKey":"name","position":"Body","type":"String","value":"guyuelan"},{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String","value":"${host}"}],"service":"${host}/message"}','null','null',2,0,'1488e0c2186545f49350b2b93ee3f493',1748069115267,1748069115267),

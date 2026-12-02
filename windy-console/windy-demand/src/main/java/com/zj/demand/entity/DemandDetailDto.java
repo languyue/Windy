@@ -11,6 +11,11 @@ public class DemandDetailDto {
     private String demandId;
 
     /**
+     * 父需求Id，为空表示顶层需求
+     */
+    private String parentId;
+
+    /**
      * 需求名称
      */
     private String demandName;

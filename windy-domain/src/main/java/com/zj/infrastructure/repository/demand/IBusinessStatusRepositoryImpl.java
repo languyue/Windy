@@ -62,6 +62,16 @@ public class IBusinessStatusRepositoryImpl extends ServiceImpl<BusinessStatusMap
         return Objects.nonNull(businessStatus) && Objects.equals(businessStatus.getOperateType(), UNCHANGEABLE_TYPE);
     }
 
+    @Override
+    public BusinessStatusBO getStatus(BusinessStatusType type, Integer value) {
+        if (Objects.isNull(type) || Objects.isNull(value)) {
+            return null;
+        }
+        BusinessStatus businessStatus = getOne(Wrappers.lambdaQuery(BusinessStatus.class)
+                .eq(BusinessStatus::getType, type.name()).eq(BusinessStatus::getValue, value), false);
+        return Objects.isNull(businessStatus) ? null : OrikaUtil.convert(businessStatus, BusinessStatusBO.class);
+    }
+
     private List<BusinessStatusBO> getStatusListByType(BusinessStatusType bug) {
         List<BusinessStatus> list = list(Wrappers.lambdaQuery(BusinessStatus.class).eq(BusinessStatus::getType,
                 bug.name()));

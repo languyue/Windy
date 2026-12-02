@@ -3,6 +3,7 @@ package com.zj.domain.repository.demand;
 import com.zj.contract.rpc.PageSize;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.BugQueryBO;
+import com.zj.domain.entity.bo.demand.WorkItemQueryBO;
 import java.util.List;
 
 
@@ -78,5 +79,12 @@ public interface IBugQueryRepository {
   * @return 缺陷列表
   */
   List<BugBO> getAllBugs();
+
+  /**
+  * 按工作台条件查询缺陷，不分页，排序与分页由业务层处理
+  * @param query 查询条件
+  * @return 缺陷列表
+  */
+  List<BugBO> queryWorkItems(WorkItemQueryBO query);
 
 }
