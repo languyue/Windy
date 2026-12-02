@@ -1399,6 +1399,7 @@ CREATE TABLE `service_api` (
   `resource_path` varchar(256) DEFAULT NULL COMMENT 'api信息http对应的url dubbo对应服务名',
   `description` varchar(256) DEFAULT NULL COMMENT '接口描述',
   `api_type` int(1) DEFAULT '1' COMMENT '0 目录 1 api',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '维护状态 1 开发中 2 已完成 3 已废弃',
   `request_parameter` text COMMENT '请求参数',
   `response_parameter` text COMMENT '响应参数',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',

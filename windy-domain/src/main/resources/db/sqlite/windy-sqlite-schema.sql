@@ -521,6 +521,7 @@ CREATE TABLE IF NOT EXISTS `service_api` (
   `resource_path` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
   `api_type` INTEGER DEFAULT '1',
+  `status` INTEGER NOT NULL DEFAULT '1',
   `request_parameter` TEXT,
   `response_parameter` TEXT,
   `create_time` INTEGER NOT NULL,

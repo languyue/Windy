@@ -1,6 +1,7 @@
 package com.zj.domain.entity.bo.service;
 
 import com.zj.contract.service.ApiParamModel;
+import com.zj.common.enums.ApiStatus;
 import com.zj.common.enums.ApiType;
 import lombok.Data;
 
@@ -41,6 +42,11 @@ public class ServiceApiBO {
      * 是否是API
      */
     private Integer apiType;
+
+    /**
+     * 维护状态 1 开发中 2 已完成 3 已废弃 {@link ApiStatus}
+     */
+    private Integer status;
 
     /**
      * http方法

@@ -8,6 +8,7 @@ import com.zj.contract.dispatch.DispatchTaskModel;
 import com.zj.contract.dispatch.GenerateDispatchResult;
 import com.zj.common.entity.generate.GenerateRecordBO;
 import com.zj.contract.service.ApiParamModel;
+import com.zj.common.enums.ApiStatus;
 import com.zj.common.enums.Position;
 import com.zj.common.enums.TemplateType;
 import com.zj.common.exception.ApiException;
@@ -95,6 +96,9 @@ public class ApiService {
                 .map(params -> OrikaUtil.convertList(params, ApiParamModel.class)).orElse(null);
         serviceApi.setResponseParams(responseParams);
         serviceApi.setApiId(uniqueIdService.getUniqueId());
+        if (Objects.isNull(serviceApi.getStatus())) {
+            serviceApi.setStatus(ApiStatus.DEVELOPING.getStatus());
+        }
         return apiRepository.saveApi(serviceApi);
     }
 
