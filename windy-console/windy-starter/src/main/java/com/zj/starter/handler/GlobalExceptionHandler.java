@@ -29,16 +29,17 @@ public class GlobalExceptionHandler {
   @ResponseBody
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ResponseMeta> handleException(Exception e) {
-    String errorCode = ErrorCode.ERROR.getCode();
-    String message = ErrorCode.ERROR.getMessage();
-    if (e instanceof MethodArgumentNotValidException) {
-      log.warn("param validate error", e);
-      message = resetParamErrorMsg(e);
-    }
-
     log.error("get error", e);
-    return new ResponseEntity<>(new ResponseMeta(errorCode, message, null),
+    return new ResponseEntity<>(new ResponseMeta(ErrorCode.ERROR.getCode(), ErrorCode.ERROR.getMessage(), null),
         HttpStatus.INTERNAL_SERVER_ERROR);
+  }
+
+  @ResponseBody
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  public ResponseEntity<ResponseMeta> handleParamValidateException(MethodArgumentNotValidException e) {
+    log.warn("param validate error", e);
+    return new ResponseEntity<>(new ResponseMeta(ErrorCode.PARAM_VALIDATE_ERROR.getCode(),
+        resetParamErrorMsg(e), null), HttpStatus.valueOf(ErrorCode.PARAM_VALIDATE_ERROR.getHttpStatus()));
   }
 
   private String resetParamErrorMsg(Exception e) {
