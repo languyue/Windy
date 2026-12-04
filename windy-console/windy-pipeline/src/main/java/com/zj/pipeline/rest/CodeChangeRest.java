@@ -6,6 +6,7 @@ import com.zj.contract.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
 import com.zj.domain.entity.bo.pipeline.RelationDemandBug;
 import com.zj.pipeline.entity.dto.CodeChangeDto;
+import com.zj.pipeline.entity.dto.CodeChangeResult;
 import com.zj.pipeline.service.CodeChangeService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -52,8 +53,8 @@ public class CodeChangeRest {
 
   @ResponseBody
   @PostMapping("/change")
-  public ResponseMeta<String> createCodeChange(@NotNull @Validated @RequestBody CodeChangeDto codeChangeDto) {
-    return new ResponseMeta<String>(ErrorCode.SUCCESS, codeChangeService.createCodeChange(codeChangeDto));
+  public ResponseMeta<CodeChangeResult> createCodeChange(@NotNull @Validated @RequestBody CodeChangeDto codeChangeDto) {
+    return new ResponseMeta<CodeChangeResult>(ErrorCode.SUCCESS, codeChangeService.createCodeChange(codeChangeDto));
   }
 
   @ResponseBody
@@ -75,8 +76,8 @@ public class CodeChangeRest {
 
   @ResponseBody
   @DeleteMapping("/{serviceId}/change/{codeChangeId}")
-  public ResponseMeta<Boolean> deleteCodeChange(@NotNull @PathVariable("serviceId") String serviceId,
+  public ResponseMeta<CodeChangeResult> deleteCodeChange(@NotNull @PathVariable("serviceId") String serviceId,
                                                 @NotNull @PathVariable("codeChangeId") String codeChangeId) {
-    return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, codeChangeService.deleteCodeChange(serviceId, codeChangeId));
+    return new ResponseMeta<CodeChangeResult>(ErrorCode.SUCCESS, codeChangeService.deleteCodeChange(serviceId, codeChangeId));
   }
 }
