@@ -4,6 +4,7 @@ import com.zj.common.exception.CommonException;
 import com.zj.contract.exception.ErrorCode;
 import com.zj.contract.rpc.ResponseMeta;
 import java.util.List;
+import javax.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,8 +29,10 @@ public class GlobalExceptionHandler {
 
   @ResponseBody
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<ResponseMeta> handleException(Exception e) {
-    log.error("get error", e);
+  public ResponseEntity<ResponseMeta> handleException(Exception e, HttpServletRequest request) {
+    // 带出请求方法与 URI, 否则仅凭堆栈无法定位是哪个接口报错
+    log.error("get error method={} uri={} query={}", request.getMethod(), request.getRequestURI(),
+        request.getQueryString(), e);
     return new ResponseEntity<>(new ResponseMeta(ErrorCode.ERROR.getCode(), ErrorCode.ERROR.getMessage(), null),
         HttpStatus.INTERNAL_SERVER_ERROR);
   }
