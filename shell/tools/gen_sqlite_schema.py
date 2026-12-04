@@ -27,10 +27,12 @@ OUT_DIR = os.path.join(ROOT, "windy-domain", "src", "main", "resources", "db", "
 SCHEMA_OUT = os.path.join(OUT_DIR, "windy-sqlite-schema.sql")
 DATA_OUT = os.path.join(OUT_DIR, "windy-sqlite-data.sql")
 
-EXPECTED_TABLES = 54
-EXPECTED_INDEXES = 100
+EXPECTED_TABLES = 56
+EXPECTED_INDEXES = 104
 
-# 开箱可用需要的种子：账号、组织、菜单、角色、权限关联、默认流水线图、状态字典、构建工具、用例模板
+# 开箱可用需要的种子：账号、组织、菜单、角色、权限关联、默认流水线图、状态字典、构建工具、用例模板，
+# 以及内置算子与两条演示流水线（pipeline/pipeline_stage/pipeline_node/pipeline_action）。
+# 注意：演示流水线引用的演示服务（microservice）与演示环境（environment）不在种子内，引用会悬空。
 SEED_TABLES = [
     "windy_group",
     "user",
@@ -43,6 +45,10 @@ SEED_TABLES = [
     "build_tool",
     "execute_template",
     "execute_point",
+    "pipeline",
+    "pipeline_stage",
+    "pipeline_node",
+    "pipeline_action",
 ]
 
 TYPE_MAP = {
@@ -256,6 +262,7 @@ def convert_create_table(stmt):
     body = match.group(2)
 
     columns = []
+    column_names = []
     indexes = []
     for part in split_top_level(body):
         upper = part.upper()
@@ -274,10 +281,12 @@ def convert_create_table(stmt):
         elif upper.startswith("CONSTRAINT") or upper.startswith("FOREIGN KEY"):
             raise ValueError("foreign key is not supported by this converter: " + part)
         else:
-            columns.append(convert_column(part))
+            column_sql = convert_column(part)
+            columns.append(column_sql)
+            column_names.append(re.match(r"`([^`]+)`", column_sql).group(1))
 
     create_sql = "CREATE TABLE IF NOT EXISTS `%s` (\n  %s\n);" % (table, ",\n  ".join(columns))
-    return table, create_sql, indexes
+    return table, create_sql, indexes, column_names
 
 
 def build_index(table, name, raw_columns, unique):
@@ -331,14 +340,20 @@ def convert_value_literals(values_text):
     return "".join(out)
 
 
-def convert_insert(stmt):
+def convert_insert(stmt, table_columns=None):
     match = re.match(r"INSERT INTO\s+`([^`]+)`\s+VALUES\s*(.*)$", stmt, re.S | re.I)
     if not match:
         raise ValueError("cannot parse INSERT: " + stmt[:120])
     table = match.group(1)
+    column_names = (table_columns or {}).get(table)
     values = convert_value_literals(match.group(2)).strip()
     if values.endswith(";"):
         values = values[:-1].strip()
+    if column_names:
+        # 显式列名：已迁移的老库用 ALTER TABLE 追加列后物理顺序与建表脚本不同，
+        # 不写列名会把值错位到错误列上
+        quoted = ", ".join("`%s`" % name for name in column_names)
+        return table, "INSERT OR IGNORE INTO `%s` (%s) VALUES\n%s;" % (table, quoted, values)
     return table, "INSERT OR IGNORE INTO `%s` VALUES\n%s;" % (table, values)
 
 
@@ -396,6 +411,10 @@ def self_check(schema_sql, data_sql):
             "build_tool": 2,
             "execute_template": 13,
             "execute_point": 3,
+            "pipeline": 2,
+            "pipeline_stage": 8,
+            "pipeline_node": 4,
+            "pipeline_action": 6,
         }
         for table, expected in expected_rows.items():
             actual = connection.execute("SELECT count(*) FROM `%s`" % table).fetchone()[0]
@@ -419,9 +438,8 @@ def self_check(schema_sql, data_sql):
 
 def main():
     include_demo = "--include-demo" in sys.argv
-    allowed = set(SEED_TABLES)
-    if include_demo:
-        allowed |= set()
+    # include-demo 时不做表过滤，全量迁移 windy.sql 中的业务数据
+    allowed = None if include_demo else set(SEED_TABLES)
 
     schema_lines = [
         "-- 由 shell/tools/gen_sqlite_schema.py 从 sql/windy.sql 生成，请勿手工修改",
@@ -435,20 +453,22 @@ def main():
         "",
     ]
     tables = []
+    table_columns = {}
     seed_tables = []
     skipped_seed = []
 
     for stmt in iter_statements(load_source()):
         upper = stmt.lstrip().upper()
         if upper.startswith("CREATE TABLE"):
-            table, create_sql, indexes = convert_create_table(stmt)
+            table, create_sql, indexes, column_names = convert_create_table(stmt)
             tables.append(table)
+            table_columns[table] = column_names
             schema_lines.append(create_sql)
             schema_lines.append("")
             index_lines.extend(indexes)
         elif upper.startswith("INSERT INTO"):
-            table, insert_sql = convert_insert(stmt)
-            if not include_demo and table not in allowed:
+            table, insert_sql = convert_insert(stmt, table_columns)
+            if allowed is not None and table not in allowed:
                 skipped_seed.append(table)
                 continue
             if table not in seed_tables:

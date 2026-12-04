@@ -375,6 +375,8 @@ CREATE TABLE IF NOT EXISTS `pipeline` (
   `config` TEXT DEFAULT NULL,
   `execute_type` INTEGER DEFAULT NULL,
   `pipeline_status` INTEGER DEFAULT '1',
+  `template_id` TEXT DEFAULT NULL,
+  `template_name` TEXT DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
@@ -408,6 +410,14 @@ CREATE TABLE IF NOT EXISTS `pipeline_history` (
   `config` TEXT DEFAULT '',
   `pipeline_status` INTEGER NOT NULL,
   `executor` TEXT DEFAULT NULL,
+  `commit_id` TEXT DEFAULT NULL,
+  `commit_user` TEXT DEFAULT NULL,
+  `commit_message` TEXT DEFAULT NULL,
+  `current_stage_id` TEXT DEFAULT NULL,
+  `start_time` INTEGER DEFAULT NULL,
+  `end_time` INTEGER DEFAULT NULL,
+  `duration` INTEGER DEFAULT NULL,
+  `trigger_type` INTEGER DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
@@ -437,6 +447,32 @@ CREATE TABLE IF NOT EXISTS `pipeline_stage` (
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER NOT NULL,
   `sort_order` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_template` (
+  `id` INTEGER NOT NULL,
+  `template_id` TEXT NOT NULL,
+  `template_name` TEXT NOT NULL,
+  `stage` TEXT NOT NULL DEFAULT 'common',
+  `description` TEXT DEFAULT NULL,
+  `stage_list` TEXT NOT NULL,
+  `copy_count` INTEGER NOT NULL DEFAULT '0',
+  `create_user` TEXT DEFAULT NULL,
+  `create_user_name` TEXT DEFAULT NULL,
+  `create_time` INTEGER DEFAULT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_service_binding` (
+  `id` INTEGER NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `stage` TEXT NOT NULL,
+  `pipeline_id` TEXT NOT NULL,
+  `node_params` TEXT DEFAULT NULL,
+  `create_time` INTEGER DEFAULT NULL,
+  `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
@@ -810,6 +846,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_node_uk_node_id` ON `pipeline_node` 
 CREATE INDEX IF NOT EXISTS `pipeline_node_idx_pipeline_id` ON `pipeline_node` (pipeline_id);
 CREATE INDEX IF NOT EXISTS `pipeline_stage_idx_pipeline_id_type` ON `pipeline_stage` (pipeline_id,type);
 CREATE INDEX IF NOT EXISTS `pipeline_stage_idx_stage_id` ON `pipeline_stage` (stage_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_template_uk_template_id` ON `pipeline_template` (template_id);
+CREATE INDEX IF NOT EXISTS `pipeline_template_idx_template_stage` ON `pipeline_template` (stage);
+CREATE INDEX IF NOT EXISTS `pipeline_template_idx_template_name` ON `pipeline_template` (template_name);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_service_binding_uk_service_stage` ON `pipeline_service_binding` (service_id,stage);
 CREATE UNIQUE INDEX IF NOT EXISTS `plugin_info_uk_plugin_id` ON `plugin_info` (plugin_id);
 CREATE INDEX IF NOT EXISTS `plugin_info_idx_plugin_name_status` ON `plugin_info` (plugin_name,status);
 CREATE INDEX IF NOT EXISTS `plugin_info_idx_status` ON `plugin_info` (status);

@@ -37,9 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class SqliteSchemaScriptTest {
 
-  private static final int EXPECTED_TABLES = 54;
+  private static final int EXPECTED_TABLES = 56;
 
-  private static final int EXPECTED_INDEXES = 100;
+  private static final int EXPECTED_INDEXES = 104;
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 

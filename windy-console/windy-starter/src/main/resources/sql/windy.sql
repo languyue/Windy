@@ -964,6 +964,8 @@ CREATE TABLE `pipeline` (
   `config` text DEFAULT NULL COMMENT '流水线配置信息',
   `execute_type` int(2) DEFAULT NULL COMMENT '执行方式 1 手动执行 2push 3merge',
   `pipeline_status` int(2) DEFAULT '1' COMMENT '流水线状态',
+  `template_id` varchar(64) DEFAULT NULL COMMENT '来源模版ID，手工创建为空',
+  `template_name` varchar(128) DEFAULT NULL COMMENT '模版名称快照，模版删除后仍可展示',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -979,8 +981,8 @@ CREATE TABLE `pipeline` (
 LOCK TABLES `pipeline` WRITE;
 /*!40000 ALTER TABLE `pipeline` DISABLE KEYS */;
 INSERT INTO `pipeline` VALUES
-(1926164053487538178,'e9750851db224383b49a0952d8bf1245','演示开发流水线','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,1748068271385,1748068271385),
-(1926191554507173890,'4dd645438ba6496590be022af87e662b','演示流水线关联自动测试','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,1748074828156,1748074828156);
+(1926164053487538178,'e9750851db224383b49a0952d8bf1245','演示开发流水线','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,1748068271385,1748068271385),
+(1926191554507173890,'4dd645438ba6496590be022af87e662b','演示流水线关联自动测试','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,1748074828156,1748074828156);
 /*!40000 ALTER TABLE `pipeline` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1045,6 +1047,14 @@ CREATE TABLE `pipeline_history` (
   `config` varchar(256) DEFAULT '' COMMENT '流水线执行的配置',
   `pipeline_status` int(2) NOT NULL COMMENT '流水线执行结果',
   `executor` varchar(50) DEFAULT NULL COMMENT '执行人',
+  `commit_id` varchar(64) DEFAULT NULL COMMENT '运行分支的提交ID',
+  `commit_user` varchar(128) DEFAULT NULL COMMENT '提交人',
+  `commit_message` varchar(512) DEFAULT NULL COMMENT '提交说明',
+  `current_stage_id` varchar(64) DEFAULT NULL COMMENT '当前或最后执行的阶段ID',
+  `start_time` bigint(20) DEFAULT NULL COMMENT '运行开始时间',
+  `end_time` bigint(20) DEFAULT NULL COMMENT '运行结束时间',
+  `duration` bigint(20) DEFAULT NULL COMMENT '运行耗时(毫秒)',
+  `trigger_type` int(2) DEFAULT NULL COMMENT '触发来源 1手动 2代码提交 3定时 4重跑',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -1122,6 +1132,52 @@ CREATE TABLE `pipeline_stage` (
   KEY `idx_pipeline_id_type` (`pipeline_id`,`type`),
   KEY `idx_stage_id` (`stage_id`)
 ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `pipeline_template`
+--
+
+DROP TABLE IF EXISTS `pipeline_template`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pipeline_template` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `template_id` varchar(64) NOT NULL COMMENT '模版ID',
+  `template_name` varchar(128) NOT NULL COMMENT '模版名称',
+  `stage` varchar(16) NOT NULL DEFAULT 'common' COMMENT '适用阶段 dev/staging/prod/common',
+  `description` varchar(512) DEFAULT NULL COMMENT '模版说明',
+  `stage_list` longtext NOT NULL COMMENT '编排JSON，与流水线详情的 stageList 对象同构',
+  `copy_count` int(11) NOT NULL DEFAULT '0' COMMENT '被复制次数',
+  `create_user` varchar(64) DEFAULT NULL COMMENT '创建人ID',
+  `create_user_name` varchar(128) DEFAULT NULL COMMENT '创建人名称',
+  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_template_id` (`template_id`),
+  KEY `idx_template_stage` (`stage`),
+  KEY `idx_template_name` (`template_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='流水线模版';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `pipeline_service_binding`
+--
+
+DROP TABLE IF EXISTS `pipeline_service_binding`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pipeline_service_binding` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `service_id` varchar(64) NOT NULL COMMENT '服务ID',
+  `stage` varchar(16) NOT NULL COMMENT 'dev/staging/prod',
+  `pipeline_id` varchar(64) NOT NULL COMMENT '该阶段使用的流水线',
+  `node_params` longtext DEFAULT NULL COMMENT '节点参数覆盖JSON',
+  `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_service_stage` (`service_id`,`stage`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='服务阶段流水线绑定';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
