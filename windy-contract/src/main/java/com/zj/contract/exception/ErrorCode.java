@@ -29,6 +29,9 @@ public enum ErrorCode {
   RUN_PIPELINE_ERROR(500, "Pipeline.000019", "流水线任务调度失败,请稍后重试"),
   SERVICE_CREATE_PUBLISH_PIPELINE(500, "Pipeline.000020", "当前服务未创建发布流水线，无法推送发布"),
   PIPELINE_IS_RUNNING(500, "Pipeline.000021", "流水线正在运行中，无法再次执行"),
+  NOT_FOUND_TEMPLATE(404, "Pipeline.000022", "流水线模版未找到"),
+  TEMPLATE_STAGE_INVALID(400, "Pipeline.000023", "阶段取值不合法，仅支持 dev/staging/prod"),
+  BINDING_PIPELINE_INVALID(400, "Pipeline.000024", "绑定的流水线不属于当前服务"),
   /*==================Service服务==================*/
   NOT_FIND_REPO_CONFIG(400, "Service.000001", "git访问失败，请检查Git配置是否正确"),
   REPO_NOT_EXIST(400, "Service.000002", "未发现用户可访问的仓库列表"),
