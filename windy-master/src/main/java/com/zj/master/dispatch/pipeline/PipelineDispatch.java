@@ -2,6 +2,7 @@ package com.zj.master.dispatch.pipeline;
 
 import com.zj.contract.pipeline.ConfigDetail;
 import com.zj.contract.enums.LogType;
+import com.zj.contract.enums.PipelineTriggerType;
 import com.zj.contract.enums.ProcessStatus;
 import com.zj.common.adapter.uuid.UniqueIdService;
 import com.zj.contract.dispatch.DispatchTaskModel;
@@ -30,13 +31,17 @@ import com.zj.contract.pipeline.node.TaskNode;
 import com.zj.master.entity.vo.ActionDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -103,9 +108,10 @@ public class PipelineDispatch implements IDispatchExecutor {
     }
 
     String historyId = uniqueIdService.getUniqueId();
-    saveHistory(pipeline.getPipelineId(), historyId);
-    log.info("start run pipeline={} name={} historyId={}", pipelineId, task.getSourceName(),
-        historyId);
+    String runBranch = resolveRunBranch(pipeline.getPipelineId(), task.getBranch());
+    saveHistory(pipeline.getPipelineId(), historyId, task, runBranch);
+    log.info("start run pipeline={} name={} historyId={} branch={}", pipelineId, task.getSourceName(),
+        historyId, runBranch);
 
     dispatchLogRepository.updateLogSourceRecord(logId, historyId);
 
@@ -116,7 +122,8 @@ public class PipelineDispatch implements IDispatchExecutor {
 
     List<TaskNode> taskNodeList = pipelineNodes.stream()
         .sorted(Comparator.comparing(PipelineNodeBO::getSortOrder))
-        .map(node -> buildTaskNode(node, historyId, pipeline.getServiceId()))
+        .map(node -> buildTaskNode(node, historyId, pipeline.getServiceId(), runBranch,
+            task.getParamList()))
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
 
@@ -152,22 +159,41 @@ public class PipelineDispatch implements IDispatchExecutor {
     subDispatchLogRepository.batchSaveLogs(logList);
   }
 
-  private void saveHistory(String pipelineId, String historyId) {
+  private void saveHistory(String pipelineId, String historyId, DispatchTaskModel task,
+      String branch) {
     PipelineHistoryBO pipelineHistory = new PipelineHistoryBO();
     pipelineHistory.setHistoryId(historyId);
     pipelineHistory.setPipelineId(pipelineId);
     pipelineHistory.setPipelineStatus(ProcessStatus.RUNNING.getType());
     pipelineHistory.setPipelineConfig(null);
-    pipelineHistory.setCreateTime(System.currentTimeMillis());
-    pipelineHistory.setUpdateTime(System.currentTimeMillis());
-    BindBranchBO bindBranch = bindBranchRepository.getPipelineBindBranch(pipelineId);
-    //只有发布类流水线强制绑定分支，未绑定属正常状态，分支留空即可，不能让整条流水线跑不起来
-    pipelineHistory.setBranch(Objects.isNull(bindBranch) ? null : bindBranch.getGitBranch());
+    long currentTime = System.currentTimeMillis();
+    pipelineHistory.setCreateTime(currentTime);
+    pipelineHistory.setUpdateTime(currentTime);
+    pipelineHistory.setStartTime(currentTime);
+    //指定分支优先，未指定时沿用流水线原有绑定关系
+    pipelineHistory.setBranch(branch);
+    pipelineHistory.setTriggerType(Objects.isNull(task) || Objects.isNull(task.getTriggerType())
+        ? PipelineTriggerType.MANUAL.getType() : task.getTriggerType());
+    if (Objects.nonNull(task)) {
+      pipelineHistory.setCommitId(task.getCommitId());
+      pipelineHistory.setCommitUser(task.getCommitUser());
+      pipelineHistory.setCommitMessage(task.getCommitMessage());
+    }
     pipelineHistoryRepository.createPipelineHistory(pipelineHistory);
   }
 
+  private String resolveRunBranch(String pipelineId, String specifiedBranch) {
+    if (StringUtils.isNotBlank(specifiedBranch)) {
+      return specifiedBranch;
+    }
+    BindBranchBO bindBranch = bindBranchRepository.getPipelineBindBranch(pipelineId);
+    //只有发布类流水线强制绑定分支，未绑定属正常状态，分支留空即可，不能让整条流水线跑不起来
+    return Objects.isNull(bindBranch) ? null : bindBranch.getGitBranch();
+  }
 
-  private TaskNode buildTaskNode(PipelineNodeBO pipelineNode, String historyId, String serviceId) {
+
+  private TaskNode buildTaskNode(PipelineNodeBO pipelineNode, String historyId, String serviceId,
+      String branch, Map<String, Object> runParamList) {
     log.info("start build taskNode nodeId={} nodeName={} historyId={} serviceId={}",
         pipelineNode.getNodeId(), pipelineNode.getNodeName(), historyId, serviceId);
     TaskNode taskNode = new TaskNode();
@@ -176,8 +202,17 @@ public class PipelineDispatch implements IDispatchExecutor {
     taskNode.setExecuteTime(System.currentTimeMillis());
     taskNode.setHistoryId(historyId);
     taskNode.setServiceId(serviceId);
+    taskNode.setStageId(pipelineNode.getStageId());
+    taskNode.setBranch(branch);
 
     ConfigDetail configDetail = pipelineNode.getConfigDetail();
+    //本次运行的参数覆盖只作用于构建上下文，不回写流水线配置
+    if (MapUtils.isNotEmpty(runParamList)) {
+      Map<String, Object> paramList = new HashMap<>(
+          Optional.ofNullable(configDetail.getParamList()).orElse(Collections.emptyMap()));
+      paramList.putAll(runParamList);
+      configDetail.setParamList(paramList);
+    }
     PipelineActionBO action = pipelineActionRepository.getAction(configDetail.getActionId());
     if (Objects.isNull(action)) {
       return null;
@@ -224,11 +259,15 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineTask.setLogId(dispatchLog.getLogId());
     if (StringUtils.isBlank(dispatchLog.getSourceRecordId())) {
       String newHistoryId = uniqueIdService.getUniqueId();
-      saveHistory(pipelineId, newHistoryId);
+      saveHistory(pipelineId, newHistoryId, null, resolveRunBranch(pipelineId, null));
       dispatchLog.setSourceRecordId(newHistoryId);
     }
     String historyId = dispatchLog.getSourceRecordId();
     pipelineTask.setHistoryId(historyId);
+    //重跑沿用原历史的运行分支，避免在流水线绑定变更后跑错分支
+    PipelineHistoryBO resumeHistory = pipelineHistoryRepository.getPipelineHistory(historyId);
+    String resumeBranch = Objects.isNull(resumeHistory) ? resolveRunBranch(pipelineId, null)
+        : resumeHistory.getBranch();
 
     //过滤掉已经执行完成的任务；找不到任何子任务日志说明还没跑过节点，需要全量重跑
     List<SubDispatchLogBO> subLogs = subDispatchLogRepository.getSubLogByLogId(
@@ -242,7 +281,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     //repository没有默认排序，重建时的节点顺序必须与首次调度一致
     List<TaskNode> taskNodeList = runNodes.stream()
         .sorted(Comparator.comparing(PipelineNodeBO::getSortOrder))
-        .map(node -> buildTaskNode(node, historyId, pipeline.getServiceId()))
+        .map(node -> buildTaskNode(node, historyId, pipeline.getServiceId(), resumeBranch, null))
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
 

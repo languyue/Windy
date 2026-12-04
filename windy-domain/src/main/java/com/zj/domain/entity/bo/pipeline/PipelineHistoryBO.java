@@ -46,6 +46,58 @@ public class PipelineHistoryBO {
   private Integer pipelineStatus;
 
   /**
+   * 运行分支的提交ID
+   * */
+  private String commitId;
+
+  /**
+   * 提交人
+   * */
+  private String commitUser;
+
+  /**
+   * 提交说明
+   * */
+  private String commitMessage;
+
+  /**
+   * 当前或最后执行的阶段ID
+   * */
+  private String currentStageId;
+
+  /**
+   * 当前或最后执行的阶段名称，列表展示用
+   * */
+  private String currentStageName;
+
+  /**
+   * 阶段总数与已完成的阶段数，列表展示用
+   * */
+  private Integer stageTotal;
+
+  private Integer stageDone;
+
+  /**
+   * 运行开始时间
+   * */
+  private Long startTime;
+
+  /**
+   * 运行结束时间
+   * */
+  private Long endTime;
+
+  /**
+   * 运行耗时(毫秒)
+   * */
+  private Long duration;
+
+  /**
+   * 触发来源，取值见 {@link com.zj.contract.enums.PipelineTriggerType}
+   * */
+  private Integer triggerType;
+
+  /**
    * 创建时间
    * */
   private Long createTime;

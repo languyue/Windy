@@ -84,6 +84,12 @@ public class PipelineExecuteProxy implements IStopEventListener {
             taskNode.setDispatchType(DispatchType.PIPELINE.name());
             taskNode.setMasterIp(IpUtils.getLocalIP());
 
+            //进入新节点即代表进入该节点所属阶段，用于历史展示当前阶段
+            if (Objects.nonNull(taskNode.getStageId())) {
+                pipelineHistoryRepository.updateCurrentStage(taskNode.getHistoryId(),
+                        taskNode.getStageId());
+            }
+
             interceptBefore(taskNode);
 
             boolean dispatchResult = clientInvoker.runPipelineTask(taskNode, taskNode.isRequestSingle(),

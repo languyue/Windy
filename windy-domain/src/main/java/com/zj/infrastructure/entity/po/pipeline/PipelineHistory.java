@@ -42,6 +42,46 @@ public class PipelineHistory {
   private Integer pipelineStatus;
 
   /**
+   * 运行分支的提交ID
+   * */
+  private String commitId;
+
+  /**
+   * 提交人
+   * */
+  private String commitUser;
+
+  /**
+   * 提交说明
+   * */
+  private String commitMessage;
+
+  /**
+   * 当前或最后执行的阶段ID
+   * */
+  private String currentStageId;
+
+  /**
+   * 运行开始时间
+   * */
+  private Long startTime;
+
+  /**
+   * 运行结束时间
+   * */
+  private Long endTime;
+
+  /**
+   * 运行耗时(毫秒)
+   * */
+  private Long duration;
+
+  /**
+   * 触发来源 1手动 2代码提交 3定时 4重跑
+   * */
+  private Integer triggerType;
+
+  /**
    * 创建时间
    * */
   private Long createTime;

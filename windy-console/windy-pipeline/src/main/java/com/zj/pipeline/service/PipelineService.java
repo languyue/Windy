@@ -1,6 +1,8 @@
 package com.zj.pipeline.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Assert;
+import com.zj.common.adapter.git.CommitMessage;
+import com.zj.common.adapter.git.IGitRepositoryHandler;
 import com.zj.contract.port.IMasterCommand;
 import com.zj.contract.port.IMasterApi;
 import com.zj.common.adapter.uuid.UniqueIdService;
@@ -9,7 +11,9 @@ import com.zj.contract.dispatch.PipelineDispatchResult;
 import com.zj.contract.dispatch.StopDispatch;
 import com.zj.contract.dispatch.StopDispatchResult;
 import com.zj.contract.enums.LogType;
+import com.zj.contract.enums.PipelineTriggerType;
 import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.git.GitAccessInfo;
 import com.zj.common.exception.ApiException;
 import com.zj.contract.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
@@ -22,12 +26,16 @@ import com.zj.domain.entity.bo.service.MicroserviceBO;
 import com.zj.domain.entity.enums.PipelineType;
 import com.zj.domain.repository.pipeline.IBindBranchCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineCommandRepository;
+import com.zj.domain.repository.pipeline.IPipelineServiceBindingCommandRepository;
 import com.zj.infrastructure.repository.service.MicroServiceRepository;
 import com.zj.pipeline.entity.dto.PipelineDto;
+import com.zj.pipeline.entity.dto.PipelineExecuteDto;
 import com.zj.pipeline.entity.dto.PipelineStatusDto;
 import com.zj.pipeline.entity.enums.PipelineStatus;
+import com.zj.pipeline.git.RepositoryFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,12 +65,16 @@ public class PipelineService {
     private final MicroServiceRepository microServiceRepository;
     private final IMasterCommand masterCommand;
     private final IMasterApi masterInvoker;
+    private final IPipelineServiceBindingCommandRepository bindingRepository;
+    private final RepositoryFactory repositoryFactory;
 
     public PipelineService(PipelineNodeService pipelineNodeService,
                            PipelineStageService pipelineStageService, PipelineHistoryService pipelineHistoryService,
                            UniqueIdService uniqueIdService, IPipelineCommandRepository pipelineRepository,
                            IBindBranchCommandRepository bindBranchRepository, MicroServiceRepository microServiceRepository,
-                           IMasterCommand masterCommand, IMasterApi masterInvoker) {
+                           IMasterCommand masterCommand, IMasterApi masterInvoker,
+                           IPipelineServiceBindingCommandRepository bindingRepository,
+                           RepositoryFactory repositoryFactory) {
         this.pipelineNodeService = pipelineNodeService;
         this.pipelineStageService = pipelineStageService;
         this.pipelineHistoryService = pipelineHistoryService;
@@ -72,6 +84,8 @@ public class PipelineService {
         this.microServiceRepository = microServiceRepository;
         this.masterCommand = masterCommand;
         this.masterInvoker = masterInvoker;
+        this.bindingRepository = bindingRepository;
+        this.repositoryFactory = repositoryFactory;
     }
 
     @Transactional
@@ -172,8 +186,9 @@ public class PipelineService {
             boolean deleteBind = bindBranchRepository.deleteByPipelineId(pipelineId);
             boolean deleteStage = pipelineStageService.deleteStagesByPipelineId(pipelineId);
             boolean deleteNode = pipelineNodeService.deleteByPipeline(pipelineId);
-            log.info("delete stage and node result stage = {} node={} bind={} deleteHistory={} deleteRecord={}",
-                    deleteStage, deleteNode, deleteBind, deleteHistory, deleteRecord);
+            boolean deleteBinding = bindingRepository.deleteByPipelineId(pipelineId);
+            log.info("delete stage and node result stage = {} node={} bind={} deleteHistory={} deleteRecord={} deleteBinding={}",
+                    deleteStage, deleteNode, deleteBind, deleteHistory, deleteRecord, deleteBinding);
             return pipelineRepository.deletePipeline(pipelineId);
         } catch (Exception e) {
             log.info("delete pipeline error serviceId={} pipelineId={}", serviceId, pipelineId, e);
@@ -198,7 +213,19 @@ public class PipelineService {
 
     @Transactional
     public String createPipeline(PipelineDto pipelineDto) {
-        PipelineBO pipelineBO = OrikaUtil.convert(pipelineDto, PipelineBO.class);
+        return doCreatePipeline(OrikaUtil.convert(pipelineDto, PipelineBO.class));
+    }
+
+    /**
+     * 从模版复制创建流水线。stageId / nodeId 由 createNewStage 重新生成，
+     * 模版里的 id 只用于模版内部渲染
+     */
+    @Transactional
+    public String createPipelineFromTemplate(PipelineBO pipelineBO) {
+        return doCreatePipeline(pipelineBO);
+    }
+
+    private String doCreatePipeline(PipelineBO pipelineBO) {
         String serviceId = pipelineBO.getServiceId();
         MicroserviceBO serviceDetail = checkService(serviceId);
 
@@ -284,6 +311,13 @@ public class PipelineService {
     }
 
     public String execute(String pipelineId) {
+        return execute(pipelineId, null);
+    }
+
+    /**
+     * 运行流水线。executeDto 为空时分支取流水线绑定关系，与改造前行为一致
+     */
+    public String execute(String pipelineId, PipelineExecuteDto executeDto) {
         PipelineBO pipeline = getPipeline(pipelineId);
         if (Objects.isNull(pipeline)) {
             log.info("can not find pipeline pipelineId={}", pipelineId);
@@ -300,6 +334,12 @@ public class PipelineService {
         DispatchTaskModel dispatchTaskModel = new DispatchTaskModel();
         dispatchTaskModel.setSourceIds(Collections.singletonList(pipelineId));
         dispatchTaskModel.setSourceName(pipeline.getPipelineName());
+        dispatchTaskModel.setTriggerType(PipelineTriggerType.MANUAL.getType());
+        if (Objects.nonNull(executeDto)) {
+            dispatchTaskModel.setBranch(executeDto.getBranch());
+            dispatchTaskModel.setParamList(executeDto.getParamList());
+            fillCommitInfo(dispatchTaskModel, pipeline.getServiceId(), executeDto.getBranch());
+        }
         PipelineDispatchResult dispatchResult = masterInvoker.startPipelineTask(dispatchTaskModel);
         if (!dispatchResult.accepted()) {
             log.info("execute pipeline error pipelineId={} message={}", pipelineId,
@@ -307,6 +347,29 @@ public class PipelineService {
             throw new ApiException(ErrorCode.RUN_PIPELINE_ERROR);
         }
         return dispatchResult.getHistoryId();
+    }
+
+    /**
+     * 取运行分支的最新提交写入历史。提交信息只用于展示，取不到不能阻塞运行
+     */
+    private void fillCommitInfo(DispatchTaskModel dispatchTaskModel, String serviceId, String branch) {
+        if (StringUtils.isBlank(branch)) {
+            return;
+        }
+        try {
+            GitAccessInfo gitAccessInfo = repositoryFactory.getServiceRepositoryAccessInfo(serviceId);
+            IGitRepositoryHandler repository = repositoryFactory.getRepository(gitAccessInfo.getGitType());
+            List<CommitMessage> commits = repository.getBranchCommits(branch, gitAccessInfo);
+            if (CollectionUtils.isEmpty(commits)) {
+                return;
+            }
+            CommitMessage latestCommit = commits.get(0);
+            dispatchTaskModel.setCommitId(latestCommit.getCommitId());
+            dispatchTaskModel.setCommitUser(latestCommit.getCommitUser());
+            dispatchTaskModel.setCommitMessage(latestCommit.getMessage());
+        } catch (Exception e) {
+            log.warn("get branch commit info error serviceId={} branch={}", serviceId, branch, e);
+        }
     }
 
     public PipelineBO getPipelineDetail(String pipelineId) {

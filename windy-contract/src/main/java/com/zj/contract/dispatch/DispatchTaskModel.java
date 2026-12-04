@@ -5,6 +5,7 @@ import lombok.Data;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -39,6 +40,31 @@ public class DispatchTaskModel {
    * 任务触发人
    */
   private String user;
+
+  /**
+   * 本次运行指定的分支。为空时按流水线原有绑定关系取分支：
+   * 主流水线取待发布队列，其余取 bind_branch 的选中分支。
+   */
+  private String branch;
+
+  /**
+   * 本次运行的触发来源，取值见 {@link com.zj.contract.enums.PipelineTriggerType}
+   */
+  private Integer triggerType;
+
+  /**
+   * 本次运行的参数覆盖，仅参与节点上下文构建，不写回流水线配置
+   */
+  private Map<String, Object> paramList;
+
+  /**
+   * 运行分支的最新提交信息，运行前由 console 查询后带入
+   */
+  private String commitId;
+
+  private String commitUser;
+
+  private String commitMessage;
 
   public DispatchTaskModel() {
   }

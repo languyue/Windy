@@ -37,6 +37,16 @@ public class TaskNode extends BaseDispatch{
   private String historyId;
 
   /**
+   * 节点所属阶段Id，用于运行中回写历史当前阶段
+   * */
+  private String stageId;
+
+  /**
+   * 本次运行指定的分支，为空时按流水线原有绑定关系取分支
+   * */
+  private String branch;
+
+  /**
    * 执行类型，默认Http
    * */
   private String executeType;

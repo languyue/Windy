@@ -13,6 +13,16 @@ public class NodeStatus {
 
   private String nodeId;
 
+  /**
+   * 节点名称
+   */
+  private String nodeName;
+
+  /**
+   * 节点执行的动作ID
+   */
+  private String actionId;
+
   private String recordId;
 
   private Integer status;

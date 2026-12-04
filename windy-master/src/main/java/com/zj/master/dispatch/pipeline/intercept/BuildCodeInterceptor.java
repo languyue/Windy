@@ -22,6 +22,7 @@ import com.zj.domain.repository.service.IMicroServiceQueryRepository;
 import com.zj.contract.pipeline.node.BuildCodeContext;
 import com.zj.contract.pipeline.node.TaskNode;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -88,10 +89,13 @@ public class BuildCodeInterceptor implements INodeExecuteInterceptor {
         }
 
         BindBranchBO bindBranch = gitBindRepository.getPipelineBindBranch(pipelineNode.getPipelineId());
-        if (Objects.isNull(bindBranch)) {
+        //本次运行指定的分支优先，未指定时回退到流水线绑定的选中分支
+        String branch = StringUtils.isNotBlank(taskNode.getBranch()) ? taskNode.getBranch()
+                : Objects.isNull(bindBranch) ? null : bindBranch.getGitBranch();
+        if (StringUtils.isBlank(branch)) {
             throw new ApiException(ErrorCode.NOT_FIND_BRANCH);
         }
-        rebuildRequestContext(taskNode, Collections.singletonList(bindBranch.getGitBranch()), repository, false,
+        rebuildRequestContext(taskNode, Collections.singletonList(branch), repository, false,
                 serviceConfig, null);
     }
 

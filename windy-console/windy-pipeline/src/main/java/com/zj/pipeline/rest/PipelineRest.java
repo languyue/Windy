@@ -6,6 +6,7 @@ import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.vo.Create;
 import com.zj.domain.entity.vo.Update;
 import com.zj.pipeline.entity.dto.PipelineDto;
+import com.zj.pipeline.entity.dto.PipelineExecuteDto;
 import com.zj.pipeline.entity.dto.PipelineStatusDto;
 import com.zj.pipeline.service.PipelineService;
 import org.springframework.validation.annotation.Validated;
@@ -83,8 +84,9 @@ public class PipelineRest {
 
     @ResponseBody
     @PostMapping("/{pipelineId}")
-    public ResponseMeta<String> execute(@PathVariable("pipelineId") String pipelineId) {
-        return new ResponseMeta<String>(ErrorCode.SUCCESS, pipelineService.execute(pipelineId));
+    public ResponseMeta<String> execute(@PathVariable("pipelineId") String pipelineId,
+                                        @RequestBody(required = false) PipelineExecuteDto executeDto) {
+        return new ResponseMeta<String>(ErrorCode.SUCCESS, pipelineService.execute(pipelineId, executeDto));
     }
 
     @ResponseBody

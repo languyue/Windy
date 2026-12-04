@@ -2,6 +2,7 @@ package com.zj.pipeline.rest;
 
 import com.zj.contract.rpc.ResponseMeta;
 import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.PipelineExecuteInfo;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.pipeline.service.PipelineHistoryService;
@@ -11,11 +12,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.validation.constraints.NotNull;
-import java.util.List;
 
 /**
  * @author guyuelan
@@ -47,8 +48,14 @@ public class PipelineHistoryRest {
 
     @ResponseBody
     @GetMapping("/{pipelineId}/histories")
-    public ResponseMeta<List<PipelineHistoryBO>> listPipelineHistories(@NotNull @PathVariable("pipelineId") String pipelineId) {
-        return new ResponseMeta<List<PipelineHistoryBO>>(ErrorCode.SUCCESS, historyService.listPipelineHistories(pipelineId));
+    public ResponseMeta<PageSize<PipelineHistoryBO>> listPipelineHistories(
+            @NotNull @PathVariable("pipelineId") String pipelineId,
+            @RequestParam(value = "page", defaultValue = "1") Integer page,
+            @RequestParam(value = "size", defaultValue = "10") Integer size,
+            @RequestParam(value = "branch", required = false) String branch,
+            @RequestParam(value = "status", required = false) Integer status) {
+        return new ResponseMeta<PageSize<PipelineHistoryBO>>(ErrorCode.SUCCESS,
+                historyService.listPipelineHistories(pipelineId, branch, status, page, size));
     }
 
     @ResponseBody
