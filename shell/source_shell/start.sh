@@ -162,61 +162,147 @@ stop_existing_process_by_port() {
   fi
 }
 
-# 启动 windy-starter
-stop_existing_process_by_port 9768
-echo "[1/3] 启动windy-console ..."
-# 参数必须加引号: 密码为空时未加引号会被 shell 丢弃, 导致后续参数整体左移
-sh ./console/start-console.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE" "$TOKEN_SECRET"
+# ---------------- 服务就绪等待 ----------------
 
-# 启动 windy-master
+# 查询动画: 探测期间在后台原地刷新一行, 避免等待看起来像卡住
+# 仅在终端下启用; 输出重定向 / nohup 场景没有动画, 由调用方按时打点日志
+SPINNER_PID=""
+
+start_spinner() {
+  [ -t 1 ] || return 0
+  (
+    # 每帧 0.2 秒, 5 帧约 1 秒, 用帧数近似已等待时长
+    FRAMES_TOTAL=0
+    while :; do
+      for FRAME in '|' '/' '-' '\'; do
+        printf '\r[%s] 正在探测服务状态, 已等待 %s 秒 ' "$FRAME" "$((FRAMES_TOTAL / 5))"
+        sleep 0.2
+        FRAMES_TOTAL=$((FRAMES_TOTAL + 1))
+      done
+    done
+  ) &
+  SPINNER_PID=$!
+}
+
+stop_spinner() {
+  [ -n "$SPINNER_PID" ] || return 0
+  kill "$SPINNER_PID" 2>/dev/null
+  wait "$SPINNER_PID" 2>/dev/null
+  SPINNER_PID=""
+  # 清除动画所在行, 让后续提示从干净的行首开始
+  [ -t 1 ] && printf '\r\033[K'
+}
+
+# Ctrl+C / 被终止时同样清理动画行, 避免终端残留半行
+trap 'stop_spinner; exit 130' INT
+trap 'stop_spinner; exit 143' TERM
+trap 'stop_spinner' EXIT
+
+# 本机探测地址: 取不到网卡 IP 时回退 localhost
+PROBE_HOST=${HOST_IP:-localhost}
+
+# 探测 Eureka 注册中心: /eureka/apps 能拿到响应即视为 master 的注册中心已就绪
+probe_eureka_ready() {
+  curl -sf -m 3 "http://$PROBE_HOST:9888/eureka/apps" >/dev/null
+}
+
+# 探测 console 是否就绪, 就绪时把版本号写入 PROBED_VERSION
+PROBED_VERSION=""
+probe_console_version() {
+  local RESPONSE
+
+  # -f: HTTP 错误码视为失败; -m 3: 单次请求最多 3 秒
+  RESPONSE=$(curl -sf -m 3 "http://$PROBE_HOST:9768/v1/devops/system/version")
+  [ $? -eq 0 ] || return 1
+
+  # 用 sed 提取 data.consoleVersion，macOS/Linux 均自带，无需安装 jq
+  PROBED_VERSION=$(printf '%s' "$RESPONSE" | sed -n 's/.*"consoleVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+  [ -n "$PROBED_VERSION" ]
+}
+
+# 通用就绪等待: 每轮最长 ROUND_SECONDS 秒, PROBE_FUNC 探测成功即返回 0, 超时后询问是否续查
+wait_until_ready() {
+  local NAME=$1
+  local PROBE_FUNC=$2
+  local ROUND_SECONDS=120
+  local INTERVAL=2
+  local ROUND=1
+
+  while true; do
+    if [ $ROUND -eq 1 ]; then
+      echo "等待 $NAME (最长 $ROUND_SECONDS 秒)..."
+    else
+      echo "继续检查 $NAME (最长 $ROUND_SECONDS 秒)..."
+    fi
+    start_spinner
+
+    local ELAPSED_TIME=0
+    while [ $ELAPSED_TIME -lt $ROUND_SECONDS ]; do
+      if $PROBE_FUNC; then
+        stop_spinner
+        return 0
+      fi
+
+      # 非终端场景没有动画, 每 10 秒输出一行进度, 便于在日志里追踪
+      if [ ! -t 1 ] && [ $ELAPSED_TIME -gt 0 ] && [ $((ELAPSED_TIME % 10)) -eq 0 ]; then
+        echo "仍在等待 $NAME... (已等待 $ELAPSED_TIME 秒)"
+      fi
+
+      sleep $INTERVAL
+      ELAPSED_TIME=$((ELAPSED_TIME + INTERVAL))
+    done
+    stop_spinner
+
+    # 非交互环境(如 nohup / 重定向运行)无法确认, 保持原行为直接退出
+    if [ ! -t 0 ]; then
+      echo "在 $ROUND_SECONDS 秒内未能等到 $NAME，退出脚本"
+      exit 1
+    fi
+
+    local ANSWER
+    printf '已等待 %s 秒仍未就绪: %s, 是否继续检查 %s 秒? [Y/n] ' "$ROUND_SECONDS" "$NAME" "$ROUND_SECONDS"
+    if ! read -r ANSWER; then
+      echo ""
+      echo "未读取到确认输入，退出脚本"
+      exit 1
+    fi
+
+    case "$ANSWER" in
+      n|N|no|NO|No)
+        echo "已取消继续检查，退出脚本"
+        exit 1
+        ;;
+    esac
+    ROUND=$((ROUND + 1))
+  done
+}
+
+# ---------------- 启动服务 ----------------
+# 启动顺序: 先起 master(Eureka 注册中心), 就绪后再拉起 console 与 client,
+# 避免三个 JVM 同时做类加载相互争抢 CPU, 也避免注册中心未就绪时的连接重试
 stop_existing_process_by_port 9888
-echo "[2/3] 启动 windy-master ..."
+echo "[1/3] 启动 windy-master ..."
 sh ./master/start-master.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE"
 
-# 启动 windy-client
+wait_until_ready "Eureka 注册中心" probe_eureka_ready
+echo "Eureka 注册中心已就绪"
+
+# 参数必须加引号: 密码为空时未加引号会被 shell 丢弃, 导致后续参数整体左移
+stop_existing_process_by_port 9768
+echo "[2/3] 启动 windy-console ..."
+sh ./console/start-console.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE" "$TOKEN_SECRET"
+
 stop_existing_process_by_port 8070
 echo "[3/3] 启动 windy-client ..."
 sh ./client/start-client.sh "$MAVEN_PATH" "$EUREKA_ZONE"
 
-# 等待服务启动的函数
-wait_for_service() {
-  local HOST=$1
-  local PORT=$2
-  local TIMEOUT=120
-  local INTERVAL=2
-  local ELAPSED_TIME=0
-
-  echo "等待 Windy 服务启动..."
-
-  while true; do
-    # -f: HTTP 错误码视为失败; -m 3: 单次请求最多 3 秒
-    RESPONSE=$(curl -sf -m 3 http://$HOST:$PORT/v1/devops/system/version)
-
-    if [ $? -eq 0 ]; then
-      # 用 sed 提取 data.consoleVersion，macOS/Linux 均自带，无需安装 jq
-      CONSOLE_VERSION=$(printf '%s' "$RESPONSE" | sed -n 's/.*"consoleVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
-      if [ -n "$CONSOLE_VERSION" ]; then
-        echo "=========================================="
-        echo ""
-        echo "Windy 服务启动成功，版本: $CONSOLE_VERSION"
-        echo ""
-        echo "=========================================="
-        break
-      fi
-    fi
-
-    if [ $ELAPSED_TIME -ge $TIMEOUT ]; then
-      echo "在 $TIMEOUT 秒内未能探测成功，退出脚本"
-      exit 1
-    fi
-
-    sleep $INTERVAL
-    ELAPSED_TIME=$((ELAPSED_TIME + INTERVAL))
-  done
-}
-
-# 等待 Windy 启动
-wait_for_service $HOST_IP 9768
+# 等待 console 就绪, 即用户入口可用
+wait_until_ready "console 服务" probe_console_version
+echo "=========================================="
+echo ""
+echo "Windy 服务启动成功，版本: $PROBED_VERSION"
+echo ""
+echo "=========================================="
 
 # 最后提示
 echo "Windy 已安装完成，请访问: http://localhost:9768"

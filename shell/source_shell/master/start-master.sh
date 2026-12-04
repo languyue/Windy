@@ -33,7 +33,9 @@ mkdir -p "$SCRIPT_DIR/master_log"
 WINDY_MASTER_JAR=$(find_jar_file "$SCRIPT_DIR" 'windy-master*.jar')
 echo "启动 master ..."
 
-JAVA_OPTS="-DEUREKA_ZONE=$EUREKA_ZONE"
+# 本地快速启动参数: 仅 C1 编译 + 固定堆大小, 明显加快启动
+# WINDY_JVM_OPTS 未设置时使用默认值; 已设置(含空串)则完全以设置值为准
+JAVA_OPTS="${WINDY_JVM_OPTS--XX:TieredStopAtLevel=1 -Xms512m -Xmx512m} -DEUREKA_ZONE=$EUREKA_ZONE"
 # 未配置数据库地址时由应用回退到 SQLite 文件库
 if [ -n "$DB_HOST" ]; then
   JAVA_OPTS="-DDB_HOST=$DB_HOST -DDB_USERNAME=$DB_USERNAME -DDB_PASSWORD=$DB_PASSWORD $JAVA_OPTS"
