@@ -54,5 +54,15 @@ public class PipelineBO {
    */
   private Integer pipelineStatus;
 
+  /**
+   * 来源模版ID，手工创建为空
+   */
+  private String templateId;
+
+  /**
+   * 模版名称快照
+   */
+  private String templateName;
+
   private List<PipelineStageBO> stageList;
 }

@@ -1,0 +1,83 @@
+package com.zj.pipeline.rest;
+
+import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.rpc.PageSize;
+import com.zj.contract.rpc.ResponseMeta;
+import com.zj.domain.entity.bo.pipeline.PipelineTemplateBO;
+import com.zj.pipeline.entity.dto.PipelineTemplateCopyDto;
+import com.zj.pipeline.entity.dto.PipelineTemplateDto;
+import com.zj.pipeline.service.PipelineTemplateService;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.validation.constraints.NotNull;
+
+/**
+ * 流水线模版管理。
+ *
+ * @author guyuelan
+ */
+@RequestMapping("/v1/devops/pipeline")
+@RestController
+public class PipelineTemplateRest {
+
+  private final PipelineTemplateService templateService;
+
+  public PipelineTemplateRest(PipelineTemplateService templateService) {
+    this.templateService = templateService;
+  }
+
+  @ResponseBody
+  @GetMapping("/templates")
+  public ResponseMeta<PageSize<PipelineTemplateBO>> listTemplates(
+      @RequestParam(value = "page", defaultValue = "1") Integer page,
+      @RequestParam(value = "size", defaultValue = "10") Integer size,
+      @RequestParam(value = "name", required = false) String name,
+      @RequestParam(value = "stage", required = false) String stage) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.listTemplates(name, stage, page, size));
+  }
+
+  @ResponseBody
+  @GetMapping("/template/{templateId}")
+  public ResponseMeta<PipelineTemplateBO> getTemplate(
+      @NotNull @PathVariable("templateId") String templateId) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.getTemplate(templateId));
+  }
+
+  @ResponseBody
+  @PostMapping("/template")
+  public ResponseMeta<String> createTemplate(
+      @Validated @NotNull @RequestBody PipelineTemplateDto templateDto) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.createTemplate(templateDto));
+  }
+
+  @ResponseBody
+  @PutMapping("/template")
+  public ResponseMeta<Boolean> updateTemplate(
+      @Validated @NotNull @RequestBody PipelineTemplateDto templateDto) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.updateTemplate(templateDto));
+  }
+
+  @ResponseBody
+  @DeleteMapping("/template/{templateId}")
+  public ResponseMeta<Boolean> deleteTemplate(
+      @NotNull @PathVariable("templateId") String templateId) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.deleteTemplate(templateId));
+  }
+
+  @ResponseBody
+  @PostMapping("/template/{templateId}/copy")
+  public ResponseMeta<String> copyTemplate(@NotNull @PathVariable("templateId") String templateId,
+      @Validated @NotNull @RequestBody PipelineTemplateCopyDto copyDto) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.copyTemplate(templateId, copyDto));
+  }
+}

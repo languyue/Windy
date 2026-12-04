@@ -43,7 +43,7 @@ public class PipelineDto {
      * 流水线类型
      */
     @Min(1)
-    @Max(3)
+    @Max(4)
     @NotNull(message = "流水线类型不能为空", groups = {Create.class})
     private Integer pipelineType;
 
