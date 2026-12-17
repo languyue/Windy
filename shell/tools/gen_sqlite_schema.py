@@ -27,8 +27,8 @@ OUT_DIR = os.path.join(ROOT, "windy-domain", "src", "main", "resources", "db", "
 SCHEMA_OUT = os.path.join(OUT_DIR, "windy-sqlite-schema.sql")
 DATA_OUT = os.path.join(OUT_DIR, "windy-sqlite-data.sql")
 
-EXPECTED_TABLES = 56
-EXPECTED_INDEXES = 104
+EXPECTED_TABLES = 58
+EXPECTED_INDEXES = 110
 
 # 开箱可用需要的种子：账号、组织、菜单、角色、权限关联、默认流水线图、状态字典、构建工具、用例模板，
 # 以及内置算子与两条演示流水线（pipeline/pipeline_stage/pipeline_node/pipeline_action）。
@@ -407,7 +407,7 @@ def self_check(schema_sql, data_sql):
             "role_resource": 22,
             "user_role": 8,
             "system_config": 1,
-            "business_status": 32,
+            "business_status": 34,
             "build_tool": 2,
             "execute_template": 13,
             "execute_point": 3,

@@ -220,6 +220,16 @@ probe_console_version() {
   [ -n "$PROBED_VERSION" ]
 }
 
+# 探测 client 是否就绪: /v1/devops/client/instance 能拿到响应即视为 client 已就绪
+probe_client_ready() {
+  curl -sf -m 3 "http://$PROBE_HOST:8070/v1/devops/client/instance" >/dev/null
+}
+
+# 统计从指定时间点(秒级时间戳)到当前时刻的耗时, 用于打印各服务启动等待时间
+elapsed_seconds() {
+  echo $(( $(date +%s) - $1 ))
+}
+
 # 通用就绪等待: 每轮最长 ROUND_SECONDS 秒, PROBE_FUNC 探测成功即返回 0, 超时后询问是否续查
 wait_until_ready() {
   local NAME=$1
@@ -229,11 +239,6 @@ wait_until_ready() {
   local ROUND=1
 
   while true; do
-    if [ $ROUND -eq 1 ]; then
-      echo "等待 $NAME (最长 $ROUND_SECONDS 秒)..."
-    else
-      echo "继续检查 $NAME (最长 $ROUND_SECONDS 秒)..."
-    fi
     start_spinner
 
     local ELAPSED_TIME=0
@@ -280,27 +285,55 @@ wait_until_ready() {
 # ---------------- 启动服务 ----------------
 # 启动顺序: 先起 master(Eureka 注册中心), 就绪后再拉起 console 与 client,
 # 避免三个 JVM 同时做类加载相互争抢 CPU, 也避免注册中心未就绪时的连接重试
+ALL_START_AT=$(date +%s)
+
+echo ""
 stop_existing_process_by_port 9888
 echo "[1/3] 启动 windy-master ..."
+MASTER_START_AT=$(date +%s)
 sh ./master/start-master.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE"
 
 wait_until_ready "Eureka 注册中心" probe_eureka_ready
-echo "Eureka 注册中心已就绪"
+MASTER_WAIT_SECONDS=$(elapsed_seconds "$MASTER_START_AT")
+echo "Eureka 注册中心已就绪, windy-master 启动等待 ${MASTER_WAIT_SECONDS} 秒"
 
+echo ""
 # 参数必须加引号: 密码为空时未加引号会被 shell 丢弃, 导致后续参数整体左移
 stop_existing_process_by_port 9768
 echo "[2/3] 启动 windy-console ..."
+CONSOLE_START_AT=$(date +%s)
 sh ./console/start-console.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE" "$TOKEN_SECRET"
 
+echo ""
 stop_existing_process_by_port 8070
 echo "[3/3] 启动 windy-client ..."
+CLIENT_START_AT=$(date +%s)
 sh ./client/start-client.sh "$MAVEN_PATH" "$EUREKA_ZONE"
 
+echo ""
 # 等待 console 就绪, 即用户入口可用
 wait_until_ready "console 服务" probe_console_version
+CONSOLE_WAIT_SECONDS=$(elapsed_seconds "$CONSOLE_START_AT")
+echo "console 服务已就绪, windy-console 启动等待 ${CONSOLE_WAIT_SECONDS} 秒"
+
+echo ""
+# 等待 client 就绪, 确保任务执行节点已可接收调度
+wait_until_ready "client 服务" probe_client_ready
+CLIENT_WAIT_SECONDS=$(elapsed_seconds "$CLIENT_START_AT")
+echo "client 服务已就绪, windy-client 启动等待 ${CLIENT_WAIT_SECONDS} 秒"
+
+ALL_WAIT_SECONDS=$(elapsed_seconds "$ALL_START_AT")
+
+echo ""
 echo "=========================================="
 echo ""
 echo "Windy 服务启动成功，版本: $PROBED_VERSION"
+echo ""
+echo "各服务启动等待时间:"
+echo "  windy-master  : ${MASTER_WAIT_SECONDS} 秒"
+echo "  windy-console : ${CONSOLE_WAIT_SECONDS} 秒"
+echo "  windy-client  : ${CLIENT_WAIT_SECONDS} 秒"
+echo "  启动总耗时     : ${ALL_WAIT_SECONDS} 秒"
 echo ""
 echo "=========================================="
 
