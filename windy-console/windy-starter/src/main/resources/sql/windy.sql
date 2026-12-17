@@ -160,8 +160,8 @@ INSERT INTO `business_status` VALUES
 (2,'已接受','DEMAND',2,2,'#409EFF',1),
 (3,'研发中','DEMAND',3,3,'#22d3ee',1),
 (4,'待验收','DEMAND',4,4,'#E6A23C',1),
-(5,'已发布','DEMAND',5,5,'#67C23A',2),
-(6,'已拒绝','DEMAND',6,6,'#F56C6C',3),
+(5,'已发布','DEMAND',5,5,'#67C23A',1),
+(6,'已拒绝','DEMAND',8,6,'#F56C6C',3),
 (7,'待接受','BUG',1,1,'#E4E7ED',1),
 (8,'处理中','BUG',2,2,'#409EFF',1),
 (9,'测试中','BUG',3,3,'#409EFF',1),
@@ -170,8 +170,8 @@ INSERT INTO `business_status` VALUES
 (12,'已发布','BUG',6,6,'#67C23A',2),
 (13,'未开始','ITERATION',1,1,'#909399',1),
 (14,'进行中','ITERATION',2,2,'#409EFF',1),
-(15,'已关闭','ITERATION',3,3,'#F56C6C',3),
-(16,'已完成','ITERATION',4,4,'#67C23A',2),
+(15,'已取消','ITERATION',4,3,'#F56C6C',3),
+(16,'已完成','ITERATION',3,4,'#67C23A',2),
 (17,'个人定制','DEMAND_TAG',1,1,'#F56C6C',1),
 (18,'业务需求','DEMAND_TAG',2,2,'#67C23A',1),
 (19,'延期需求','DEMAND_TAG',3,3,'#E6A23C',1),
@@ -187,7 +187,9 @@ INSERT INTO `business_status` VALUES
 (29,'线上问题','BUG_TAG',1,1,'#F56C6C',1),
 (30,'性能问题','BUG_TAG',2,2,'#E6A23C',1),
 (31,'兼容性','BUG_TAG',3,3,'#409EFF',1),
-(32,'安全','BUG_TAG',4,4,'#67C23A',1);
+(32,'安全','BUG_TAG',4,4,'#67C23A',1),
+(33,'验收未通过','DEMAND',6,7,'#E6A23C',1),
+(34,'已验收','DEMAND',7,8,'#67C23A',2);
 /*!40000 ALTER TABLE `business_status` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -966,6 +968,8 @@ CREATE TABLE `pipeline` (
   `pipeline_status` int(2) DEFAULT '1' COMMENT '流水线状态',
   `template_id` varchar(64) DEFAULT NULL COMMENT '来源模版ID，手工创建为空',
   `template_name` varchar(128) DEFAULT NULL COMMENT '模版名称快照，模版删除后仍可展示',
+  `scope` varchar(16) NOT NULL DEFAULT 'service' COMMENT '流水线归属 system=全局默认 service=服务或应用专用',
+  `stage` varchar(16) DEFAULT NULL COMMENT '适用阶段 dev/staging/prod，手工流水线为空',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -981,8 +985,8 @@ CREATE TABLE `pipeline` (
 LOCK TABLES `pipeline` WRITE;
 /*!40000 ALTER TABLE `pipeline` DISABLE KEYS */;
 INSERT INTO `pipeline` VALUES
-(1926164053487538178,'e9750851db224383b49a0952d8bf1245','演示开发流水线','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,1748068271385,1748068271385),
-(1926191554507173890,'4dd645438ba6496590be022af87e662b','演示流水线关联自动测试','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,1748074828156,1748074828156);
+(1926164053487538178,'e9750851db224383b49a0952d8bf1245','演示开发流水线','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,'service',NULL,1748068271385,1748068271385),
+(1926191554507173890,'4dd645438ba6496590be022af87e662b','演示流水线关联自动测试','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,'service',NULL,1748074828156,1748074828156);
 /*!40000 ALTER TABLE `pipeline` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1042,6 +1046,7 @@ CREATE TABLE `pipeline_history` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `history_id` varchar(64) NOT NULL COMMENT '执行历史Id',
   `pipeline_id` varchar(100) NOT NULL COMMENT '流水线id',
+  `service_id` varchar(64) DEFAULT NULL COMMENT '执行归属的服务ID，系统共享流水线按服务隔离历史',
   `pipeline_name` varchar(100) DEFAULT NULL COMMENT '流水线名称',
   `branch` varchar(100) NOT NULL COMMENT '流水线运行的分支',
   `config` varchar(256) DEFAULT '' COMMENT '流水线执行的配置',
@@ -1050,6 +1055,10 @@ CREATE TABLE `pipeline_history` (
   `commit_id` varchar(64) DEFAULT NULL COMMENT '运行分支的提交ID',
   `commit_user` varchar(128) DEFAULT NULL COMMENT '提交人',
   `commit_message` varchar(512) DEFAULT NULL COMMENT '提交说明',
+  `artifact_id` varchar(64) DEFAULT NULL COMMENT '构建产出的制品ID',
+  `artifact_version` varchar(128) DEFAULT NULL COMMENT '制品版本',
+  `artifact_type` varchar(32) DEFAULT NULL COMMENT '制品类型 JAR/IMAGE/DIST',
+  `artifact_digest` varchar(128) DEFAULT NULL COMMENT '制品校验和',
   `current_stage_id` varchar(64) DEFAULT NULL COMMENT '当前或最后执行的阶段ID',
   `start_time` bigint(20) DEFAULT NULL COMMENT '运行开始时间',
   `end_time` bigint(20) DEFAULT NULL COMMENT '运行结束时间',
@@ -1145,7 +1154,7 @@ CREATE TABLE `pipeline_template` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `template_id` varchar(64) NOT NULL COMMENT '模版ID',
   `template_name` varchar(128) NOT NULL COMMENT '模版名称',
-  `stage` varchar(16) NOT NULL DEFAULT 'common' COMMENT '适用阶段 dev/staging/prod/common',
+  `stage` varchar(16) NOT NULL DEFAULT 'dev' COMMENT '适用阶段 dev/staging/prod',
   `description` varchar(512) DEFAULT NULL COMMENT '模版说明',
   `stage_list` longtext NOT NULL COMMENT '编排JSON，与流水线详情的 stageList 对象同构',
   `copy_count` int(11) NOT NULL DEFAULT '0' COMMENT '被复制次数',
@@ -1171,7 +1180,7 @@ CREATE TABLE `pipeline_service_binding` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `service_id` varchar(64) NOT NULL COMMENT '服务ID',
   `stage` varchar(16) NOT NULL COMMENT 'dev/staging/prod',
-  `pipeline_id` varchar(64) NOT NULL COMMENT '该阶段使用的流水线',
+  `pipeline_id` varchar(64) NOT NULL DEFAULT '' COMMENT '该阶段使用的流水线，预发/生产为空表示跟随全局默认流水线',
   `node_params` longtext DEFAULT NULL COMMENT '节点参数覆盖JSON',
   `create_time` bigint(20) DEFAULT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
@@ -1978,6 +1987,66 @@ CREATE TABLE `user_identity` (
   UNIQUE KEY `uk_user_identity_external` (`provider_id`, `external_id`),
   KEY `idx_user_identity_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='外部身份绑定';
+
+--
+-- Table structure for table `pipeline_artifact`
+-- 不可变制品：一次构建产出一份不可变制品，记录版本/校验和/来源提交与来源流水线
+--
+
+DROP TABLE IF EXISTS `pipeline_artifact`;
+CREATE TABLE `pipeline_artifact` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `artifact_id` varchar(64) NOT NULL COMMENT '制品ID',
+  `service_id` varchar(64) NOT NULL COMMENT '服务ID',
+  `version` varchar(128) NOT NULL COMMENT '制品版本',
+  `type` varchar(32) NOT NULL DEFAULT 'JAR' COMMENT '制品类型 JAR/IMAGE/DIST',
+  `digest` varchar(128) DEFAULT NULL COMMENT 'SHA-256校验和',
+  `size` bigint(20) DEFAULT NULL COMMENT '文件大小(字节)',
+  `repo_url` varchar(1024) DEFAULT NULL COMMENT '制品仓库地址',
+  `file_path` varchar(1024) DEFAULT NULL COMMENT '制品存储路径',
+  `image_name` varchar(512) DEFAULT NULL COMMENT '镜像名(IMAGE类型)',
+  `commit_id` varchar(64) DEFAULT NULL COMMENT '来源提交ID',
+  `commit_user` varchar(128) DEFAULT NULL COMMENT '来源提交人',
+  `commit_message` varchar(512) DEFAULT NULL COMMENT '来源提交说明',
+  `branch` varchar(128) DEFAULT NULL COMMENT '来源分支',
+  `pipeline_id` varchar(64) DEFAULT NULL COMMENT '来源流水线ID',
+  `pipeline_name` varchar(128) DEFAULT NULL COMMENT '来源流水线名称',
+  `history_id` varchar(64) DEFAULT NULL COMMENT '来源执行记录ID',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '状态 1可用 2构建中 3构建失败 4已废弃',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_artifact_id` (`artifact_id`),
+  KEY `idx_artifact_service` (`service_id`,`type`,`status`),
+  KEY `idx_artifact_history` (`history_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='不可变制品';
+
+--
+-- Table structure for table `pipeline_deployment`
+-- 环境部署记录：记录某服务某阶段当前部署的制品（dev/staging/prod）
+--
+
+DROP TABLE IF EXISTS `pipeline_deployment`;
+CREATE TABLE `pipeline_deployment` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `deployment_id` varchar(64) NOT NULL COMMENT '部署记录ID',
+  `service_id` varchar(64) NOT NULL COMMENT '服务ID',
+  `stage` varchar(16) NOT NULL COMMENT '部署环境 dev/staging/prod',
+  `artifact_id` varchar(64) NOT NULL COMMENT '部署的制品ID',
+  `artifact_version` varchar(128) NOT NULL COMMENT '制品版本',
+  `artifact_type` varchar(32) DEFAULT NULL COMMENT '制品类型 JAR/IMAGE/DIST',
+  `artifact_digest` varchar(128) DEFAULT NULL COMMENT '制品校验和',
+  `status` int(2) NOT NULL DEFAULT '1' COMMENT '状态 1已部署 2部署中 3部署失败 4已回滚',
+  `deploy_time` bigint(20) DEFAULT NULL COMMENT '部署时间',
+  `operator` varchar(128) DEFAULT NULL COMMENT '操作人',
+  `history_id` varchar(64) DEFAULT NULL COMMENT '部署流水线执行记录ID',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deployment_id` (`deployment_id`),
+  KEY `idx_deployment_service_stage` (`service_id`,`stage`),
+  KEY `idx_deployment_artifact` (`artifact_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='环境部署记录';
 
 --
 -- Dumping routines for database 'windy'
