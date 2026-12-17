@@ -2,7 +2,7 @@ package com.zj.auth.handler;
 
 import com.zj.auth.entity.UserSession;
 import com.zj.auth.service.AuthorizationService;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ErrorCode;
 import java.util.Collection;
 import java.util.Objects;
 import javax.servlet.http.HttpServletRequest;

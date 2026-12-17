@@ -1,7 +1,7 @@
 package com.zj.auth.entity;
 
-import com.zj.contract.auth.LoginType;
-import com.zj.contract.auth.TokenType;
+import com.zj.contract.interaction.auth.LoginType;
+import com.zj.contract.interaction.auth.TokenType;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.enums.UserStatus;
 import lombok.Data;

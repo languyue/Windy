@@ -2,13 +2,15 @@ package com.zj.auth.rest;
 
 import com.zj.auth.entity.UpdatePassword;
 import com.zj.auth.service.UserService;
-import com.zj.contract.auth.LoginRequest;
-import com.zj.contract.auth.LoginResult;
-import com.zj.contract.auth.ResetPasswordResult;
-import com.zj.contract.auth.UserView;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.interaction.auth.LoginRequest;
+import com.zj.contract.interaction.auth.LoginResult;
+import com.zj.contract.interaction.auth.ResetPasswordResult;
+import com.zj.contract.interaction.auth.UserView;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.auth.UserBO;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,16 +40,19 @@ public class UserRest {
     }
 
     @PostMapping("/users")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> createUser(@RequestBody UserBO userBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.createUser(userBO));
     }
 
     @PutMapping("/users/{userId}")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> updateUser(@PathVariable("userId") String userId, @RequestBody UserBO userBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.updateUser(userId, userBO));
     }
 
     @PutMapping("/users/{userId}/reset")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<ResetPasswordResult> resetPassword(@PathVariable("userId") String userId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.resetPassword(userId));
     }
@@ -59,6 +64,7 @@ public class UserRest {
     }
 
     @DeleteMapping("/users/{userId}")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> deleteUser(@PathVariable("userId") String userId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.deleteUser(userId));
     }
@@ -69,11 +75,13 @@ public class UserRest {
     }
 
     @GetMapping("/users/{userId}")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<UserView> getUser(@PathVariable("userId") String userId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.getUserView(userId));
     }
 
     @GetMapping("/groups/{groupId}/users")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<PageSize<UserView>> getGroupUsers(@PathVariable("groupId") String groupId,
                                                           @RequestParam(value = "page", defaultValue = "1") Integer page,
                                                           @RequestParam(value = "size", defaultValue = "10") Integer size) {

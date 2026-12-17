@@ -12,7 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.zj.auth.entity.UserSession;
-import com.zj.contract.auth.TokenType;
+import com.zj.auth.permission.PermissionPointRegistry;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.contract.interaction.auth.TokenType;
 import com.zj.domain.entity.bo.auth.ResourceBO;
 import com.zj.domain.entity.bo.auth.UserBO;
 import java.util.Arrays;
@@ -30,12 +32,15 @@ public class AuthorizationServiceTest {
 
   private PermissionService permissionService;
 
+  private PermissionPointRegistry permissionPointRegistry;
+
   private AuthorizationService authorizationService;
 
   @BeforeEach
   void setUp() {
     permissionService = mock(PermissionService.class);
-    authorizationService = new AuthorizationService(permissionService);
+    permissionPointRegistry = mock(PermissionPointRegistry.class);
+    authorizationService = new AuthorizationService(permissionService, permissionPointRegistry);
   }
 
   @Test
@@ -187,6 +192,58 @@ public class AuthorizationServiceTest {
     assertFalse(authorizationService.isScoped(
         session(TokenType.WEB_SESSION, Collections.singletonList("r1"))));
     assertFalse(authorizationService.isScoped(null));
+  }
+
+  @Test
+  void permissionPointResourceShouldAuthorizeRequest() {
+    UserSession session = session(TokenType.WEB_SESSION, null);
+    List<ResourceBO> resources = Collections.singletonList(resource("r1"));
+    when(permissionService.getUserResources(session)).thenReturn(resources);
+    when(permissionPointRegistry.resolve("/v1/devops/pipeline/p1", "POST"))
+        .thenReturn(PermissionPoint.PIPELINE_EXECUTE);
+    when(permissionService.matchPermission(resources, PermissionPoint.PIPELINE_EXECUTE))
+        .thenReturn(true);
+
+    assertTrue(authorizationService.isAuthorized("/v1/devops/pipeline/p1", "POST", session));
+    verify(permissionService, never()).matchResources(any(), anyString(), anyString());
+  }
+
+  @Test
+  void permissionPointMissShouldFallbackToUrlResource() {
+    UserSession session = session(TokenType.WEB_SESSION, null);
+    List<ResourceBO> resources = Collections.singletonList(resource("r1"));
+    when(permissionService.getUserResources(session)).thenReturn(resources);
+    when(permissionPointRegistry.resolve("/v1/devops/users", "GET"))
+        .thenReturn(PermissionPoint.AUTH_READ);
+    when(permissionService.matchPermission(resources, PermissionPoint.AUTH_READ)).thenReturn(false);
+    when(permissionService.matchResources(resources, "/v1/devops/users", "GET")).thenReturn(true);
+
+    assertTrue(authorizationService.isAuthorized("/v1/devops/users", "GET", session),
+        "权限点资源未命中时继续走 URL 匹配，兼容旧角色授权");
+  }
+
+  @Test
+  void permissionPointAndUrlMissShouldDeny() {
+    UserSession session = session(TokenType.WEB_SESSION, null);
+    List<ResourceBO> resources = Collections.singletonList(resource("r1"));
+    when(permissionService.getUserResources(session)).thenReturn(resources);
+    when(permissionPointRegistry.resolve("/v1/devops/users", "POST"))
+        .thenReturn(PermissionPoint.AUTH_WRITE);
+    when(permissionService.matchPermission(resources, PermissionPoint.AUTH_WRITE)).thenReturn(false);
+    when(permissionService.matchResources(resources, "/v1/devops/users", "POST")).thenReturn(false);
+
+    assertFalse(authorizationService.isAuthorized("/v1/devops/users", "POST", session));
+  }
+
+  @Test
+  void unannotatedEndpointShouldKeepUrlMatching() {
+    UserSession session = session(TokenType.WEB_SESSION, null);
+    List<ResourceBO> resources = Collections.singletonList(resource("r1"));
+    when(permissionService.getUserResources(session)).thenReturn(resources);
+    when(permissionService.matchResources(resources, "/v1/devops/legacy", "GET")).thenReturn(true);
+
+    assertTrue(authorizationService.isAuthorized("/v1/devops/legacy", "GET", session));
+    verify(permissionService, never()).matchPermission(any(), any(PermissionPoint.class));
   }
 
   private static UserSession session(TokenType tokenType, List<String> scopeResources) {

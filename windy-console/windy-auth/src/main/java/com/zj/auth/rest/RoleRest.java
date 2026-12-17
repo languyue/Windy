@@ -2,9 +2,11 @@ package com.zj.auth.rest;
 
 import com.zj.auth.entity.RoleBind;
 import com.zj.auth.service.RoleService;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.auth.RoleBO;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,42 +31,50 @@ public class RoleRest {
     }
 
     @GetMapping("/roles")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<PageSize<RoleBO>> getRoles(@RequestParam(value = "page", defaultValue = "1") Integer page,
                                                    @RequestParam(value = "size", defaultValue = "10") Integer size) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.getRoles(page,size));
     }
 
     @GetMapping("/role/all")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<List<RoleBO>> getAllRoles() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.getAllRoles());
     }
 
     @PostMapping("/role/bind")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> bindRole(@RequestBody RoleBind roleBind) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.bindRole(roleBind));
     }
 
     @PostMapping("/roles")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> createRole(@RequestBody RoleBO roleBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.createRole(roleBO));
     }
 
     @PutMapping("/roles/{roleId}")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> updateRole(@PathVariable("roleId") String roleId, @RequestBody RoleBO roleBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.updateRole(roleId, roleBO));
     }
 
     @DeleteMapping("/roles/{roleId}")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> deleteRole(@PathVariable("roleId") String roleId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.deleteRole(roleId));
     }
 
     @GetMapping("/roles/{roleId}")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<RoleBO> getRole(@PathVariable("roleId") String roleId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.getRole(roleId));
     }
 
     @GetMapping("/groups/{groupId}/roles")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<PageSize<RoleBO>> getGroupRoles(@PathVariable("groupId") String groupId,
                                                         @RequestParam(value = "page", defaultValue = "1") Integer page,
                                                         @RequestParam(value = "size", defaultValue = "10") Integer size) {

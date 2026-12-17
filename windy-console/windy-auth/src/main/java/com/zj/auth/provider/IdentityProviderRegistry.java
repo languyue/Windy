@@ -1,8 +1,8 @@
 package com.zj.auth.provider;
 
-import com.zj.common.exception.ApiException;
-import com.zj.contract.auth.LoginType;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.interaction.auth.LoginType;
+import com.zj.contract.support.exception.ErrorCode;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;

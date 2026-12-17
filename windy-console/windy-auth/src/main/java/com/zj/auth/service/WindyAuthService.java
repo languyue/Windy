@@ -1,10 +1,10 @@
 package com.zj.auth.service;
 
 import com.zj.auth.entity.UserSession;
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.adapter.auth.UserDetail;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.interaction.auth.UserDetail;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;

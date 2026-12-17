@@ -2,9 +2,9 @@ package com.zj.auth.handler;
 
 
 import com.zj.auth.entity.Constants;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.json.WireJson;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.support.json.WireJson;
+import com.zj.contract.model.rpc.ResponseMeta;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;

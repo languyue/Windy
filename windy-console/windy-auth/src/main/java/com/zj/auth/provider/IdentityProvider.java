@@ -1,7 +1,7 @@
 package com.zj.auth.provider;
 
-import com.zj.contract.auth.LoginRequest;
-import com.zj.contract.auth.LoginType;
+import com.zj.contract.interaction.auth.LoginRequest;
+import com.zj.contract.interaction.auth.LoginType;
 import com.zj.domain.entity.bo.auth.UserBO;
 
 /**

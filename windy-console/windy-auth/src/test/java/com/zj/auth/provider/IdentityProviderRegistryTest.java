@@ -4,10 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.zj.common.exception.ApiException;
-import com.zj.contract.auth.LoginRequest;
-import com.zj.contract.auth.LoginType;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.interaction.auth.LoginRequest;
+import com.zj.contract.interaction.auth.LoginType;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.auth.UserBO;
 import java.util.Arrays;
 import java.util.Collections;

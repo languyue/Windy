@@ -1,7 +1,9 @@
 package com.zj.auth.service;
 
 import com.zj.auth.entity.UserSession;
-import com.zj.contract.auth.TokenType;
+import com.zj.auth.permission.PermissionPointRegistry;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.contract.interaction.auth.TokenType;
 import com.zj.domain.entity.bo.auth.ResourceBO;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,8 +30,12 @@ public class AuthorizationService {
 
     private final PermissionService permissionService;
 
-    public AuthorizationService(PermissionService permissionService) {
+    private final PermissionPointRegistry permissionPointRegistry;
+
+    public AuthorizationService(PermissionService permissionService,
+        PermissionPointRegistry permissionPointRegistry) {
         this.permissionService = permissionService;
+        this.permissionPointRegistry = permissionPointRegistry;
     }
 
     /**
@@ -77,6 +83,11 @@ public class AuthorizationService {
             log.info("no authorized resource for caller, userId={} tokenType={}",
                 userSession.getUserId(), userSession.getTokenType());
             return false;
+        }
+        PermissionPoint requiredPermission = permissionPointRegistry.resolve(requestUri, operate);
+        if (Objects.nonNull(requiredPermission)
+            && permissionService.matchPermission(authorizedResources, requiredPermission)) {
+            return true;
         }
         return permissionService.matchResources(authorizedResources, requestUri, operate);
     }

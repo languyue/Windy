@@ -15,12 +15,15 @@ import static org.mockito.Mockito.when;
 import com.zj.auth.entity.UpdatePassword;
 import com.zj.auth.provider.IdentityProviderRegistry;
 import com.zj.auth.token.TokenService;
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.auth.ResetPasswordResult;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.interaction.auth.ResetPasswordResult;
+import com.zj.contract.interaction.auth.UserView;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.domain.entity.bo.auth.GroupBO;
 import com.zj.domain.entity.bo.auth.UserBO;
+import com.zj.domain.repository.auth.IGroupQueryRepository;
 import com.zj.domain.repository.auth.IUserCommandRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,8 @@ public class UserServiceTest {
 
   private IUserCommandRepository userRepository;
 
+  private IGroupQueryRepository groupRepository;
+
   private UserService userService;
 
   @BeforeEach
@@ -50,9 +55,10 @@ public class UserServiceTest {
     passwordEncoder = mock(PasswordEncoder.class);
     authService = mock(IAuthService.class);
     userRepository = mock(IUserCommandRepository.class);
+    groupRepository = mock(IGroupQueryRepository.class);
     UniqueIdService uniqueIdService = mock(UniqueIdService.class);
     userService = new UserService(identityProviderRegistry, tokenService, passwordEncoder,
-        authService, userRepository, uniqueIdService);
+        authService, userRepository, uniqueIdService, groupRepository);
   }
 
   @Test
@@ -100,6 +106,22 @@ public class UserServiceTest {
 
     assertTrue(userService.updateUser("u1", update));
     verify(tokenService, never()).revokeWebSession(anyString());
+  }
+
+  @Test
+  void userViewShouldIncludeGroupName() {
+    UserBO user = user("u1", "windy", "$2a$10$stored", 0);
+    user.setGroupId("g1");
+    GroupBO group = new GroupBO();
+    group.setGroupId("g1");
+    group.setGroupName("默认组织");
+    when(authService.getCurrentUserId()).thenReturn("u1");
+    when(userRepository.getUserByUserId("u1")).thenReturn(user);
+    when(groupRepository.getGroup("g1")).thenReturn(group);
+
+    UserView view = userService.getUserView();
+
+    assertEquals("默认组织", view.getGroupName());
   }
 
   @Test

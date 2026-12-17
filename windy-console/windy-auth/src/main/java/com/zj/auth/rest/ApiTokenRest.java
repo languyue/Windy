@@ -1,11 +1,11 @@
 package com.zj.auth.rest;
 
 import com.zj.auth.service.ApiTokenService;
-import com.zj.contract.auth.ApiTokenView;
-import com.zj.contract.auth.CreateApiTokenRequest;
-import com.zj.contract.auth.CreateApiTokenResult;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.interaction.auth.ApiTokenView;
+import com.zj.contract.interaction.auth.CreateApiTokenRequest;
+import com.zj.contract.interaction.auth.CreateApiTokenResult;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;

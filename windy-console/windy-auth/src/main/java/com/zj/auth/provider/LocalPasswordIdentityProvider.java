@@ -1,9 +1,9 @@
 package com.zj.auth.provider;
 
-import com.zj.common.exception.ApiException;
-import com.zj.contract.auth.LoginRequest;
-import com.zj.contract.auth.LoginType;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.interaction.auth.LoginRequest;
+import com.zj.contract.interaction.auth.LoginType;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.enums.UserStatus;
 import com.zj.domain.repository.auth.IUserCommandRepository;

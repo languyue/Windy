@@ -1,10 +1,10 @@
 package com.zj.auth.service;
 
 import com.zj.auth.entity.RoleBind;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.auth.RoleBO;
 import com.zj.domain.repository.auth.IRoleCommandRepository;
 import lombok.extern.slf4j.Slf4j;

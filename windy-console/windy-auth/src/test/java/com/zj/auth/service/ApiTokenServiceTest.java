@@ -11,12 +11,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.auth.ApiTokenView;
-import com.zj.contract.auth.CreateApiTokenRequest;
-import com.zj.contract.auth.CreateApiTokenResult;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.interaction.auth.ApiTokenView;
+import com.zj.contract.interaction.auth.CreateApiTokenRequest;
+import com.zj.contract.interaction.auth.CreateApiTokenResult;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.auth.ApiTokenBO;
 import com.zj.domain.entity.bo.auth.ResourceBO;
 import com.zj.domain.entity.bo.auth.UserBO;

@@ -5,18 +5,20 @@ import com.zj.auth.entity.UserSession;
 import com.zj.auth.provider.IdentityProvider;
 import com.zj.auth.provider.IdentityProviderRegistry;
 import com.zj.auth.token.TokenService;
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.auth.LoginRequest;
-import com.zj.contract.auth.LoginResult;
-import com.zj.contract.auth.LoginType;
-import com.zj.contract.auth.ResetPasswordResult;
-import com.zj.contract.auth.UserView;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.interaction.auth.LoginRequest;
+import com.zj.contract.interaction.auth.LoginResult;
+import com.zj.contract.interaction.auth.LoginType;
+import com.zj.contract.interaction.auth.ResetPasswordResult;
+import com.zj.contract.interaction.auth.UserView;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.domain.entity.bo.auth.GroupBO;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.enums.UserStatus;
+import com.zj.domain.repository.auth.IGroupQueryRepository;
 import com.zj.domain.repository.auth.IUserCommandRepository;
 import java.security.SecureRandom;
 import java.util.Collections;
@@ -56,16 +58,19 @@ public class UserService {
     private final IAuthService authService;
     private final IUserCommandRepository userRepository;
     private final UniqueIdService uniqueIdService;
+    private final IGroupQueryRepository groupRepository;
 
     public UserService(IdentityProviderRegistry identityProviderRegistry, TokenService tokenService,
                        PasswordEncoder passwordEncoder, IAuthService authService,
-                       IUserCommandRepository userRepository, UniqueIdService uniqueIdService) {
+                       IUserCommandRepository userRepository, UniqueIdService uniqueIdService,
+                       IGroupQueryRepository groupRepository) {
         this.identityProviderRegistry = identityProviderRegistry;
         this.tokenService = tokenService;
         this.passwordEncoder = passwordEncoder;
         this.authService = authService;
         this.userRepository = userRepository;
         this.uniqueIdService = uniqueIdService;
+        this.groupRepository = groupRepository;
     }
 
     /**
@@ -91,11 +96,11 @@ public class UserService {
     }
 
     public UserView getUserView() {
-        return toView(getUser());
+        return toViewWithGroup(getUser());
     }
 
     public UserView getUserView(String userId) {
-        return toView(getUser(userId));
+        return toViewWithGroup(getUser(userId));
     }
 
     public PageSize<UserBO> getGroupUsers(String groupId, Integer page, Integer size) {
@@ -240,6 +245,21 @@ public class UserService {
             return;
         }
         validatePasswordStrength(userBO.getUserName(), userBO.getPassword());
+    }
+
+    /**
+     * 单用户视图补充所属组织名称，供个人信息页与用户详情展示
+     */
+    private UserView toViewWithGroup(UserBO user) {
+        UserView view = toView(user);
+        if (Objects.isNull(view) || StringUtils.isBlank(view.getGroupId())) {
+            return view;
+        }
+        GroupBO group = groupRepository.getGroup(view.getGroupId());
+        if (Objects.nonNull(group)) {
+            view.setGroupName(group.getGroupName());
+        }
+        return view;
     }
 
     /**

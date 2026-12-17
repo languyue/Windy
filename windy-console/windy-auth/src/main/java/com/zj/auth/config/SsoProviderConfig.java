@@ -1,6 +1,6 @@
 package com.zj.auth.config;
 
-import com.zj.contract.auth.LoginType;
+import com.zj.contract.interaction.auth.LoginType;
 import lombok.Data;
 
 /**

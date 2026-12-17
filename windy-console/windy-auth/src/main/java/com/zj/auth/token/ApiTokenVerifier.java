@@ -1,9 +1,9 @@
 package com.zj.auth.token;
 
 import com.zj.auth.entity.UserSession;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.auth.TokenType;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.interaction.auth.TokenType;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.auth.ApiTokenBO;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.enums.UserStatus;

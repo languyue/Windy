@@ -5,6 +5,7 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.zj.auth.entity.Constants;
 import com.zj.auth.entity.UserSession;
+import com.zj.common.permission.PermissionPoint;
 import com.zj.domain.entity.bo.auth.ResourceBO;
 import com.zj.domain.repository.auth.IResourceQueryRepository;
 import java.util.ArrayList;
@@ -67,6 +68,10 @@ public class PermissionService {
         personalApiList.add(Constants.USER_DETAIL_URL);
         personalApiList.add(Constants.USER_LOGOUT_URL);
         personalApiList.add(Constants.USER_PASSWORD_URL_PATTERN);
+        personalApiList.add(Constants.USER_MENU_URL);
+        personalApiList.add(Constants.USER_QUERY_URL);
+        personalApiList.add(Constants.USER_RESOURCES_URL);
+        personalApiList.add(Constants.GROUP_USER_TREE_URL);
         personalApiList.add(Constants.API_TOKEN_API_PREFIX + "/**");
         webSessionOnlyApiList.add(Constants.USER_PASSWORD_URL_PATTERN);
         webSessionOnlyApiList.add(Constants.API_TOKEN_API_PREFIX + "/**");
@@ -129,6 +134,20 @@ public class PermissionService {
                 && antPathMatcher.match(resource.getContent(), requestUri)
                 && (Objects.equals(resource.getOperate(), Constants.ANY_OPERATE)
                 || Objects.equals(operate, resource.getOperate())));
+    }
+
+    /**
+     * 判断资源集合中是否授予了指定权限点。
+     */
+    public boolean matchPermission(Collection<ResourceBO> resources, PermissionPoint permissionPoint) {
+        if (CollectionUtils.isEmpty(resources) || Objects.isNull(permissionPoint)
+                || StringUtils.isBlank(permissionPoint.getCode())) {
+            return false;
+        }
+        return resources.stream().anyMatch(resource -> Objects.nonNull(resource)
+                && StringUtils.isNotBlank(resource.getContent())
+                && Objects.equals(resource.getContent(), permissionPoint.getCode())
+                && Objects.equals(resource.getOperate(), Constants.ANY_OPERATE));
     }
 
     private void collectResources(Map<String, ResourceBO> resources, List<ResourceBO> source) {

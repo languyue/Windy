@@ -4,8 +4,10 @@ package com.zj.auth.rest;
 import com.zj.auth.entity.GroupTree;
 import com.zj.auth.entity.GroupUserTree;
 import com.zj.auth.service.GroupService;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.auth.GroupBO;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +31,7 @@ public class GroupRest {
     }
 
     @GetMapping("/groups")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<List<GroupTree>> getGroups() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.getGroups());
     }
@@ -39,21 +42,25 @@ public class GroupRest {
     }
 
     @PostMapping("/groups")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> createGroup(@RequestBody GroupBO groupBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.createGroup(groupBO));
     }
 
     @PutMapping("/groups/{groupId}")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> updateGroup(@PathVariable("groupId") String groupId, @RequestBody GroupBO groupBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.updateGroup(groupId, groupBO));
     }
 
     @DeleteMapping("/groups/{groupId}")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> deleteGroup(@PathVariable("groupId") String groupId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.deleteGroup(groupId));
     }
 
     @GetMapping("/groups/{groupId}")
+    @RequiresPermission(PermissionPoint.AUTH_READ)
     public ResponseMeta<GroupBO> getGroup(@PathVariable("groupId") String groupId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.getGroup(groupId));
     }

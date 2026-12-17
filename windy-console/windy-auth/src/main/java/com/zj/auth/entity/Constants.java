@@ -22,4 +22,8 @@ public class Constants {
     public static final String USER_PASSWORD_URL_PATTERN = "/v1/devops/users/*/password";
     public static final String SSO_API_PREFIX = "/v1/devops/sso";
     public static final String API_TOKEN_API_PREFIX = "/v1/devops/user/api-tokens";
+    public static final String USER_MENU_URL = "/v1/devops/auth/menus";
+    public static final String USER_QUERY_URL = "/v1/devops/user";
+    public static final String USER_RESOURCES_URL = "/v1/devops/user/resources";
+    public static final String GROUP_USER_TREE_URL = "/v1/devops/group/user/tree";
 }

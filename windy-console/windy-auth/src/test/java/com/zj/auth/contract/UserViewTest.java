@@ -3,8 +3,8 @@ package com.zj.auth.contract;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.zj.contract.auth.UserView;
-import com.zj.contract.json.WireJson;
+import com.zj.contract.interaction.auth.UserView;
+import com.zj.contract.support.json.WireJson;
 import org.junit.jupiter.api.Test;
 
 /**

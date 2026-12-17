@@ -1,7 +1,7 @@
 package com.zj.auth.token;
 
 import com.zj.auth.entity.UserSession;
-import com.zj.contract.auth.TokenType;
+import com.zj.contract.interaction.auth.TokenType;
 import org.springframework.stereotype.Component;
 
 /**
