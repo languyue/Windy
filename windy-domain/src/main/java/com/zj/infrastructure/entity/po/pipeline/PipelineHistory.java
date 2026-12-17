@@ -22,6 +22,11 @@ public class PipelineHistory {
   private String pipelineId;
 
   /**
+   * 执行归属的服务ID，系统共享流水线按服务隔离历史
+   * */
+  private String serviceId;
+
+  /**
    * 流水线名称
    * */
   private String pipelineName;
@@ -60,6 +65,26 @@ public class PipelineHistory {
    * 当前或最后执行的阶段ID
    * */
   private String currentStageId;
+
+  /**
+   * 构建产出的制品ID
+   * */
+  private String artifactId;
+
+  /**
+   * 制品版本
+   * */
+  private String artifactVersion;
+
+  /**
+   * 制品类型 JAR/IMAGE/DIST
+   * */
+  private String artifactType;
+
+  /**
+   * 制品校验和
+   * */
+  private String artifactDigest;
 
   /**
    * 运行开始时间

@@ -26,7 +26,7 @@ public class PipelineTemplateBO {
   private String templateName;
 
   /**
-   * 适用阶段 dev/staging/prod/common
+   * 适用阶段 dev/staging/prod
    */
   private String stage;
 

@@ -1,6 +1,6 @@
 package com.zj.domain.entity.bo.pipeline;
 
-import com.zj.contract.pipeline.PipelineConfig;
+import com.zj.contract.model.pipeline.PipelineConfig;
 import lombok.Data;
 
 import java.util.List;
@@ -11,6 +11,16 @@ import java.util.List;
  */
 @Data
 public class PipelineBO {
+
+  public static final String SCOPE_SERVICE = "service";
+
+  public static final String SCOPE_SYSTEM = "system";
+
+  public static final String STAGE_DEV = "dev";
+
+  public static final String STAGE_STAGING = "staging";
+
+  public static final String STAGE_PROD = "prod";
 
   private Long id;
 
@@ -63,6 +73,21 @@ public class PipelineBO {
    * 模版名称快照
    */
   private String templateName;
+
+  /**
+   * 流水线归属 system=全局默认 service=服务或应用专用
+   */
+  private String scope;
+
+  /**
+   * 适用阶段 dev/staging/prod，手工流水线为空
+   */
+  private String stage;
+
+  /**
+   * 更新时间
+   */
+  private Long updateTime;
 
   private List<PipelineStageBO> stageList;
 }

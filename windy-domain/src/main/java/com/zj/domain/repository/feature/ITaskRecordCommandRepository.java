@@ -1,6 +1,6 @@
 package com.zj.domain.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;

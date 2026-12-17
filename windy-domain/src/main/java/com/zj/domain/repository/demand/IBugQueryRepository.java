@@ -1,6 +1,6 @@
 package com.zj.domain.repository.demand;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.BugQueryBO;
 import com.zj.domain.entity.bo.demand.WorkItemQueryBO;
@@ -55,6 +55,14 @@ public interface IBugQueryRepository {
   List<BugBO> getSpaceNotHandleBugs(String spaceId);
 
   /**
+  * 获取空间下指定用户未处理的bug列表
+  * @param spaceId 空间ID
+  * @param userId 用户ID
+  * @return bug列表
+  */
+  List<BugBO> getSpaceUserNotHandleBugs(String spaceId, String userId);
+
+  /**
   * 获取迭代未处理的bug列表
   * @param iterationId 迭代ID
   * @return bug列表
@@ -67,6 +75,13 @@ public interface IBugQueryRepository {
   * @return bug列表
   */
   List<BugBO> getNotCompleteBugs(List<String> bugIds);
+
+  /**
+  * 按ID列表获取缺陷
+  * @param bugIds 缺陷ID列表
+  * @return bug列表
+  */
+  List<BugBO> getBugsByIds(List<String> bugIds);
 
   /**
   * 获取所有未完成的缺陷列表

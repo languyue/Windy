@@ -1,7 +1,7 @@
 package com.zj.infrastructure.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.support.json.ContractJson;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;

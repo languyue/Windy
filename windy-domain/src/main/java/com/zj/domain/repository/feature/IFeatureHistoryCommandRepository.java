@@ -1,6 +1,6 @@
 package com.zj.domain.repository.feature;
 
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;

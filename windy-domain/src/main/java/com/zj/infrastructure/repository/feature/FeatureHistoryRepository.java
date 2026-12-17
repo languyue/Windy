@@ -2,7 +2,7 @@ package com.zj.infrastructure.repository.feature;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.infrastructure.entity.po.feature.FeatureHistory;

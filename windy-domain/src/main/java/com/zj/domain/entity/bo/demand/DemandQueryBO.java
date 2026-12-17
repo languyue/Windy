@@ -4,6 +4,8 @@ import com.zj.domain.entity.vo.BaseQuery;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 @Builder
 public class DemandQueryBO extends BaseQuery {
@@ -41,6 +43,11 @@ public class DemandQueryBO extends BaseQuery {
    * 空间ID
    */
   private String spaceId;
+
+  /**
+   * 可访问空间ID范围：null 表示不限制，空集合表示无可见数据
+   */
+  private List<String> spaceIds;
 
   /**
    * 处理人Id

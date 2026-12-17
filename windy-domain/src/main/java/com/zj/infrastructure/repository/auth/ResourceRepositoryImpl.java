@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.auth.ResourceBO;
 import com.zj.domain.entity.enums.ResourceType;
@@ -150,5 +150,11 @@ public class ResourceRepositoryImpl extends ServiceImpl<ResourceMapper, Resource
     @Override
     public boolean unbindResource(String roleId) {
         return roleResourceMapper.delete(Wrappers.lambdaQuery(RoleResource.class).eq(RoleResource::getRoleId, roleId)) > 0;
+    }
+
+    @Override
+    public boolean deleteResourceBindByResourceId(String resourceId) {
+        return roleResourceMapper.delete(Wrappers.lambdaQuery(RoleResource.class).eq(RoleResource::getResourceId,
+                resourceId)) > 0;
     }
 }

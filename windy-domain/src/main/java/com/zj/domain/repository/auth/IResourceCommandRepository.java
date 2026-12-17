@@ -1,6 +1,6 @@
 package com.zj.domain.repository.auth;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.auth.ResourceBO;
 import java.util.List;
 import com.zj.domain.repository.marker.ConfigCommandRepository;
@@ -46,5 +46,12 @@ public interface IResourceCommandRepository extends IResourceQueryRepository, Co
   * @return 是否成功
   */
   boolean unbindResource(String roleId);
+
+  /**
+  * 删除资源与角色的绑定关系
+  * @param resourceId 资源ID
+  * @return 是否成功
+  */
+  boolean deleteResourceBindByResourceId(String resourceId);
 
 }

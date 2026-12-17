@@ -36,4 +36,9 @@ public class SpaceBO {
    * 修改时间
    */
   private Long updateTime;
+
+  /**
+   * 当前用户是否空间管理员（空间创建者），非持久化字段
+   */
+  private Boolean admin;
 }

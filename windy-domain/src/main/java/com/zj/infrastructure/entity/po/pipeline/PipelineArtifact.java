@@ -1,0 +1,109 @@
+package com.zj.infrastructure.entity.po.pipeline;
+
+import lombok.Data;
+
+/**
+ * 不可变制品。
+ *
+ * @author guyuelan
+ */
+@Data
+public class PipelineArtifact {
+
+  private Long id;
+
+  /**
+   * 制品ID
+   */
+  private String artifactId;
+
+  /**
+   * 服务ID
+   */
+  private String serviceId;
+
+  /**
+   * 制品版本
+   */
+  private String version;
+
+  /**
+   * 制品类型 JAR/IMAGE/DIST
+   */
+  private String type;
+
+  /**
+   * SHA-256 校验和
+   */
+  private String digest;
+
+  /**
+   * 文件大小(字节)
+   */
+  private Long size;
+
+  /**
+   * 制品仓库地址
+   */
+  private String repoUrl;
+
+  /**
+   * 制品存储路径
+   */
+  private String filePath;
+
+  /**
+   * 镜像名(IMAGE类型使用)
+   */
+  private String imageName;
+
+  /**
+   * 来源提交ID
+   */
+  private String commitId;
+
+  /**
+   * 来源提交人
+   */
+  private String commitUser;
+
+  /**
+   * 来源提交说明
+   */
+  private String commitMessage;
+
+  /**
+   * 来源分支
+   */
+  private String branch;
+
+  /**
+   * 来源流水线ID
+   */
+  private String pipelineId;
+
+  /**
+   * 来源流水线名称
+   */
+  private String pipelineName;
+
+  /**
+   * 来源执行记录ID
+   */
+  private String historyId;
+
+  /**
+   * 状态 1可用 2构建中 3构建失败 4已废弃
+   */
+  private Integer status;
+
+  /**
+   * 创建时间
+   */
+  private Long createTime;
+
+  /**
+   * 更新时间
+   */
+  private Long updateTime;
+}

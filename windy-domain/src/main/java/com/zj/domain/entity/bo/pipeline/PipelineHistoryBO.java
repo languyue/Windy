@@ -1,6 +1,6 @@
 package com.zj.domain.entity.bo.pipeline;
 
-import com.zj.contract.pipeline.PipelineConfig;
+import com.zj.contract.model.pipeline.PipelineConfig;
 import lombok.Data;
 import javax.validation.constraints.NotEmpty;
 
@@ -16,6 +16,11 @@ public class PipelineHistoryBO {
    * */
   @NotEmpty
   private String pipelineId;
+
+  /**
+   * 执行归属的服务ID，系统共享流水线按服务隔离历史
+   */
+  private String serviceId;
 
   /**
    * 历史ID
@@ -78,6 +83,26 @@ public class PipelineHistoryBO {
   private Integer stageDone;
 
   /**
+   * 构建产出的制品ID
+   * */
+  private String artifactId;
+
+  /**
+   * 制品版本
+   * */
+  private String artifactVersion;
+
+  /**
+   * 制品类型 JAR/IMAGE/DIST
+   * */
+  private String artifactType;
+
+  /**
+   * 制品校验和
+   * */
+  private String artifactDigest;
+
+  /**
    * 运行开始时间
    * */
   private Long startTime;
@@ -93,7 +118,7 @@ public class PipelineHistoryBO {
   private Long duration;
 
   /**
-   * 触发来源，取值见 {@link com.zj.contract.enums.PipelineTriggerType}
+   * 触发来源，取值见 {@link com.zj.contract.support.enums.PipelineTriggerType}
    * */
   private Integer triggerType;
 

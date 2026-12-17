@@ -1,6 +1,6 @@
 package com.zj.domain.entity.bo.service;
 
-import com.zj.contract.pipeline.ServiceConfig;
+import com.zj.contract.model.pipeline.ServiceConfig;
 import lombok.Data;
 
 @Data

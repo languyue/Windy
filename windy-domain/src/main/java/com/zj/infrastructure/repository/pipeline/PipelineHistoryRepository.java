@@ -1,15 +1,15 @@
 package com.zj.infrastructure.repository.pipeline;
 
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.json.ContractJson;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.pipeline.PipelineConfig;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.rpc.PageSize;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.model.pipeline.PipelineConfig;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
@@ -81,11 +81,12 @@ public class PipelineHistoryRepository extends
   }
 
   @Override
-  public PageSize<PipelineHistoryBO> listPipelineHistories(String pipelineId, String branch,
-      Integer pipelineStatus, int page, int size) {
+  public PageSize<PipelineHistoryBO> listPipelineHistories(String pipelineId, String serviceId,
+      String branch, Integer pipelineStatus, int page, int size) {
     IPage<PipelineHistory> historyPage = page(new Page<>(page, size),
         Wrappers.lambdaQuery(PipelineHistory.class)
             .eq(PipelineHistory::getPipelineId, pipelineId)
+            .eq(StringUtils.isNotBlank(serviceId), PipelineHistory::getServiceId, serviceId)
             .like(StringUtils.isNotBlank(branch), PipelineHistory::getBranch, branch)
             .eq(Objects.nonNull(pipelineStatus), PipelineHistory::getPipelineStatus, pipelineStatus)
             .orderByDesc(PipelineHistory::getCreateTime));
@@ -98,8 +99,14 @@ public class PipelineHistoryRepository extends
 
   @Override
   public PipelineHistoryBO getLatestPipelineHistory(String pipelineId) {
+    return getLatestPipelineHistory(pipelineId, null);
+  }
+
+  @Override
+  public PipelineHistoryBO getLatestPipelineHistory(String pipelineId, String serviceId) {
     PipelineHistory pipelineHistory = getOne(
         Wrappers.lambdaQuery(PipelineHistory.class).eq(PipelineHistory::getPipelineId, pipelineId)
+            .eq(StringUtils.isNotBlank(serviceId), PipelineHistory::getServiceId, serviceId)
             .orderByDesc(PipelineHistory::getCreateTime).last(LAST_SQL));
     if (Objects.isNull(pipelineHistory)) {
       return null;
@@ -132,6 +139,19 @@ public class PipelineHistoryRepository extends
   public boolean updateCurrentStage(String historyId, String stageId) {
     PipelineHistory pipelineHistory = new PipelineHistory();
     pipelineHistory.setCurrentStageId(stageId);
+    pipelineHistory.setUpdateTime(System.currentTimeMillis());
+    return update(pipelineHistory,
+        Wrappers.lambdaUpdate(PipelineHistory.class).eq(PipelineHistory::getHistoryId, historyId));
+  }
+
+  @Override
+  public boolean updateArtifact(String historyId, String artifactId, String artifactVersion,
+      String artifactType, String artifactDigest) {
+    PipelineHistory pipelineHistory = new PipelineHistory();
+    pipelineHistory.setArtifactId(artifactId);
+    pipelineHistory.setArtifactVersion(artifactVersion);
+    pipelineHistory.setArtifactType(artifactType);
+    pipelineHistory.setArtifactDigest(artifactDigest);
     pipelineHistory.setUpdateTime(System.currentTimeMillis());
     return update(pipelineHistory,
         Wrappers.lambdaUpdate(PipelineHistory.class).eq(PipelineHistory::getHistoryId, historyId));

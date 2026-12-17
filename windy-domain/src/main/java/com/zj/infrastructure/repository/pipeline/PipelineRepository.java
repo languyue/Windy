@@ -1,9 +1,9 @@
 package com.zj.infrastructure.repository.pipeline;
 
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.json.ContractJson;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.pipeline.PipelineConfig;
+import com.zj.contract.model.pipeline.PipelineConfig;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.enums.PipelineType;
@@ -11,6 +11,7 @@ import com.zj.infrastructure.entity.po.pipeline.Pipeline;
 import com.zj.infrastructure.mapper.pipeline.PipelineMapper;
 import com.zj.domain.repository.pipeline.IPipelineCommandRepository;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collections;
@@ -78,6 +79,42 @@ public class PipelineRepository extends ServiceImpl<PipelineMapper, Pipeline> im
         .eq(Pipeline::getPipelineType, PipelineType.SCHEDULE.getType()));
     return pipelines.stream().map(PipelineRepository::convertPipelineBO)
             .collect(Collectors.toList());
+  }
+
+  @Override
+  public PipelineBO getSystemPipeline(String stage) {
+    Pipeline pipeline = getOne(Wrappers.<Pipeline>lambdaQuery()
+        .eq(Pipeline::getScope, PipelineBO.SCOPE_SYSTEM)
+        .eq(Pipeline::getStage, stage)
+        .orderByDesc(Pipeline::getUpdateTime).last("limit 1"));
+    return convertPipelineBO(pipeline);
+  }
+
+  @Override
+  public List<PipelineBO> getServiceStagePipelines(String serviceId, String stage) {
+    List<Pipeline> pipelines = list(Wrappers.<Pipeline>lambdaQuery()
+        .eq(Pipeline::getScope, PipelineBO.SCOPE_SERVICE)
+        .eq(Pipeline::getServiceId, serviceId)
+        .eq(Pipeline::getStage, stage)
+        .orderByDesc(Pipeline::getUpdateTime));
+    if (CollectionUtils.isEmpty(pipelines)) {
+      return Collections.emptyList();
+    }
+    return pipelines.stream().map(PipelineRepository::convertPipelineBO).collect(Collectors.toList());
+  }
+
+  @Override
+  public List<PipelineBO> listDedicatedPipelines(String stage, String serviceId) {
+    List<Pipeline> pipelines = list(Wrappers.<Pipeline>lambdaQuery()
+        .eq(Pipeline::getScope, PipelineBO.SCOPE_SERVICE)
+        .eq(StringUtils.isNotBlank(stage), Pipeline::getStage, stage)
+        .eq(StringUtils.isNotBlank(serviceId), Pipeline::getServiceId, serviceId)
+        .ne(Pipeline::getServiceId, "")
+        .orderByDesc(Pipeline::getUpdateTime));
+    if (CollectionUtils.isEmpty(pipelines)) {
+      return Collections.emptyList();
+    }
+    return pipelines.stream().map(PipelineRepository::convertPipelineBO).collect(Collectors.toList());
   }
 
   private static Pipeline convertPipeline(PipelineBO pipelineBO) {

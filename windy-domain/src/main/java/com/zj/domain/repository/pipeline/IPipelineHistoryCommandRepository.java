@@ -1,6 +1,6 @@
 package com.zj.domain.repository.pipeline;
 
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;
@@ -39,6 +39,18 @@ public interface IPipelineHistoryCommandRepository extends IPipelineHistoryQuery
   * @param historyId 历史ID
   * @return 是否成功
   */
+  /**
+  * 回写执行记录的构建制品信息
+  * @param historyId 历史ID
+  * @param artifactId 制品ID
+  * @param artifactVersion 制品版本
+  * @param artifactType 制品类型
+  * @param artifactDigest 制品校验和
+  * @return 是否成功
+  */
+  boolean updateArtifact(String historyId, String artifactId, String artifactVersion,
+      String artifactType, String artifactDigest);
+
   boolean deleteByHistoryId(String historyId);
 
   boolean deleteByPipelineId(String pipelineId);

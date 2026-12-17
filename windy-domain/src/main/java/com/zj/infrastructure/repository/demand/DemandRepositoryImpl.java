@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.demand.DemandBO;
 import com.zj.domain.entity.bo.demand.DemandQueryBO;
@@ -47,11 +47,17 @@ public class DemandRepositoryImpl extends ServiceImpl<DemandMapper, Demand> impl
 
     @Override
     public PageSize<DemandBO> getDemandPage(DemandQueryBO query) {
+        if (Objects.nonNull(query.getSpaceIds()) && query.getSpaceIds().isEmpty()) {
+            return emptyPageSize();
+        }
         IPage<Demand> pageObj = new Page<>(query.getPage(), query.getPageSize());
         LambdaQueryWrapper<Demand> queryWrapper = Wrappers.lambdaQuery(Demand.class);
         Optional.ofNullable(query.getStatus()).ifPresent(status -> queryWrapper.eq(Demand::getStatus, status));
         if (StringUtils.isNotBlank(query.getSpaceId())) {
             queryWrapper.eq(Demand::getSpaceId, query.getSpaceId());
+        }
+        if (CollectionUtils.isNotEmpty(query.getSpaceIds())) {
+            queryWrapper.in(Demand::getSpaceId, query.getSpaceIds());
         }
         if (StringUtils.isNotBlank(query.getProposer())) {
             queryWrapper.eq(Demand::getProposer, query.getProposer());
@@ -65,7 +71,7 @@ public class DemandRepositoryImpl extends ServiceImpl<DemandMapper, Demand> impl
         }
 
         if (StringUtils.isNotBlank(query.getAcceptor())) {
-            queryWrapper.like(Demand::getAcceptor, query.getAcceptor());
+            queryWrapper.eq(Demand::getAcceptor, query.getAcceptor());
         }
 
         if (Objects.isNull(query.getStatus())) {
@@ -118,6 +124,15 @@ public class DemandRepositoryImpl extends ServiceImpl<DemandMapper, Demand> impl
     }
 
     @Override
+    public List<DemandBO> getSpaceUserNotHandleDemands(String spaceId, String userId) {
+        List<Demand> list = list(Wrappers.lambdaUpdate(Demand.class).eq(Demand::getSpaceId, spaceId)
+                .eq(Demand::getAcceptor, userId)
+                .in(Demand::getStatus, DemandStatus.getNotHandleDemands().stream().map(DemandStatus::getType)
+                        .collect(Collectors.toList())));
+        return OrikaUtil.convertList(list, DemandBO.class);
+    }
+
+    @Override
     public List<DemandBO> getIterationNotHandleDemands(String iterationId) {
         List<Demand> list = list(Wrappers.lambdaUpdate(Demand.class).eq(Demand::getIterationId, iterationId)
                 .in(Demand::getStatus, DemandStatus.getNotHandleDemands().stream().map(DemandStatus::getType)
@@ -130,10 +145,19 @@ public class DemandRepositoryImpl extends ServiceImpl<DemandMapper, Demand> impl
         if (CollectionUtils.isEmpty(demandIds)) {
             return Collections.emptyList();
         }
-        List<Integer> notCompleteStatusList = DemandStatus.getNotHandleDemands().stream().map(DemandStatus::getType)
+        List<Integer> notCompleteStatusList = DemandStatus.getPublishableDemands().stream().map(DemandStatus::getType)
                 .collect(Collectors.toList());
         List<Demand> list = list(Wrappers.lambdaQuery(Demand.class).in(Demand::getDemandId, demandIds)
                 .in(Demand::getStatus, notCompleteStatusList));
+        return OrikaUtil.convertList(list, DemandBO.class);
+    }
+
+    @Override
+    public List<DemandBO> getDemandsByIds(List<String> demandIds) {
+        if (CollectionUtils.isEmpty(demandIds)) {
+            return Collections.emptyList();
+        }
+        List<Demand> list = list(Wrappers.lambdaQuery(Demand.class).in(Demand::getDemandId, demandIds));
         return OrikaUtil.convertList(list, DemandBO.class);
     }
 
@@ -166,6 +190,13 @@ public class DemandRepositoryImpl extends ServiceImpl<DemandMapper, Demand> impl
         return baseMapper.update(null, updateWrapper) > 0;
     }
 
+    private PageSize<DemandBO> emptyPageSize() {
+        PageSize<DemandBO> pageSize = new PageSize<>();
+        pageSize.setTotal(0);
+        pageSize.setData(Collections.emptyList());
+        return pageSize;
+    }
+
     private PageSize<DemandBO> convertPageSize(IPage<Demand> recordPage) {
         List<DemandBO> list = OrikaUtil.convertList(recordPage.getRecords(), DemandBO.class);
         PageSize<DemandBO> pageSize = new PageSize<>();
@@ -190,6 +221,9 @@ public class DemandRepositoryImpl extends ServiceImpl<DemandMapper, Demand> impl
 
     @Override
     public List<DemandBO> queryWorkItems(WorkItemQueryBO query) {
+        if (Objects.nonNull(query.getSpaceIds()) && query.getSpaceIds().isEmpty()) {
+            return Collections.emptyList();
+        }
         LambdaQueryWrapper<Demand> wrapper = Wrappers.lambdaQuery(Demand.class);
         if (StringUtils.isNotBlank(query.getSpaceId())) {
             wrapper.eq(Demand::getSpaceId, query.getSpaceId());
@@ -206,6 +240,9 @@ public class DemandRepositoryImpl extends ServiceImpl<DemandMapper, Demand> impl
      * 列表通用筛选：状态、优先级、时间区间、处理人；预计结束区间会自动排除未设置(0)的条目
      */
     private void appendBaseFilters(WorkItemQueryBO query, LambdaQueryWrapper<Demand> wrapper) {
+        if (CollectionUtils.isNotEmpty(query.getSpaceIds())) {
+            wrapper.in(Demand::getSpaceId, query.getSpaceIds());
+        }
         Optional.ofNullable(query.getStatus()).ifPresent(status -> wrapper.eq(Demand::getStatus, status));
         Optional.ofNullable(query.getLevel()).ifPresent(level -> wrapper.eq(Demand::getLevel, level));
         Optional.ofNullable(query.getCreateTimeStart()).ifPresent(start -> wrapper.ge(Demand::getCreateTime, start));

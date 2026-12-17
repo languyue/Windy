@@ -1,6 +1,6 @@
 package com.zj.domain.repository.demand;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.demand.DemandBO;
 import com.zj.domain.entity.bo.demand.DemandQueryBO;
 import com.zj.domain.entity.bo.demand.WorkItemQueryBO;
@@ -48,6 +48,14 @@ public interface IDemandQueryRepository {
   List<DemandBO> getSpaceNotHandleDemands(String spaceId);
 
   /**
+  * 获取空间下指定用户未处理的需求
+  * @param spaceId 空间ID
+  * @param userId 用户ID
+  * @return 需求列表
+  */
+  List<DemandBO> getSpaceUserNotHandleDemands(String spaceId, String userId);
+
+  /**
   * 获取迭代未处理需求
   * @param iterationId 迭代ID
   * @return 需求列表
@@ -60,6 +68,13 @@ public interface IDemandQueryRepository {
   * @return 需求列表
   */
   List<DemandBO> getNotCompleteDemandByIds(List<String> demandIds);
+
+  /**
+  * 按ID列表获取需求
+  * @param demandIds 需求ID列表
+  * @return 需求列表
+  */
+  List<DemandBO> getDemandsByIds(List<String> demandIds);
 
   /**
   * 查询所有的需求列表

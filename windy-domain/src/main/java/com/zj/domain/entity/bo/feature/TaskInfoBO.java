@@ -1,6 +1,6 @@
 package com.zj.domain.entity.bo.feature;
 
-import com.zj.contract.feature.exec.BatchFeatureVo;
+import com.zj.contract.model.feature.exec.BatchFeatureVo;
 import lombok.Data;
 
 /**

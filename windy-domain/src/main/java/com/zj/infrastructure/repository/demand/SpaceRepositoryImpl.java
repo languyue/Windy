@@ -7,8 +7,10 @@ import com.zj.domain.entity.bo.demand.SpaceBO;
 import com.zj.infrastructure.entity.po.demand.Space;
 import com.zj.infrastructure.mapper.demand.SpaceMapper;
 import com.zj.domain.repository.demand.ISpaceCommandRepository;
+import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collections;
 import java.util.List;
 
 @Repository
@@ -32,6 +34,21 @@ public class SpaceRepositoryImpl extends ServiceImpl<SpaceMapper, Space> impleme
     public SpaceBO getSpace(String spaceId) {
         Space space = getOne(Wrappers.lambdaQuery(Space.class).eq(Space::getSpaceId, spaceId));
         return OrikaUtil.convert(space, SpaceBO.class);
+    }
+
+    @Override
+    public List<SpaceBO> getSpacesByIds(List<String> spaceIds) {
+        if (CollectionUtils.isEmpty(spaceIds)) {
+            return Collections.emptyList();
+        }
+        List<Space> spaces = list(Wrappers.lambdaQuery(Space.class).in(Space::getSpaceId, spaceIds));
+        return OrikaUtil.convertList(spaces, SpaceBO.class);
+    }
+
+    @Override
+    public List<SpaceBO> getSpacesByUserId(String userId) {
+        List<Space> spaces = list(Wrappers.lambdaQuery(Space.class).eq(Space::getUserId, userId));
+        return OrikaUtil.convertList(spaces, SpaceBO.class);
     }
 
     @Override

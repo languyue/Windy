@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.BugQueryBO;
@@ -36,6 +36,9 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
 
     @Override
     public PageSize<BugBO> getUserBugs(BugQueryBO bugQueryBO) {
+        if (Objects.nonNull(bugQueryBO.getSpaceIds()) && bugQueryBO.getSpaceIds().isEmpty()) {
+            return emptyPageSize();
+        }
         LambdaQueryWrapper<Bug> wrapper = Wrappers.lambdaQuery(Bug.class);
         Optional.ofNullable(bugQueryBO.getStatus()).ifPresent(status -> wrapper.eq(Bug::getStatus, status));
         if (StringUtils.isNotBlank(bugQueryBO.getProposer())) {
@@ -46,6 +49,9 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
         }
         if (StringUtils.isNotBlank(bugQueryBO.getSpaceId())) {
             wrapper.eq(Bug::getSpaceId, bugQueryBO.getSpaceId());
+        }
+        if (CollectionUtils.isNotEmpty(bugQueryBO.getSpaceIds())) {
+            wrapper.in(Bug::getSpaceId, bugQueryBO.getSpaceIds());
         }
         if (StringUtils.isNotBlank(bugQueryBO.getName())) {
             wrapper.eq(Bug::getBugName, bugQueryBO.getName());
@@ -64,8 +70,14 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
 
     @Override
     public PageSize<BugBO> getUserRelatedBugs(BugQueryBO bugQueryBO) {
+        if (Objects.nonNull(bugQueryBO.getSpaceIds()) && bugQueryBO.getSpaceIds().isEmpty()) {
+            return emptyPageSize();
+        }
         LambdaQueryWrapper<Bug> wrapper = Wrappers.lambdaQuery(Bug.class).eq(Bug::getAcceptor,
                 bugQueryBO.getAcceptor());
+        if (CollectionUtils.isNotEmpty(bugQueryBO.getSpaceIds())) {
+            wrapper.in(Bug::getSpaceId, bugQueryBO.getSpaceIds());
+        }
         Optional.ofNullable(bugQueryBO.getStatus()).ifPresent(status -> wrapper.eq(Bug::getStatus, status));
         if (Objects.isNull(bugQueryBO.getStatus())) {
             wrapper.in(Bug::getStatus,
@@ -73,6 +85,13 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
         }
         IPage<Bug> pageQuery = new Page<>(bugQueryBO.getPage(), bugQueryBO.getSize());
         return exchangePageSize(pageQuery, wrapper);
+    }
+
+    private PageSize<BugBO> emptyPageSize() {
+        PageSize<BugBO> pageSize = new PageSize<>();
+        pageSize.setTotal(0);
+        pageSize.setData(Collections.emptyList());
+        return pageSize;
     }
 
     private PageSize<BugBO> exchangePageSize(IPage<Bug> pageQuery, LambdaQueryWrapper<Bug> wrapper) {
@@ -135,6 +154,15 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
     }
 
     @Override
+    public List<BugBO> getSpaceUserNotHandleBugs(String spaceId, String userId) {
+        List<Bug> list = list(Wrappers.lambdaQuery(Bug.class).eq(Bug::getSpaceId, spaceId)
+                .eq(Bug::getAcceptor, userId)
+                .in(Bug::getStatus, BugStatus.getNotHandleBugs().stream().map(BugStatus::getType)
+                        .collect(Collectors.toList())));
+        return OrikaUtil.convertList(list, BugBO.class);
+    }
+
+    @Override
     public List<BugBO> getIterationNotHandleBugs(String iterationId) {
         List<Bug> list = list(Wrappers.lambdaQuery(Bug.class).eq(Bug::getIterationId, iterationId).in(Bug::getStatus,
                 BugStatus.getNotHandleBugs().stream().map(BugStatus::getType).collect(Collectors.toList())));
@@ -148,6 +176,15 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
         }
         List<Bug> list = list(Wrappers.lambdaQuery(Bug.class).in(Bug::getBugId, bugIds).in(Bug::getStatus,
                 BugStatus.getNotHandleBugs().stream().map(BugStatus::getType).collect(Collectors.toList())));
+        return OrikaUtil.convertList(list, BugBO.class);
+    }
+
+    @Override
+    public List<BugBO> getBugsByIds(List<String> bugIds) {
+        if (CollectionUtils.isEmpty(bugIds)) {
+            return Collections.emptyList();
+        }
+        List<Bug> list = list(Wrappers.lambdaQuery(Bug.class).in(Bug::getBugId, bugIds));
         return OrikaUtil.convertList(list, BugBO.class);
     }
 
@@ -194,6 +231,9 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
 
     @Override
     public List<BugBO> queryWorkItems(WorkItemQueryBO query) {
+        if (Objects.nonNull(query.getSpaceIds()) && query.getSpaceIds().isEmpty()) {
+            return Collections.emptyList();
+        }
         LambdaQueryWrapper<Bug> wrapper = Wrappers.lambdaQuery(Bug.class);
         if (StringUtils.isNotBlank(query.getSpaceId())) {
             wrapper.eq(Bug::getSpaceId, query.getSpaceId());
@@ -210,6 +250,9 @@ public class BugRepositoryImpl extends ServiceImpl<BugMapper, Bug> implements IB
      * 列表通用筛选：状态、优先级、时间区间、处理人；预计结束区间会自动排除未设置的条目
      */
     private void appendBaseFilters(WorkItemQueryBO query, LambdaQueryWrapper<Bug> wrapper) {
+        if (CollectionUtils.isNotEmpty(query.getSpaceIds())) {
+            wrapper.in(Bug::getSpaceId, query.getSpaceIds());
+        }
         Optional.ofNullable(query.getStatus()).ifPresent(status -> wrapper.eq(Bug::getStatus, status));
         Optional.ofNullable(query.getLevel()).ifPresent(level -> wrapper.eq(Bug::getLevel, level));
         Optional.ofNullable(query.getCreateTimeStart()).ifPresent(start -> wrapper.ge(Bug::getCreateTime, start));

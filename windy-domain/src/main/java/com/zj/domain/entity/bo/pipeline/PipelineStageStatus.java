@@ -26,7 +26,7 @@ public class PipelineStageStatus {
   private String stageName;
 
   /**
-   * 阶段状态，取值同 {@link com.zj.contract.enums.ProcessStatus}
+   * 阶段状态，取值同 {@link com.zj.contract.support.enums.ProcessStatus}
    */
   private Integer status;
 

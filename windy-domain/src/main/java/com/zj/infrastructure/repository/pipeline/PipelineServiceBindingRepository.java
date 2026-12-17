@@ -2,7 +2,7 @@ package com.zj.infrastructure.repository.pipeline;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.entity.bo.pipeline.NodeParamOverride;
 import com.zj.domain.entity.bo.pipeline.PipelineServiceBindingBO;
 import com.zj.domain.repository.pipeline.IPipelineServiceBindingCommandRepository;
@@ -55,6 +55,16 @@ public class PipelineServiceBindingRepository
       return null;
     }
     return convertBinding(bindings.get(0));
+  }
+
+  @Override
+  public List<PipelineServiceBindingBO> getBindingsByStage(String stage) {
+    List<PipelineServiceBinding> bindings = list(Wrappers.lambdaQuery(PipelineServiceBinding.class)
+        .eq(PipelineServiceBinding::getStage, stage));
+    if (CollectionUtils.isEmpty(bindings)) {
+      return Collections.emptyList();
+    }
+    return bindings.stream().map(this::convertBinding).collect(Collectors.toList());
   }
 
   @Override

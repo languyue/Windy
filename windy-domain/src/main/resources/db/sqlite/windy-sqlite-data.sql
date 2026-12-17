@@ -9,8 +9,8 @@ INSERT OR IGNORE INTO `business_status` (`id`, `status_name`, `type`, `sort`, `s
 (2,'已接受','DEMAND',2,2,'#409EFF',1),
 (3,'研发中','DEMAND',3,3,'#22d3ee',1),
 (4,'待验收','DEMAND',4,4,'#E6A23C',1),
-(5,'已发布','DEMAND',5,5,'#67C23A',2),
-(6,'已拒绝','DEMAND',6,6,'#F56C6C',3),
+(5,'已发布','DEMAND',5,5,'#67C23A',1),
+(6,'已拒绝','DEMAND',8,6,'#F56C6C',3),
 (7,'待接受','BUG',1,1,'#E4E7ED',1),
 (8,'处理中','BUG',2,2,'#409EFF',1),
 (9,'测试中','BUG',3,3,'#409EFF',1),
@@ -19,8 +19,8 @@ INSERT OR IGNORE INTO `business_status` (`id`, `status_name`, `type`, `sort`, `s
 (12,'已发布','BUG',6,6,'#67C23A',2),
 (13,'未开始','ITERATION',1,1,'#909399',1),
 (14,'进行中','ITERATION',2,2,'#409EFF',1),
-(15,'已关闭','ITERATION',3,3,'#F56C6C',3),
-(16,'已完成','ITERATION',4,4,'#67C23A',2),
+(15,'已取消','ITERATION',4,3,'#F56C6C',3),
+(16,'已完成','ITERATION',3,4,'#67C23A',2),
 (17,'个人定制','DEMAND_TAG',1,1,'#F56C6C',1),
 (18,'业务需求','DEMAND_TAG',2,2,'#67C23A',1),
 (19,'延期需求','DEMAND_TAG',3,3,'#E6A23C',1),
@@ -36,7 +36,9 @@ INSERT OR IGNORE INTO `business_status` (`id`, `status_name`, `type`, `sort`, `s
 (29,'线上问题','BUG_TAG',1,1,'#F56C6C',1),
 (30,'性能问题','BUG_TAG',2,2,'#E6A23C',1),
 (31,'兼容性','BUG_TAG',3,3,'#409EFF',1),
-(32,'安全','BUG_TAG',4,4,'#67C23A',1);
+(32,'安全','BUG_TAG',4,4,'#67C23A',1),
+(33,'验收未通过','DEMAND',6,7,'#E6A23C',1),
+(34,'已验收','DEMAND',7,8,'#67C23A',2);
 INSERT OR IGNORE INTO `execute_point` (`id`, `point_id`, `execute_type`, `feature_id`, `description`, `feature_info`, `compare_define`, `variables`, `test_stage`, `sort_order`, `template_id`, `create_time`, `update_time`) VALUES
 (1926167393361588225,'b968e660f78045a89fa049c138e1b2d8',1,'4f50da32ce58404ca0b9a3ff2e90c5f2','hello接口','{"description":"hello接口","headers":{},"invokeType":2,"method":"GET","name":"hello接口","params":[{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String","value":"${host}"}],"service":"${host}/hello"}','null','null',2,0,'81c6894170554959800ae5a9e69015f8',1748069067695,1748069067695),
 (1926167592834297857,'a50a100c82dc472d8cf2c2ef94b377e2',1,'b8e92c13c9b64952a44e9dc8c88230c1','message测试接口','{"description":"message测试接口","headers":{},"invokeType":2,"method":"POST","name":"message接口","params":[{"description":"用户名称","initData":{},"paramKey":"name","position":"Body","type":"String","value":"guyuelan"},{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String","value":"${host}"}],"service":"${host}/message"}','null','null',2,0,'1488e0c2186545f49350b2b93ee3f493',1748069115267,1748069115267),
@@ -55,9 +57,9 @@ INSERT OR IGNORE INTO `execute_template` (`id`, `template_id`, `template_type`, 
 (11,'71a26960299f49c3aa26b687ea2fbdyy',7,NULL,'','异步线程','','异步执行',NULL,NULL,NULL,NULL,NULL,1670927202853,1670927202853),
 (1926166724202328065,'81c6894170554959800ae5a9e69015f8',1,'${host}/hello','GET','hello接口','d738e2841bc041a38cab9d3179dd0434','hello接口',NULL,'[{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String"}]',2,'{}',NULL,1748068908137,1748068908137),
 (1926166724202328066,'1488e0c2186545f49350b2b93ee3f493',1,'${host}/message','POST','message接口','d738e2841bc041a38cab9d3179dd0434','message测试接口',NULL,'[{"description":"用户名称","initData":{},"paramKey":"name","position":"Body","type":"String"},{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String"}]',2,'{}',NULL,1748068908138,1748068908138);
-INSERT OR IGNORE INTO `pipeline` (`id`, `pipeline_id`, `pipeline_name`, `service_id`, `pipeline_type`, `config`, `execute_type`, `pipeline_status`, `template_id`, `template_name`, `create_time`, `update_time`) VALUES
-(1926164053487538178,'e9750851db224383b49a0952d8bf1245','演示开发流水线','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,1748068271385,1748068271385),
-(1926191554507173890,'4dd645438ba6496590be022af87e662b','演示流水线关联自动测试','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,1748074828156,1748074828156);
+INSERT OR IGNORE INTO `pipeline` (`id`, `pipeline_id`, `pipeline_name`, `service_id`, `pipeline_type`, `config`, `execute_type`, `pipeline_status`, `template_id`, `template_name`, `scope`, `stage`, `create_time`, `update_time`) VALUES
+(1926164053487538178,'e9750851db224383b49a0952d8bf1245','演示开发流水线','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,'service',NULL,1748068271385,1748068271385),
+(1926191554507173890,'4dd645438ba6496590be022af87e662b','演示流水线关联自动测试','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,'service',NULL,1748074828156,1748074828156);
 INSERT OR IGNORE INTO `pipeline_action` (`id`, `action_id`, `action_name`, `node_id`, `action_url`, `param_detail`, `query_url`, `result`, `description`, `execute_type`, `create_time`, `update_time`, `headers`, `query_expression`, `body_type`) VALUES
 (1,'62a0f23ab666417e9a7116d4e78a70a4','代码构建','07db7de5f7df4b7fa570ef9b14af24e9',NULL,'[{"description":"构建文件相对路径","name":"pomPath","value":"pom.xml"}]',NULL,'[{"compareKey":"status","description":"构建状态","operator":"=","showCompare":false,"value":"1","valueType":"Integer"}]','代码构建','BUILD',1692539956836,1692539956836,NULL,NULL,NULL),
 (2,'304d5182969945dda37bf974bc322c83','等待执行','a13bf21127284a348ae151e78bbecc0c',NULL,'[{"description":"节点等待时长","name":"waitTime","value":"300"}]',NULL,'[]','这个节点可以用于两个任务之间不期望立即执行的场景，比如部署与测试功能一般可在服务部署之后等待5min然后再开始功能测试。','WAIT',1692540079424,1692540079424,NULL,NULL,NULL),

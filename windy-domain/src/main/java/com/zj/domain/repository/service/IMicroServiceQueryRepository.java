@@ -1,6 +1,6 @@
 package com.zj.domain.repository.service;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
 import java.util.List;
 

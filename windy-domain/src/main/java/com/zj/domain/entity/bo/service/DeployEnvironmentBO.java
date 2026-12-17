@@ -1,7 +1,7 @@
 package com.zj.domain.entity.bo.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.zj.contract.pipeline.EnvAccessParams;
+import com.zj.contract.model.pipeline.EnvAccessParams;
 import com.zj.domain.entity.enums.EnvType;
 import lombok.Data;
 

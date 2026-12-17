@@ -4,6 +4,8 @@ import com.zj.domain.entity.enums.WorkItemScope;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
+
 /**
  * 工作台统一列表的查询条件。
  *
@@ -20,6 +22,11 @@ public class WorkItemQueryBO {
      * 空间ID
      */
     private String spaceId;
+
+    /**
+     * 可访问空间ID范围：null 表示不限制，空集合表示无可见数据
+     */
+    private List<String> spaceIds;
 
     /**
      * 标题模糊匹配

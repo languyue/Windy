@@ -1,6 +1,6 @@
 package com.zj.domain.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import java.util.List;
 

@@ -35,4 +35,12 @@ public interface IPipelineServiceBindingQueryRepository {
    * @return 绑定信息，不存在返回 null
    */
   PipelineServiceBindingBO getBindingByPipelineId(String pipelineId);
+
+  /**
+   * 查询某阶段的全部服务绑定
+   *
+   * @param stage 阶段
+   * @return 绑定列表
+   */
+  List<PipelineServiceBindingBO> getBindingsByStage(String stage);
 }

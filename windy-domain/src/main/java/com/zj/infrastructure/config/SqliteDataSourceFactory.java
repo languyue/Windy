@@ -37,7 +37,7 @@ public final class SqliteDataSourceFactory {
      * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
      * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 9;
+    private static final int SCHEMA_VERSION = 12;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -143,6 +143,34 @@ public final class SqliteDataSourceFactory {
             addColumnIfMissing(connection, "pipeline_history", "duration", "INTEGER DEFAULT NULL");
             addColumnIfMissing(connection, "pipeline_history", "trigger_type", "INTEGER DEFAULT NULL");
         }
+        if (fromVersion < 10) {
+            migrateBusinessStatus(connection);
+        }
+        if (fromVersion < 11) {
+            addColumnIfMissing(connection, "pipeline_history", "artifact_id", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_history", "artifact_version", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_history", "artifact_type", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_history", "artifact_digest", "TEXT DEFAULT NULL");
+        }
+        if (fromVersion < 12) {
+            addColumnIfMissing(connection, "pipeline", "scope", "TEXT NOT NULL DEFAULT 'service'");
+            addColumnIfMissing(connection, "pipeline", "stage", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_history", "service_id", "TEXT DEFAULT NULL");
+            execute(connection, "UPDATE `pipeline_template` SET `stage` = 'dev' WHERE `stage` = 'common'");
+        }
+    }
+
+    /**
+     * 状态流调整的历史数据兼容：需求已发布不再是终态并新增验收相关状态；
+     * 迭代已关闭调整语义为已取消。
+     */
+    private static void migrateBusinessStatus(Connection connection) throws SQLException {
+        execute(connection, "UPDATE `business_status` SET `operate_type` = 1 WHERE `type` = 'DEMAND' AND `status_value` = 5");
+        execute(connection, "UPDATE `business_status` SET `sort` = 8 WHERE `type` = 'DEMAND' AND `status_value` = 6");
+        execute(connection, "INSERT OR IGNORE INTO `business_status` (`id`, `status_name`, `type`, `sort`, `status_value`, `status_color`, `operate_type`) VALUES (33, '验收未通过', 'DEMAND', 6, 7, '#E6A23C', 1)");
+        execute(connection, "INSERT OR IGNORE INTO `business_status` (`id`, `status_name`, `type`, `sort`, `status_value`, `status_color`, `operate_type`) VALUES (34, '已验收', 'DEMAND', 7, 8, '#67C23A', 2)");
+        execute(connection, "UPDATE `business_status` SET `status_name` = '已取消', `sort` = 4 WHERE `type` = 'ITERATION' AND `status_value` = 3");
+        execute(connection, "UPDATE `business_status` SET `sort` = 3 WHERE `type` = 'ITERATION' AND `status_value` = 4");
     }
 
     private static void addColumnIfMissing(Connection connection, String table, String column,

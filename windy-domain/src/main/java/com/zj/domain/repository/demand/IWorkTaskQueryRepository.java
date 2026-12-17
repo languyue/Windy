@@ -1,6 +1,6 @@
 package com.zj.domain.repository.demand;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.demand.TaskQueryBO;
 import com.zj.domain.entity.bo.demand.WorkTaskBO;
 import java.util.List;

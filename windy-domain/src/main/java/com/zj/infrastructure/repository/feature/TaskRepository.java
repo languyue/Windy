@@ -1,14 +1,14 @@
 package com.zj.infrastructure.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.feature.exec.BatchFeatureVo;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.model.feature.exec.BatchFeatureVo;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.entity.bo.feature.TaskInfoBO;
 import com.zj.infrastructure.entity.po.feature.TaskInfo;
 import com.zj.infrastructure.mapper.feature.TaskInfoMapper;

@@ -377,6 +377,8 @@ CREATE TABLE IF NOT EXISTS `pipeline` (
   `pipeline_status` INTEGER DEFAULT '1',
   `template_id` TEXT DEFAULT NULL,
   `template_name` TEXT DEFAULT NULL,
+  `scope` TEXT NOT NULL DEFAULT 'service',
+  `stage` TEXT DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
@@ -405,6 +407,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_history` (
   `id` INTEGER NOT NULL,
   `history_id` TEXT NOT NULL,
   `pipeline_id` TEXT NOT NULL,
+  `service_id` TEXT DEFAULT NULL,
   `pipeline_name` TEXT DEFAULT NULL,
   `branch` TEXT NOT NULL,
   `config` TEXT DEFAULT '',
@@ -413,6 +416,10 @@ CREATE TABLE IF NOT EXISTS `pipeline_history` (
   `commit_id` TEXT DEFAULT NULL,
   `commit_user` TEXT DEFAULT NULL,
   `commit_message` TEXT DEFAULT NULL,
+  `artifact_id` TEXT DEFAULT NULL,
+  `artifact_version` TEXT DEFAULT NULL,
+  `artifact_type` TEXT DEFAULT NULL,
+  `artifact_digest` TEXT DEFAULT NULL,
   `current_stage_id` TEXT DEFAULT NULL,
   `start_time` INTEGER DEFAULT NULL,
   `end_time` INTEGER DEFAULT NULL,
@@ -454,7 +461,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_template` (
   `id` INTEGER NOT NULL,
   `template_id` TEXT NOT NULL,
   `template_name` TEXT NOT NULL,
-  `stage` TEXT NOT NULL DEFAULT 'common',
+  `stage` TEXT NOT NULL DEFAULT 'dev',
   `description` TEXT DEFAULT NULL,
   `stage_list` TEXT NOT NULL,
   `copy_count` INTEGER NOT NULL DEFAULT '0',
@@ -469,7 +476,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_service_binding` (
   `id` INTEGER NOT NULL,
   `service_id` TEXT NOT NULL,
   `stage` TEXT NOT NULL,
-  `pipeline_id` TEXT NOT NULL,
+  `pipeline_id` TEXT NOT NULL DEFAULT '',
   `node_params` TEXT DEFAULT NULL,
   `create_time` INTEGER DEFAULT NULL,
   `update_time` INTEGER DEFAULT NULL,
@@ -786,6 +793,48 @@ CREATE TABLE IF NOT EXISTS `user_identity` (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS `pipeline_artifact` (
+  `id` INTEGER NOT NULL,
+  `artifact_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `version` TEXT NOT NULL,
+  `type` TEXT NOT NULL DEFAULT 'JAR',
+  `digest` TEXT DEFAULT NULL,
+  `size` INTEGER DEFAULT NULL,
+  `repo_url` TEXT DEFAULT NULL,
+  `file_path` TEXT DEFAULT NULL,
+  `image_name` TEXT DEFAULT NULL,
+  `commit_id` TEXT DEFAULT NULL,
+  `commit_user` TEXT DEFAULT NULL,
+  `commit_message` TEXT DEFAULT NULL,
+  `branch` TEXT DEFAULT NULL,
+  `pipeline_id` TEXT DEFAULT NULL,
+  `pipeline_name` TEXT DEFAULT NULL,
+  `history_id` TEXT DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_deployment` (
+  `id` INTEGER NOT NULL,
+  `deployment_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `stage` TEXT NOT NULL,
+  `artifact_id` TEXT NOT NULL,
+  `artifact_version` TEXT NOT NULL,
+  `artifact_type` TEXT DEFAULT NULL,
+  `artifact_digest` TEXT DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `deploy_time` INTEGER DEFAULT NULL,
+  `operator` TEXT DEFAULT NULL,
+  `history_id` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
 
 CREATE INDEX IF NOT EXISTS `bind_branch_idx_pipeline_id` ON `bind_branch` (pipeline_id);
 CREATE INDEX IF NOT EXISTS `bind_branch_idx_bind_id` ON `bind_branch` (bind_id);
@@ -891,3 +940,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS `api_token_uk_api_token_hash` ON `api_token` (
 CREATE INDEX IF NOT EXISTS `api_token_idx_api_token_user_id` ON `api_token` (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `user_identity_uk_user_identity_external` ON `user_identity` (provider_id, external_id);
 CREATE INDEX IF NOT EXISTS `user_identity_idx_user_identity_user_id` ON `user_identity` (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_artifact_uk_artifact_id` ON `pipeline_artifact` (artifact_id);
+CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_service` ON `pipeline_artifact` (service_id,type,status);
+CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_history` ON `pipeline_artifact` (history_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_deployment_uk_deployment_id` ON `pipeline_deployment` (deployment_id);
+CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_service_stage` ON `pipeline_deployment` (service_id,stage);
+CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_artifact` ON `pipeline_deployment` (artifact_id);

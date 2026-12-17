@@ -31,4 +31,13 @@ public interface IterationCommandRepository extends IterationQueryRepository, Co
   */
   boolean updateIteration(IterationBO iterationBO);
 
+  /**
+  * 按当前状态条件更新迭代状态，避免并发下覆盖已取消 / 已完成状态
+  * @param iterationId 迭代ID
+  * @param currentStatus 期望的当前状态
+  * @param targetStatus 目标状态
+  * @return 是否成功
+  */
+  boolean updateIterationStatusIfMatch(String iterationId, Integer currentStatus, Integer targetStatus);
+
 }

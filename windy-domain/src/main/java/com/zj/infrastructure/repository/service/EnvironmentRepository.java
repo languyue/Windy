@@ -1,15 +1,15 @@
 package com.zj.infrastructure.repository.service;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.json.ContractJson;
-import com.zj.contract.pipeline.EnvAccessParams;
-import com.zj.contract.pipeline.K8SAccessParams;
-import com.zj.contract.pipeline.SSHParams;
+import com.zj.contract.support.json.ContractJson;
+import com.zj.contract.model.pipeline.EnvAccessParams;
+import com.zj.contract.model.pipeline.K8SAccessParams;
+import com.zj.contract.model.pipeline.SSHParams;
 import com.zj.domain.entity.bo.service.DeployEnvironmentBO;
 import com.zj.domain.entity.enums.EnvType;
 import com.zj.domain.entity.enums.SourceStatus;

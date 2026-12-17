@@ -1,6 +1,6 @@
 package com.zj.domain.repository.service;
 
-import com.zj.common.entity.generate.GenerateRecordBO;
+import com.zj.domain.entity.bo.service.GenerateRecordBO;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;
 

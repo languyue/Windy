@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.json.ContractJson;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.support.json.ContractJson;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.pipeline.PipelineTemplateBO;
 import com.zj.domain.repository.pipeline.IPipelineTemplateCommandRepository;
@@ -15,6 +15,8 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -41,10 +43,11 @@ public class PipelineTemplateRepository extends ServiceImpl<PipelineTemplateMapp
 
   @Override
   public PageSize<PipelineTemplateBO> listTemplates(String name, String stage, int page, int size) {
+    List<String> stages = splitStages(stage);
     IPage<PipelineTemplate> pageObj = new Page<>(page, size);
     IPage<PipelineTemplate> templatePage = page(pageObj, Wrappers.lambdaQuery(PipelineTemplate.class)
         .like(StringUtils.isNotBlank(name), PipelineTemplate::getTemplateName, name)
-        .eq(StringUtils.isNotBlank(stage), PipelineTemplate::getStage, stage)
+        .in(CollectionUtils.isNotEmpty(stages), PipelineTemplate::getStage, stages)
         .orderByDesc(PipelineTemplate::getUpdateTime));
 
     PageSize<PipelineTemplateBO> pageSize = new PageSize<>();
@@ -93,7 +96,7 @@ public class PipelineTemplateRepository extends ServiceImpl<PipelineTemplateMapp
     PipelineTemplate pipelineTemplate = new PipelineTemplate();
     pipelineTemplate.setTemplateId(template.getTemplateId());
     pipelineTemplate.setTemplateName(template.getTemplateName());
-    pipelineTemplate.setStage(template.getStage());
+    pipelineTemplate.setStage(normalizeStage(template.getStage()));
     pipelineTemplate.setDescription(template.getDescription());
     pipelineTemplate.setCreateUser(template.getCreateUser());
     pipelineTemplate.setCreateUserName(template.getCreateUserName());
@@ -118,7 +121,7 @@ public class PipelineTemplateRepository extends ServiceImpl<PipelineTemplateMapp
     PipelineTemplateBO templateBO = new PipelineTemplateBO();
     templateBO.setTemplateId(template.getTemplateId());
     templateBO.setTemplateName(template.getTemplateName());
-    templateBO.setStage(template.getStage());
+    templateBO.setStage(normalizeStage(template.getStage()));
     templateBO.setDescription(template.getDescription());
     templateBO.setCopyCount(template.getCopyCount());
     templateBO.setCreateUser(template.getCreateUser());
@@ -126,6 +129,29 @@ public class PipelineTemplateRepository extends ServiceImpl<PipelineTemplateMapp
     templateBO.setCreateTime(template.getCreateTime());
     templateBO.setUpdateTime(template.getUpdateTime());
     return templateBO;
+  }
+
+  /**
+   * 模版查询支持逗号分隔的多个阶段；查询开发阶段时兼容历史 common 数据
+   */
+  private List<String> splitStages(String stage) {
+    if (StringUtils.isBlank(stage)) {
+      return Collections.emptyList();
+    }
+    List<String> stages = new ArrayList<>(Arrays.stream(stage.split(","))
+        .map(String::trim).filter(StringUtils::isNotBlank).distinct()
+        .collect(Collectors.toList()));
+    if (stages.contains("dev") && !stages.contains("common")) {
+      stages.add("common");
+    }
+    return stages;
+  }
+
+  /**
+   * 历史数据中的 common 阶段统一按 dev 处理
+   */
+  private static String normalizeStage(String stage) {
+    return "common".equals(stage) ? "dev" : stage;
   }
 
   private List<PipelineStageBO> readStageList(String stageList) {

@@ -14,6 +14,8 @@ public enum DemandStatus {
     WAIT_TEST(4, "待验收"),
     PUBLISHED(5, "已发布"),
     REFUSED(6, "已拒绝"),
+    ACCEPT_FAILED(7, "验收未通过"),
+    ACCEPT_PASSED(8, "已验收"),
     ;
     private final Integer type;
     private final String desc;
@@ -23,8 +25,18 @@ public enum DemandStatus {
         this.desc = desc;
     }
 
+    /**
+     * 未完成（未进入终态）的需求状态：包含已发布待验收与验收未通过
+     */
     public static List<DemandStatus> getNotHandleDemands() {
-        return Arrays.asList(NOT_HANDLE, WORKING, ACCEPTED, WAIT_TEST);
+        return Arrays.asList(NOT_HANDLE, ACCEPTED, WORKING, WAIT_TEST, PUBLISHED, ACCEPT_FAILED);
+    }
+
+    /**
+     * 允许由发布完成事件推进为已发布的需求状态：验收未通过需研发接受整改后再随发布推进
+     */
+    public static List<DemandStatus> getPublishableDemands() {
+        return Arrays.asList(NOT_HANDLE, ACCEPTED, WORKING, WAIT_TEST);
     }
 
     public static DemandStatus convertType(Integer status) {
