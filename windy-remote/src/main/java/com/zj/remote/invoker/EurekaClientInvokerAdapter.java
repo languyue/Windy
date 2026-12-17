@@ -1,16 +1,16 @@
 package com.zj.remote.invoker;
 
 import com.zj.remote.discover.DiscoverService;
-import com.zj.common.adapter.discover.ServiceInstance;
-import com.zj.contract.port.IClientInvoker;
-import com.zj.contract.feature.exec.FeatureExecuteParam;
-import com.zj.contract.feature.exec.GenerateParam;
-import com.zj.contract.pipeline.node.TaskNode;
-import com.zj.contract.rpc.ClientCollectDto;
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.dispatch.StopDispatch;
-import com.zj.contract.service.ToolLoadResult;
-import com.zj.contract.service.ToolVersionDto;
+import com.zj.contract.interaction.discover.ServiceInstance;
+import com.zj.contract.rpc.IClientInvoker;
+import com.zj.contract.model.feature.exec.FeatureExecuteParam;
+import com.zj.contract.model.feature.exec.GenerateParam;
+import com.zj.contract.model.pipeline.node.TaskNode;
+import com.zj.contract.model.rpc.ClientCollectDto;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.model.dispatch.StopDispatch;
+import com.zj.contract.model.service.ToolLoadResult;
+import com.zj.contract.model.service.ToolVersionDto;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Response;
 import org.springframework.core.ParameterizedTypeReference;

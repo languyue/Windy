@@ -1,23 +1,23 @@
 package com.zj.remote.invoker;
 
-import com.zj.contract.port.IMasterApi;
-import com.zj.contract.port.IMasterCallback;
-import com.zj.contract.dispatch.DispatchResult;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.contract.dispatch.GenerateDispatchResult;
-import com.zj.contract.dispatch.PipelineDispatchResult;
-import com.zj.contract.dispatch.StopDispatch;
-import com.zj.contract.dispatch.StopDispatchResult;
-import com.zj.contract.rpc.MasterCollectDto;
-import com.zj.contract.rpc.NodeRecordStatus;
-import com.zj.contract.rpc.PluginCatalog;
-import com.zj.contract.rpc.PluginInfo;
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.rpc.ResponseStatusModel;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.rpc.IMasterApi;
+import com.zj.contract.rpc.IMasterCallback;
+import com.zj.contract.model.dispatch.DispatchResult;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.model.dispatch.GenerateDispatchResult;
+import com.zj.contract.model.dispatch.PipelineDispatchResult;
+import com.zj.contract.model.dispatch.StopDispatch;
+import com.zj.contract.model.dispatch.StopDispatchResult;
+import com.zj.contract.model.rpc.MasterCollectDto;
+import com.zj.contract.model.rpc.NodeRecordStatus;
+import com.zj.contract.model.rpc.PluginCatalog;
+import com.zj.contract.model.rpc.PluginInfo;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.model.rpc.ResponseStatusModel;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.remote.discover.DiscoverService;
-import com.zj.common.adapter.discover.ServiceInstance;
+import com.zj.contract.interaction.discover.ServiceInstance;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Response;
 import org.springframework.core.ParameterizedTypeReference;
@@ -94,7 +94,7 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
     }
 
     @Override
-    public boolean notifyExecuteEvent(ResultEvent resultEvent) {
+    public boolean notifyExecuteEvent(TaskExecutionNotifyEvent resultEvent) {
         List<ServiceInstance> serviceInstances = discoverService.getServiceInstances(DiscoverService.WINDY_MASTER);
         boolean notifySuccess = serviceInstances.stream()
                 .filter(serviceInstance -> Objects.equals(serviceInstance.getHost(), resultEvent.getMasterIP()))

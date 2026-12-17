@@ -1,8 +1,8 @@
 package com.zj.remote.invoker;
 
 import com.zj.remote.discover.DiscoverService;
-import com.zj.common.adapter.discover.ServiceInstance;
-import com.zj.contract.port.IConsoleInvoker;
+import com.zj.contract.interaction.discover.ServiceInstance;
+import com.zj.contract.rpc.IConsoleInvoker;
 import com.zj.contract.event.PipelineFinishedEvent;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Response;

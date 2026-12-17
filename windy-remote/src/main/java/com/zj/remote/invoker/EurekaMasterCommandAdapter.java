@@ -1,10 +1,10 @@
 package com.zj.remote.invoker;
 
-import com.zj.contract.port.IMasterCommand;
-import com.zj.contract.rpc.command.ApproveCommand;
-import com.zj.contract.rpc.command.PipelineHistoryCommand;
-import com.zj.contract.rpc.command.TaskRecordCommand;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.rpc.IMasterCommand;
+import com.zj.contract.model.rpc.command.ApproveCommand;
+import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
+import com.zj.contract.model.rpc.command.TaskRecordCommand;
+import com.zj.contract.model.rpc.ResponseMeta;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;

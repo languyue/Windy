@@ -1,8 +1,8 @@
 package com.zj.remote.invoker;
 
-import com.zj.contract.port.IClientInvoker;
-import com.zj.contract.port.IConsoleInvoker;
-import com.zj.contract.port.IMasterCommand;
+import com.zj.contract.rpc.IClientInvoker;
+import com.zj.contract.rpc.IConsoleInvoker;
+import com.zj.contract.rpc.IMasterCommand;
 import com.zj.remote.discover.DiscoverService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
