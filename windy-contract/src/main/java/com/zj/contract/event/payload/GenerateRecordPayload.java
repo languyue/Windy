@@ -1,6 +1,6 @@
 package com.zj.contract.event.payload;
 
-import com.zj.contract.generate.GenerateDetail;
+import com.zj.contract.model.generate.GenerateDetail;
 import java.util.List;
 import lombok.Data;
 

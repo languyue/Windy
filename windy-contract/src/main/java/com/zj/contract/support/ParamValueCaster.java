@@ -1,6 +1,6 @@
 package com.zj.contract.support;
 
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.plugin.loader.ParamValueType;
 
 import java.util.Objects;
