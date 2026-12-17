@@ -1,7 +1,9 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.pipeline.PublishBindBO;
 import com.zj.pipeline.service.PublishService;
 import org.springframework.validation.annotation.Validated;
@@ -31,21 +33,25 @@ public class PublishRest {
   }
 
   @PostMapping("/publish")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> createPublish(@Validated @RequestBody PublishBindBO publishBind) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, publishService.createPublish(publishBind));
   }
 
   @PutMapping("/publish")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> updatePublish(@RequestBody PublishBindBO publishBind) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, publishService.updatePublish(publishBind));
   }
 
   @GetMapping("/{serviceId}/publishes")
+  @RequiresPermission(PermissionPoint.PIPELINE_READ)
   public ResponseMeta<List<PublishBindBO>> getPublishes(@PathVariable("serviceId") String serviceId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, publishService.getPublishes(serviceId));
   }
 
   @DeleteMapping("/publish/{publishId}")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> deletePublish(@PathVariable("publishId") String publishId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, publishService.deletePublish(publishId));
   }

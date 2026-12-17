@@ -1,8 +1,10 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
 import com.zj.pipeline.service.PipelineActionService;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -30,26 +32,31 @@ public class PipelineActionRest {
   }
 
   @PostMapping("/actions")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> createAction(@RequestBody PipelineActionBO actionDto) {
     return new ResponseMeta<Boolean>(ErrorCode.SUCCESS,service.createAction(actionDto));
   }
 
   @PutMapping("/action")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> updateAction(@RequestBody PipelineActionBO actionDto) {
     return new ResponseMeta<Boolean>(ErrorCode.SUCCESS,service.updateAction(actionDto));
   }
 
   @GetMapping("/action/{actionId}")
+  @RequiresPermission(PermissionPoint.PIPELINE_READ)
   public ResponseMeta<PipelineActionBO> getAction(@PathVariable("actionId") String actionId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, service.getAction(actionId));
   }
 
   @DeleteMapping("/action/{actionId}")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> deleteAction(@PathVariable("actionId") String actionId) {
     return new ResponseMeta<Boolean>(ErrorCode.SUCCESS,service.deleteAction(actionId));
   }
 
   @GetMapping("/actions")
+  @RequiresPermission(PermissionPoint.PIPELINE_READ)
   public PageSize<PipelineActionBO> getActions(@RequestParam("page") Integer page,
                                                @RequestParam("size") Integer size, @RequestParam("name") String name) {
     return service.getActions(page, size, name);

@@ -1,8 +1,8 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.contract.event.PipelineFinishedEvent;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.pipeline.service.PipelineFinishService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;

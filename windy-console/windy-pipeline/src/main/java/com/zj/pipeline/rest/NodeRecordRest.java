@@ -1,7 +1,9 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.pipeline.entity.dto.ApprovalInfo;
 import com.zj.pipeline.service.NodeRecordService;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -23,6 +25,7 @@ public class NodeRecordRest {
   }
 
   @PutMapping("/node/approval")
+  @RequiresPermission(PermissionPoint.PIPELINE_APPROVE)
   public ResponseMeta<Boolean> approvalNode(@RequestBody ApprovalInfo approvalInfo) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, nodeRecordService.approval(approvalInfo));
   }

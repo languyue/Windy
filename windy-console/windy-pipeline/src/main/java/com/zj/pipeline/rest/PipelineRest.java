@@ -1,7 +1,9 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.vo.Create;
 import com.zj.domain.entity.vo.Update;
@@ -38,18 +40,21 @@ public class PipelineRest {
 
     @ResponseBody
     @GetMapping("/detail/{pipelineId}")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<PipelineBO> queryPipeline(@PathVariable("pipelineId") String pipelineId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, pipelineService.getPipelineDetail(pipelineId));
     }
 
     @ResponseBody
     @PostMapping("")
+    @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
     public ResponseMeta<String> createPipeline(@Validated(Create.class) @RequestBody PipelineDto pipelineDto) {
         return new ResponseMeta<String>(ErrorCode.SUCCESS, pipelineService.createPipeline(pipelineDto));
     }
 
     @ResponseBody
     @PutMapping("/{service}/{pipelineId}")
+    @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
     public ResponseMeta<Boolean> updatePipeline(@PathVariable("service") String service,
                                                 @PathVariable("pipelineId") String pipelineId,
                                                 @Validated(Update.class) @RequestBody PipelineDto pipelineDto) {
@@ -59,24 +64,28 @@ public class PipelineRest {
 
     @ResponseBody
     @GetMapping("/{serviceId}/list")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<List<PipelineBO>> listPipelines(@PathVariable("serviceId") String serviceId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, pipelineService.listPipelines(serviceId));
     }
 
     @ResponseBody
     @GetMapping("/services/{serviceId}/status")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<List<PipelineStatusDto>> getServicePipelineStatus(@PathVariable("serviceId") String serviceId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, pipelineService.getServicePipelineStatus(serviceId));
     }
 
     @ResponseBody
     @GetMapping("/{pipelineId}/status")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<PipelineStatusDto> getPipelineStatus(@PathVariable("pipelineId") String pipelineId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, pipelineService.getPipelineStatus(pipelineId));
     }
 
     @ResponseBody
     @DeleteMapping("/{service}/{pipelineId}")
+    @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
     public ResponseMeta<Boolean> deletePipeline(@PathVariable("service") String service,
                                                 @PathVariable("pipelineId") String pipelineId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, pipelineService.deletePipeline(service, pipelineId));
@@ -84,6 +93,7 @@ public class PipelineRest {
 
     @ResponseBody
     @PostMapping("/{pipelineId}")
+    @RequiresPermission(PermissionPoint.PIPELINE_EXECUTE)
     public ResponseMeta<String> execute(@PathVariable("pipelineId") String pipelineId,
                                         @RequestBody(required = false) PipelineExecuteDto executeDto) {
         return new ResponseMeta<String>(ErrorCode.SUCCESS, pipelineService.execute(pipelineId, executeDto));
@@ -91,6 +101,7 @@ public class PipelineRest {
 
     @ResponseBody
     @PutMapping("/{historyId}/pause")
+    @RequiresPermission(PermissionPoint.PIPELINE_EXECUTE)
     public ResponseMeta<Boolean> pause(@PathVariable("historyId") String historyId) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, pipelineService.pause(historyId));
     }

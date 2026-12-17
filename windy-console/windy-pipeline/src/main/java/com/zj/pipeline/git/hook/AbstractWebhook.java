@@ -1,8 +1,8 @@
 package com.zj.pipeline.git.hook;
 
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.service.MicroserviceBO;

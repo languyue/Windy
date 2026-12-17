@@ -1,9 +1,9 @@
 package com.zj.pipeline.service;
 
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;

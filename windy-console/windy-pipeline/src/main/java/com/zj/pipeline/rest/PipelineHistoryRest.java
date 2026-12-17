@@ -1,8 +1,10 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.PipelineExecuteInfo;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.pipeline.service.PipelineHistoryService;
@@ -35,12 +37,14 @@ public class PipelineHistoryRest {
 
     @ResponseBody
     @GetMapping("/history/{historyId}")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<PipelineHistoryBO> queryPipelineHistory(@Validated @NotNull @PathVariable("historyId") String historyId) {
         return new ResponseMeta<PipelineHistoryBO>(ErrorCode.SUCCESS, historyService.getPipelineHistory(historyId));
     }
 
     @ResponseBody
     @PostMapping("/history")
+    @RequiresPermission(PermissionPoint.PIPELINE_EXECUTE)
     public ResponseMeta<String> createPipelineHistory(
             @NotNull @Validated @RequestBody PipelineHistoryBO pipelineHistoryBO) {
         return new ResponseMeta<String>(ErrorCode.SUCCESS, historyService.createPipelineHistory(pipelineHistoryBO));
@@ -48,18 +52,21 @@ public class PipelineHistoryRest {
 
     @ResponseBody
     @GetMapping("/{pipelineId}/histories")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<PageSize<PipelineHistoryBO>> listPipelineHistories(
             @NotNull @PathVariable("pipelineId") String pipelineId,
             @RequestParam(value = "page", defaultValue = "1") Integer page,
             @RequestParam(value = "size", defaultValue = "10") Integer size,
             @RequestParam(value = "branch", required = false) String branch,
-            @RequestParam(value = "status", required = false) Integer status) {
+            @RequestParam(value = "status", required = false) Integer status,
+            @RequestParam(value = "serviceId", required = false) String serviceId) {
         return new ResponseMeta<PageSize<PipelineHistoryBO>>(ErrorCode.SUCCESS,
-                historyService.listPipelineHistories(pipelineId, branch, status, page, size));
+                historyService.listPipelineHistories(pipelineId, serviceId, branch, status, page, size));
     }
 
     @ResponseBody
     @GetMapping("/{service}/{pipelineId}/latest/history")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<PipelineHistoryBO> getLatestPipelineHistory(@PathVariable("service") String service,
                                                                     @PathVariable("pipelineId") String pipelineId) {
         return new ResponseMeta<PipelineHistoryBO>(ErrorCode.SUCCESS,
@@ -68,6 +75,7 @@ public class PipelineHistoryRest {
 
     @ResponseBody
     @GetMapping("/histories/{historyId}/status")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<PipelineExecuteInfo> getPipeLineStatusDetail(@NotNull @PathVariable("historyId") String historyId) {
         return new ResponseMeta<PipelineExecuteInfo>(ErrorCode.SUCCESS, historyService.getPipeLineStatusDetail(historyId));
     }

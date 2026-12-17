@@ -1,12 +1,10 @@
 package com.zj.pipeline.service;
 
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.NodeParamOverride;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
-import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.entity.bo.pipeline.PipelineServiceBindingBO;
-import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineServiceBindingCommandRepository;
@@ -18,6 +16,7 @@ import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -25,14 +24,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 服务阶段绑定与节点参数覆盖。
  *
- * <p>nodeParams 整存整取，保存时过滤掉不属于当前流水线的 stageId / nodeId，
+ * <p>开发阶段绑定服务可关联的流水线；预发/生产阶段仅由系统管理员通过模版应用管理，
+ * 绑定只记录应用专用流水线或跟随全局默认流水线，应用负责人不能切换。</p>
+ *
+ * <p>nodeParams 整存整取，保存时过滤掉不属于当前生效流水线的 stageId / nodeId，
  * 避免流水线编排调整后残留的无效参数影响运行。</p>
  *
  * @author guyuelan
@@ -42,6 +43,12 @@ import java.util.stream.Collectors;
 public class PipelineBindingService {
 
   private static final List<String> SERVICE_STAGES = Arrays.asList("dev", "staging", "prod");
+
+  public static final String MODE_SERVICE = "service";
+
+  public static final String MODE_SYSTEM = "system";
+
+  public static final String MODE_DEDICATED = "dedicated";
 
   private static final String DEFAULT_SCOPE = "inputs";
 
@@ -60,19 +67,34 @@ public class PipelineBindingService {
     this.pipelineNodeRepository = pipelineNodeRepository;
   }
 
+  /**
+   * 固定返回 dev/staging/prod 三条绑定：开发阶段为服务所选流水线；
+   * 预发/生产为应用专用流水线或全局默认系统流水线
+   */
   public List<PipelineServiceBindingBO> getServiceBindings(String serviceId) {
-    List<PipelineServiceBindingBO> bindings = bindingRepository.getServiceBindings(serviceId);
-    if (CollectionUtils.isEmpty(bindings)) {
-      return Collections.emptyList();
+    List<PipelineServiceBindingBO> existBindings = bindingRepository.getServiceBindings(serviceId);
+    Map<String, PipelineServiceBindingBO> bindingMap = existBindings.stream()
+        .filter(binding -> Objects.nonNull(binding.getStage()))
+        .collect(Collectors.toMap(PipelineServiceBindingBO::getStage, binding -> binding,
+            (oldValue, newValue) -> newValue));
+    List<PipelineServiceBindingBO> result = new ArrayList<>();
+    for (String stage : SERVICE_STAGES) {
+      PipelineServiceBindingBO existBinding = bindingMap.get(stage);
+      List<NodeParamOverride> nodeParams = Objects.isNull(existBinding)
+          ? Collections.emptyList() : existBinding.getNodeParams();
+      BindingResolution resolution = Objects.equals(PipelineBO.STAGE_DEV, stage)
+          ? resolveDevBinding(serviceId, existBinding)
+          : resolveGlobalStageBinding(serviceId, stage, existBinding);
+      PipelineServiceBindingBO binding = new PipelineServiceBindingBO();
+      binding.setServiceId(serviceId);
+      binding.setStage(stage);
+      binding.setMode(resolution.mode);
+      binding.setPipelineId(resolution.pipelineId);
+      binding.setPipelineName(resolution.pipelineName);
+      binding.setNodeParams(filterValidParams(resolution.pipelineId, nodeParams));
+      result.add(binding);
     }
-    bindings.forEach(binding -> {
-      PipelineBO pipeline = pipelineRepository.getPipeline(binding.getPipelineId());
-      if (Objects.nonNull(pipeline)) {
-        binding.setPipelineName(pipeline.getPipelineName());
-      }
-      binding.setNodeParams(filterValidParams(binding.getPipelineId(), binding.getNodeParams()));
-    });
-    return bindings;
+    return result;
   }
 
   @Transactional
@@ -80,19 +102,81 @@ public class PipelineBindingService {
     if (!SERVICE_STAGES.contains(bindingDto.getStage())) {
       throw new ApiException(ErrorCode.TEMPLATE_STAGE_INVALID);
     }
-    PipelineBO pipeline = pipelineRepository.getPipeline(bindingDto.getPipelineId());
-    if (Objects.isNull(pipeline) || !Objects.equals(pipeline.getServiceId(), serviceId)) {
-      throw new ApiException(ErrorCode.BINDING_PIPELINE_INVALID);
+    String resolvedPipelineId;
+    String effectivePipelineId;
+    if (Objects.equals(PipelineBO.STAGE_DEV, bindingDto.getStage())) {
+      PipelineBO pipeline = pipelineRepository.getPipeline(bindingDto.getPipelineId());
+      if (!isValidStagePipeline(pipeline, serviceId, PipelineBO.STAGE_DEV)) {
+        throw new ApiException(ErrorCode.BINDING_PIPELINE_INVALID);
+      }
+      resolvedPipelineId = pipeline.getPipelineId();
+      effectivePipelineId = resolvedPipelineId;
+    } else {
+      //预发/生产不允许手工切换流水线：已有有效专用流水线则沿用，否则保存为空表示跟随全局默认流水线
+      PipelineServiceBindingBO existBinding = bindingRepository.getBinding(serviceId,
+          bindingDto.getStage());
+      BindingResolution resolution = resolveGlobalStageBinding(serviceId, bindingDto.getStage(),
+          existBinding);
+      if (StringUtils.isBlank(resolution.pipelineId)) {
+        throw new ApiException(ErrorCode.SYSTEM_PIPELINE_NOT_CONFIGURED);
+      }
+      resolvedPipelineId = MODE_DEDICATED.equals(resolution.mode) ? resolution.pipelineId : "";
+      effectivePipelineId = resolution.pipelineId;
     }
 
-    List<NodeParamOverride> nodeParams = filterValidParams(bindingDto.getPipelineId(),
-        bindingDto.getNodeParams());
     PipelineServiceBindingBO binding = new PipelineServiceBindingBO();
     binding.setServiceId(serviceId);
     binding.setStage(bindingDto.getStage());
-    binding.setPipelineId(bindingDto.getPipelineId());
-    binding.setNodeParams(nodeParams);
+    binding.setPipelineId(resolvedPipelineId);
+    binding.setNodeParams(filterValidParams(effectivePipelineId, bindingDto.getNodeParams()));
     return bindingRepository.saveBinding(binding);
+  }
+
+  private BindingResolution resolveDevBinding(String serviceId,
+      PipelineServiceBindingBO existBinding) {
+    if (Objects.nonNull(existBinding) && StringUtils.isNotBlank(existBinding.getPipelineId())) {
+      PipelineBO pipeline = pipelineRepository.getPipeline(existBinding.getPipelineId());
+      if (isValidStagePipeline(pipeline, serviceId, PipelineBO.STAGE_DEV)) {
+        return new BindingResolution(MODE_SERVICE, pipeline.getPipelineId(),
+            pipeline.getPipelineName());
+      }
+    }
+    return new BindingResolution(MODE_SERVICE, "", "");
+  }
+
+  private BindingResolution resolveGlobalStageBinding(String serviceId, String stage,
+      PipelineServiceBindingBO existBinding) {
+    if (Objects.nonNull(existBinding) && StringUtils.isNotBlank(existBinding.getPipelineId())) {
+      PipelineBO dedicated = pipelineRepository.getPipeline(existBinding.getPipelineId());
+      if (isValidStagePipeline(dedicated, serviceId, stage)) {
+        return new BindingResolution(MODE_DEDICATED, dedicated.getPipelineId(),
+            dedicated.getPipelineName());
+      }
+    }
+    PipelineBO systemPipeline = pipelineRepository.getSystemPipeline(stage);
+    if (Objects.nonNull(systemPipeline)) {
+      return new BindingResolution(MODE_SYSTEM, systemPipeline.getPipelineId(),
+          systemPipeline.getPipelineName());
+    }
+    return new BindingResolution(MODE_SYSTEM, "", "");
+  }
+
+  /**
+   * 流水线是否可作为服务指定阶段的有效流水线：非系统流水线、归属当前服务且阶段匹配；
+   * 兼容旧数据中未写 stage 的流水线（手工流水线只算开发阶段，模版复制流水线视为阶段流水线）
+   */
+  private boolean isValidStagePipeline(PipelineBO pipeline, String serviceId, String stage) {
+    if (Objects.isNull(pipeline) || PipelineService.isSystemPipeline(pipeline)
+        || !Objects.equals(pipeline.getServiceId(), serviceId)) {
+      return false;
+    }
+    if (StringUtils.isBlank(pipeline.getStage())) {
+      if (StringUtils.isBlank(pipeline.getTemplateId())) {
+        return Objects.equals(PipelineBO.STAGE_DEV, stage);
+      }
+      return true;
+    }
+    return Objects.equals(pipeline.getStage(), stage);
   }
 
   /**
@@ -100,7 +184,7 @@ public class PipelineBindingService {
    */
   private List<NodeParamOverride> filterValidParams(String pipelineId,
       List<NodeParamOverride> nodeParams) {
-    if (CollectionUtils.isEmpty(nodeParams)) {
+    if (StringUtils.isBlank(pipelineId) || CollectionUtils.isEmpty(nodeParams)) {
       return Collections.emptyList();
     }
     Set<String> stageIds = new HashSet<>();
@@ -125,5 +209,17 @@ public class PipelineBindingService {
           nodeParams.size(), validParams.size());
     }
     return validParams;
+  }
+
+  private static class BindingResolution {
+    private final String mode;
+    private final String pipelineId;
+    private final String pipelineName;
+
+    private BindingResolution(String mode, String pipelineId, String pipelineName) {
+      this.mode = mode;
+      this.pipelineId = pipelineId;
+      this.pipelineName = pipelineName;
+    }
   }
 }

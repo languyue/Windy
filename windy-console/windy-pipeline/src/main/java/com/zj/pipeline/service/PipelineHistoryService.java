@@ -1,11 +1,11 @@
 package com.zj.pipeline.service;
 
-import com.zj.contract.port.IMasterCommand;
-import com.zj.contract.rpc.command.PipelineHistoryCommand;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.rpc.IMasterCommand;
+import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.entity.bo.pipeline.NodeStatus;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
@@ -70,6 +70,7 @@ public class PipelineHistoryService {
   public String createPipelineHistory(PipelineHistoryBO pipelineHistoryBO) {
     PipelineHistoryCommand command = new PipelineHistoryCommand();
     command.setPipelineId(pipelineHistoryBO.getPipelineId());
+    command.setServiceId(pipelineHistoryBO.getServiceId());
     command.setPipelineName(pipelineHistoryBO.getPipelineName());
     command.setBranch(pipelineHistoryBO.getBranch());
     command.setPipelineConfig(pipelineHistoryBO.getPipelineConfig());
@@ -86,11 +87,12 @@ public class PipelineHistoryService {
   /**
    * 分页查询执行历史，并补充阶段名称与阶段完成进度
    */
-  public PageSize<PipelineHistoryBO> listPipelineHistories(String pipelineId, String branch,
-      Integer pipelineStatus, int page, int size) {
-    checkPipeline(pipelineId);
+  public PageSize<PipelineHistoryBO> listPipelineHistories(String pipelineId, String serviceId,
+      String branch, Integer pipelineStatus, int page, int size) {
+    PipelineBO pipeline = checkPipeline(pipelineId);
+    String filterServiceId = PipelineService.isSystemPipeline(pipeline) ? serviceId : null;
     PageSize<PipelineHistoryBO> historyPage = pipelineHistoryRepository.listPipelineHistories(
-        pipelineId, branch, pipelineStatus, page, size);
+        pipelineId, filterServiceId, branch, pipelineStatus, page, size);
     fillStageSummary(pipelineId, historyPage.getData());
     return historyPage;
   }
@@ -155,16 +157,15 @@ public class PipelineHistoryService {
   }
 
   public PipelineHistoryBO getLatestPipelineHistory(String serviceId, String pipelineId) {
-    checkPipelineWithService(serviceId, pipelineId);
-    return pipelineHistoryRepository.getLatestPipelineHistory(pipelineId);
-  }
-
-  private void checkPipelineWithService(String serviceId, String pipelineId) {
-    PipelineBO pipelineBO = checkPipeline(pipelineId);
-    if (!Objects.equals(pipelineBO.getServiceId(), serviceId)) {
+    PipelineBO pipeline = checkPipeline(pipelineId);
+    if (PipelineService.isSystemPipeline(pipeline)) {
+      return pipelineHistoryRepository.getLatestPipelineHistory(pipelineId, serviceId);
+    }
+    if (!Objects.equals(pipeline.getServiceId(), serviceId)) {
       log.info("pipeline={} not belong serviceId={}", pipelineId, serviceId);
       throw new ApiException(ErrorCode.PIPELINE_NOT_BELONG_SERVICE);
     }
+    return pipelineHistoryRepository.getLatestPipelineHistory(pipelineId);
   }
 
   private PipelineBO checkPipeline(String pipelineId) {

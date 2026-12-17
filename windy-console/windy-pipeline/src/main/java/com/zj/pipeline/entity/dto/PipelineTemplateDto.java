@@ -30,7 +30,7 @@ public class PipelineTemplateDto {
   private String templateName;
 
   /**
-   * 适用阶段 dev/staging/prod/common，为空时按 common 处理
+   * 适用阶段 dev/staging/prod，为空时按 dev 处理
    */
   private String stage;
 

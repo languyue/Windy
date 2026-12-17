@@ -1,7 +1,9 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.pipeline.PipelineServiceBindingBO;
 import com.zj.pipeline.entity.dto.PipelineBindingDto;
 import com.zj.pipeline.service.PipelineBindingService;
@@ -34,6 +36,7 @@ public class PipelineBindingRest {
 
   @ResponseBody
   @GetMapping("/{serviceId}/bindings")
+  @RequiresPermission(PermissionPoint.PIPELINE_READ)
   public ResponseMeta<List<PipelineServiceBindingBO>> getServiceBindings(
       @NotNull @PathVariable("serviceId") String serviceId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, bindingService.getServiceBindings(serviceId));
@@ -41,6 +44,7 @@ public class PipelineBindingRest {
 
   @ResponseBody
   @PutMapping("/{serviceId}/binding")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> saveBinding(@NotNull @PathVariable("serviceId") String serviceId,
       @Validated @NotNull @RequestBody PipelineBindingDto bindingDto) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, bindingService.saveBinding(serviceId, bindingDto));

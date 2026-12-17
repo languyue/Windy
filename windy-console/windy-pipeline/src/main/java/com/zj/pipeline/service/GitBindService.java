@@ -1,12 +1,12 @@
 package com.zj.pipeline.service;
 
-import com.zj.common.adapter.git.CommitMessage;
-import com.zj.common.entity.event.CodePushedEvent;
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.common.adapter.git.IGitRepositoryHandler;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.git.CommitMessage;
+import com.zj.contract.event.CodePushedEvent;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.interaction.git.IGitRepositoryHandler;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;

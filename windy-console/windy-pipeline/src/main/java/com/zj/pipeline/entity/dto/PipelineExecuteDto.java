@@ -20,6 +20,11 @@ public class PipelineExecuteDto {
   private String branch;
 
   /**
+   * 执行归属的服务ID，系统共享流水线必填
+   */
+  private String serviceId;
+
+  /**
    * 本次运行的参数覆盖，仅参与节点上下文构建
    */
   private Map<String, Object> paramList;

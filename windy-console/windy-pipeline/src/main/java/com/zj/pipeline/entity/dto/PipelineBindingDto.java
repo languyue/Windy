@@ -23,9 +23,8 @@ public class PipelineBindingDto {
   private String stage;
 
   /**
-   * 该阶段使用的流水线
+   * 该阶段使用的流水线，预发/生产由系统默认或应用专用流水线决定，提交值会被忽略
    */
-  @NotEmpty(message = "流水线Id不能为空")
   private String pipelineId;
 
   /**

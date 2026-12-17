@@ -1,8 +1,10 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
 import com.zj.domain.entity.bo.pipeline.RelationDemandBug;
 import com.zj.pipeline.entity.dto.CodeChangeDto;
@@ -40,6 +42,7 @@ public class CodeChangeRest {
 
   @ResponseBody
   @GetMapping("/{serviceId}/change/{codeChangeId}")
+  @RequiresPermission(PermissionPoint.PIPELINE_READ)
   public ResponseMeta<CodeChangeBO> queryCodeChange(@NotNull @PathVariable("codeChangeId") String codeChangeId,
                                                     @NotNull @PathVariable("serviceId") String serviceId) {
     return new ResponseMeta<CodeChangeBO>(ErrorCode.SUCCESS, codeChangeService.getCodeChange(serviceId, codeChangeId));
@@ -47,18 +50,21 @@ public class CodeChangeRest {
 
   @ResponseBody
   @GetMapping("/relations")
+  @RequiresPermission(PermissionPoint.PIPELINE_READ)
   public ResponseMeta<List<RelationDemandBug>> queryRelationIds(@RequestParam("name") String queryName) {
     return new ResponseMeta<List<RelationDemandBug>>(ErrorCode.SUCCESS, codeChangeService.queryRelationIds(queryName));
   }
 
   @ResponseBody
   @PostMapping("/change")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<CodeChangeResult> createCodeChange(@NotNull @Validated @RequestBody CodeChangeDto codeChangeDto) {
     return new ResponseMeta<CodeChangeResult>(ErrorCode.SUCCESS, codeChangeService.createCodeChange(codeChangeDto));
   }
 
   @ResponseBody
   @PutMapping("/{serviceId}/change/{codeChangeId}")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<Boolean> updateCodeChange(@NotNull @PathVariable("serviceId") String serviceId,
                                                 @NotNull @PathVariable("codeChangeId") String codeChangeId,
                                                 @NotNull @RequestBody CodeChangeDto codeChangeDto) {
@@ -67,6 +73,7 @@ public class CodeChangeRest {
 
   @ResponseBody
   @GetMapping("/{serviceId}/changes")
+  @RequiresPermission(PermissionPoint.PIPELINE_READ)
   public ResponseMeta<PageSize<CodeChangeBO>> listCodeChanges(@NotNull @PathVariable("serviceId") String serviceId,
                                                               @RequestParam(value = "page", defaultValue = "1") Integer page,
                                                               @RequestParam(value = "size", defaultValue = "10") Integer size,
@@ -76,6 +83,7 @@ public class CodeChangeRest {
 
   @ResponseBody
   @DeleteMapping("/{serviceId}/change/{codeChangeId}")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
   public ResponseMeta<CodeChangeResult> deleteCodeChange(@NotNull @PathVariable("serviceId") String serviceId,
                                                 @NotNull @PathVariable("codeChangeId") String codeChangeId) {
     return new ResponseMeta<CodeChangeResult>(ErrorCode.SUCCESS, codeChangeService.deleteCodeChange(serviceId, codeChangeId));

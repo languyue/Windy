@@ -1,21 +1,26 @@
 package com.zj.pipeline.service;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.json.ContractJson;
-import com.zj.contract.pipeline.ConfigDetail;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.support.json.ContractJson;
+import com.zj.contract.model.pipeline.ConfigDetail;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.pipeline.PipelineServiceBindingBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.pipeline.PipelineTemplateBO;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
 import com.zj.domain.entity.enums.PipelineType;
+import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineServiceBindingCommandRepository;
+import com.zj.domain.repository.pipeline.IPipelineStageQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineTemplateCommandRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;
+import com.zj.pipeline.entity.dto.PipelineApplyResultDto;
+import com.zj.pipeline.entity.dto.PipelineSystemPipelineDto;
+import com.zj.pipeline.entity.dto.PipelineTemplateApplyDto;
 import com.zj.pipeline.entity.dto.PipelineTemplateCopyDto;
 import com.zj.pipeline.entity.dto.PipelineTemplateDto;
 import lombok.extern.slf4j.Slf4j;
@@ -27,16 +32,22 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * 流水线模版管理。
  *
- * <p>模版是编排快照，复制到服务时深拷贝并重新生成 stageId / nodeId；服务级参数以服务自己的
- * stageId 定位，因此重新复制同阶段会清空旧参数。</p>
+ * <p>模版是编排快照，模版内部 stage/node 的 pipelineId 统一指向模版自身 templateId；
+ * 复制/应用到服务或阶段时深拷贝并重新生成全部 stageId / nodeId。</p>
+ *
+ * <p>开发阶段服务可关联多个流水线模版；预发/生产阶段仅支持通过模版应用管理：
+ * 不指定服务时生成全局共享的系统流水线（所有应用共用一条，只保留最新一条）；
+ * 指定服务时为其生成应用专用流水线（同一应用同阶段只保留最新一条）。</p>
  *
  * @author guyuelan
  */
@@ -45,18 +56,18 @@ import java.util.Optional;
 public class PipelineTemplateService {
 
   /**
-   * 模版允许的适用阶段，common 表示不限阶段
+   * 模版允许的适用阶段
    */
-  private static final List<String> TEMPLATE_STAGES = Arrays.asList("dev", "staging", "prod", "common");
+  private static final List<String> TEMPLATE_STAGES = Arrays.asList("dev", "staging", "prod");
 
   /**
-   * 服务绑定的阶段，不含 common
+   * 可通过模版应用管理的全局阶段
    */
-  private static final List<String> SERVICE_STAGES = Arrays.asList("dev", "staging", "prod");
+  private static final List<String> GLOBAL_STAGES = Arrays.asList("staging", "prod");
 
-  private static final String DEFAULT_STAGE = "common";
+  private static final String DEFAULT_STAGE = "dev";
 
-  private static final String COMMON_STAGE = "common";
+  private static final String LEGACY_COMMON_STAGE = "common";
 
   /**
    * 跨服务复制后必然失效的资源参数，复制时置空
@@ -68,6 +79,8 @@ public class PipelineTemplateService {
   private final IPipelineTemplateCommandRepository templateRepository;
   private final IPipelineServiceBindingCommandRepository bindingRepository;
   private final IMicroServiceQueryRepository serviceRepository;
+  private final IPipelineQueryRepository pipelineRepository;
+  private final IPipelineStageQueryRepository pipelineStageRepository;
   private final PipelineService pipelineService;
   private final UniqueIdService uniqueIdService;
   private final IAuthService authService;
@@ -75,11 +88,15 @@ public class PipelineTemplateService {
   public PipelineTemplateService(IPipelineTemplateCommandRepository templateRepository,
                                  IPipelineServiceBindingCommandRepository bindingRepository,
                                  IMicroServiceQueryRepository serviceRepository,
+                                 IPipelineQueryRepository pipelineRepository,
+                                 IPipelineStageQueryRepository pipelineStageRepository,
                                  PipelineService pipelineService, UniqueIdService uniqueIdService,
                                  IAuthService authService) {
     this.templateRepository = templateRepository;
     this.bindingRepository = bindingRepository;
     this.serviceRepository = serviceRepository;
+    this.pipelineRepository = pipelineRepository;
+    this.pipelineStageRepository = pipelineStageRepository;
     this.pipelineService = pipelineService;
     this.uniqueIdService = uniqueIdService;
     this.authService = authService;
@@ -94,18 +111,19 @@ public class PipelineTemplateService {
     if (Objects.isNull(template)) {
       throw new ApiException(ErrorCode.NOT_FOUND_TEMPLATE);
     }
+    if (LEGACY_COMMON_STAGE.equals(template.getStage())) {
+      template.setStage(DEFAULT_STAGE);
+    }
     return template;
   }
 
   public String createTemplate(PipelineTemplateDto templateDto) {
-    checkStage(templateDto.getStage(), TEMPLATE_STAGES);
     PipelineTemplateBO template = new PipelineTemplateBO();
     template.setTemplateId(uniqueIdService.getUniqueId());
     template.setTemplateName(templateDto.getTemplateName());
-    template.setStage(StringUtils.isBlank(templateDto.getStage()) ? DEFAULT_STAGE
-        : templateDto.getStage());
+    template.setStage(normalizeTemplateStage(templateDto.getStage()));
     template.setDescription(templateDto.getDescription());
-    template.setStageList(normalizeStages(templateDto.getStageList()));
+    template.setStageList(normalizeStages(template.getTemplateId(), templateDto.getStageList()));
     Optional.ofNullable(authService.getUserDetail()).ifPresent(userDetail -> {
       template.setCreateUser(userDetail.getUserId());
       template.setCreateUserName(userDetail.getUserName());
@@ -120,13 +138,12 @@ public class PipelineTemplateService {
     if (StringUtils.isBlank(templateDto.getTemplateId())) {
       throw new ApiException(ErrorCode.NOT_FOUND_TEMPLATE);
     }
-    checkStage(templateDto.getStage(), TEMPLATE_STAGES);
     PipelineTemplateBO existTemplate = getTemplate(templateDto.getTemplateId());
     existTemplate.setTemplateName(templateDto.getTemplateName());
-    existTemplate.setStage(StringUtils.isBlank(templateDto.getStage()) ? DEFAULT_STAGE
-        : templateDto.getStage());
+    existTemplate.setStage(normalizeTemplateStage(templateDto.getStage()));
     existTemplate.setDescription(templateDto.getDescription());
-    existTemplate.setStageList(normalizeStages(templateDto.getStageList()));
+    existTemplate.setStageList(normalizeStages(existTemplate.getTemplateId(),
+        templateDto.getStageList()));
     return templateRepository.updateTemplate(existTemplate);
   }
 
@@ -136,53 +153,320 @@ public class PipelineTemplateService {
   }
 
   /**
-   * 复制模版到服务，生成该服务在指定阶段使用的流水线
+   * 复制开发模版到服务，生成该服务开发阶段可关联的新流水线；服务可保留多条开发流水线
    */
   @Transactional
   public String copyTemplate(String templateId, PipelineTemplateCopyDto copyDto) {
     if (StringUtils.isBlank(copyDto.getStage())) {
       throw new ApiException(ErrorCode.TEMPLATE_STAGE_INVALID);
     }
+    checkStage(copyDto.getStage(), TEMPLATE_STAGES);
+    if (!Objects.equals(PipelineBO.STAGE_DEV, copyDto.getStage())) {
+      throw new ApiException(ErrorCode.COPY_STAGE_INVALID);
+    }
     PipelineTemplateBO template = getTemplate(templateId);
-    checkStage(copyDto.getStage(), SERVICE_STAGES);
+    if (!Objects.equals(PipelineBO.STAGE_DEV, template.getStage())) {
+      throw new ApiException(ErrorCode.TEMPLATE_STAGE_MISMATCH);
+    }
     MicroserviceBO service = serviceRepository.queryServiceDetail(copyDto.getServiceId());
     if (Objects.isNull(service)) {
       throw new ApiException(ErrorCode.NOT_FOUND_SERVICE);
     }
+    if (isTemplateLinked(copyDto.getServiceId(), copyDto.getStage(), templateId)) {
+      throw new ApiException(ErrorCode.TEMPLATE_ALREADY_LINKED);
+    }
 
-    PipelineBO pipelineBO = new PipelineBO();
-    pipelineBO.setServiceId(copyDto.getServiceId());
-    pipelineBO.setPipelineName(buildPipelineName(copyDto.getPipelineName(), template,
-        copyDto.getStage()));
-    //阶段流水线只作为业务分类，不参与主流水线的发布队列语义
-    pipelineBO.setPipelineType(PipelineType.STAGE.getType());
-    pipelineBO.setExecuteType(1);
-    pipelineBO.setTemplateId(template.getTemplateId());
-    pipelineBO.setTemplateName(template.getTemplateName());
-    pipelineBO.setStageList(normalizeStages(template.getStageList()));
+    PipelineBO pipelineBO = buildServicePipeline(template, copyDto.getServiceId(),
+        copyDto.getStage(), copyDto.getPipelineName());
     String pipelineId = pipelineService.createPipelineFromTemplate(pipelineBO);
-
-    PipelineServiceBindingBO binding = new PipelineServiceBindingBO();
-    binding.setServiceId(copyDto.getServiceId());
-    binding.setStage(copyDto.getStage());
-    binding.setPipelineId(pipelineId);
-    //重新复制同阶段时节点参数指向的是旧流水线的 stageId / nodeId，必须清空
-    binding.setNodeParams(Collections.emptyList());
-    bindingRepository.saveBinding(binding);
+    saveBinding(copyDto.getServiceId(), copyDto.getStage(), pipelineId);
     templateRepository.increaseCopyCount(templateId);
     log.info("copy template templateId={} serviceId={} stage={} pipelineId={}", templateId,
         copyDto.getServiceId(), copyDto.getStage(), pipelineId);
     return pipelineId;
   }
 
+  /**
+   * 将模版应用为预发/生产流水线。
+   *
+   * <p>serviceId 为空时替换该阶段的全局默认流水线并重置所有跟随默认绑定的节点参数；
+   * serviceId 非空时为该应用生成专用流水线，同一应用同阶段只保留最新一条。</p>
+   */
+  @Transactional
+  public PipelineApplyResultDto applyTemplate(String templateId, PipelineTemplateApplyDto applyDto) {
+    if (StringUtils.isBlank(applyDto.getStage())
+        || !GLOBAL_STAGES.contains(applyDto.getStage())) {
+      throw new ApiException(ErrorCode.APPLY_STAGE_INVALID);
+    }
+    PipelineTemplateBO template = getTemplate(templateId);
+    if (!Objects.equals(template.getStage(), applyDto.getStage())) {
+      throw new ApiException(ErrorCode.TEMPLATE_STAGE_MISMATCH);
+    }
+
+    PipelineApplyResultDto result = new PipelineApplyResultDto();
+    if (StringUtils.isBlank(applyDto.getServiceId())) {
+      return applyGlobalPipeline(template, applyDto, result);
+    }
+    return applyServicePipeline(template, applyDto, result);
+  }
+
+  private PipelineApplyResultDto applyGlobalPipeline(PipelineTemplateBO template,
+      PipelineTemplateApplyDto applyDto, PipelineApplyResultDto result) {
+    String stage = applyDto.getStage();
+    int resetAffected = resetDefaultBindings(stage);
+    PipelineBO oldSystemPipeline = pipelineRepository.getSystemPipeline(stage);
+    if (Objects.nonNull(oldSystemPipeline)) {
+      pipelineService.deletePipelineCascade(oldSystemPipeline.getPipelineId());
+    }
+    PipelineBO pipelineBO = buildGlobalPipeline(template, stage, applyDto.getPipelineName());
+    String pipelineId = pipelineService.createPipelineFromTemplate(pipelineBO);
+    result.setPipelineId(pipelineId);
+    result.setResetAffected(resetAffected);
+    templateRepository.increaseCopyCount(template.getTemplateId());
+    log.info("apply template as global pipeline templateId={} stage={} pipelineId={} resetAffected={}",
+        template.getTemplateId(), stage, pipelineId, resetAffected);
+    return result;
+  }
+
+  private PipelineApplyResultDto applyServicePipeline(PipelineTemplateBO template,
+      PipelineTemplateApplyDto applyDto, PipelineApplyResultDto result) {
+    String serviceId = applyDto.getServiceId();
+    String stage = applyDto.getStage();
+    MicroserviceBO service = serviceRepository.queryServiceDetail(serviceId);
+    if (Objects.isNull(service)) {
+      throw new ApiException(ErrorCode.NOT_FOUND_SERVICE);
+    }
+    PipelineServiceBindingBO existBinding = bindingRepository.getBinding(serviceId, stage);
+    int resetAffected = Objects.nonNull(existBinding)
+        && CollectionUtils.isNotEmpty(existBinding.getNodeParams()) ? 1 : 0;
+    List<String> oldPipelineIds = collectServiceStagePipelineIds(serviceId, stage, existBinding);
+    for (String oldPipelineId : oldPipelineIds) {
+      pipelineService.deletePipelineCascade(oldPipelineId);
+    }
+    PipelineBO pipelineBO = buildServicePipeline(template, serviceId, stage,
+        applyDto.getPipelineName());
+    String pipelineId = pipelineService.createPipelineFromTemplate(pipelineBO);
+    saveBinding(serviceId, stage, pipelineId);
+    result.setPipelineId(pipelineId);
+    result.setResetAffected(resetAffected);
+    templateRepository.increaseCopyCount(template.getTemplateId());
+    log.info("apply template as dedicated pipeline templateId={} serviceId={} stage={} pipelineId={}",
+        template.getTemplateId(), serviceId, stage, pipelineId);
+    return result;
+  }
+
+  /**
+   * 删除某应用某阶段的专用流水线，重置为跟随全局默认流水线（所有应用共用）
+   */
+  @Transactional
+  public boolean removeServicePipeline(String serviceId, String stage) {
+    if (StringUtils.isBlank(stage) || !GLOBAL_STAGES.contains(stage)) {
+      throw new ApiException(ErrorCode.TEMPLATE_STAGE_INVALID);
+    }
+    MicroserviceBO service = serviceRepository.queryServiceDetail(serviceId);
+    if (Objects.isNull(service)) {
+      throw new ApiException(ErrorCode.NOT_FOUND_SERVICE);
+    }
+    PipelineServiceBindingBO existBinding = bindingRepository.getBinding(serviceId, stage);
+    List<String> oldPipelineIds = collectServiceStagePipelineIds(serviceId, stage, existBinding);
+    for (String oldPipelineId : oldPipelineIds) {
+      pipelineService.deletePipelineCascade(oldPipelineId);
+    }
+    return saveBinding(serviceId, stage, "");
+  }
+
+  /**
+   * 查询预发/生产阶段全局默认流水线配置情况，固定返回 staging/prod 两项
+   */
+  public List<PipelineSystemPipelineDto> listSystemPipelines() {
+    List<PipelineSystemPipelineDto> result = new ArrayList<>();
+    for (String stage : GLOBAL_STAGES) {
+      PipelineSystemPipelineDto dto = new PipelineSystemPipelineDto();
+      dto.setStage(stage);
+      dto.setScope(PipelineBO.SCOPE_SYSTEM);
+      PipelineBO pipeline = pipelineRepository.getSystemPipeline(stage);
+      if (Objects.nonNull(pipeline)) {
+        dto.setPipelineId(pipeline.getPipelineId());
+        dto.setPipelineName(pipeline.getPipelineName());
+        dto.setServiceId("");
+        dto.setTemplateId(pipeline.getTemplateId());
+        dto.setTemplateName(pipeline.getTemplateName());
+        dto.setStageCount(countStages(pipeline.getPipelineId()));
+        dto.setUpdateTime(pipeline.getUpdateTime());
+        dto.setScope(pipeline.getScope());
+      }
+      result.add(dto);
+    }
+    return result;
+  }
+
+  /**
+   * 查询应用专用流水线列表，只返回预发/生产阶段
+   */
+  public List<PipelineSystemPipelineDto> listServicePipelines(String stage, String serviceId) {
+    if (StringUtils.isBlank(stage) || !GLOBAL_STAGES.contains(stage)) {
+      throw new ApiException(ErrorCode.TEMPLATE_STAGE_INVALID);
+    }
+    List<PipelineBO> pipelines = pipelineRepository.listDedicatedPipelines(stage, serviceId);
+    if (CollectionUtils.isEmpty(pipelines)) {
+      return Collections.emptyList();
+    }
+    Map<String, String> serviceNameCache = new HashMap<>();
+    return pipelines.stream().map(pipeline -> {
+      PipelineSystemPipelineDto dto = new PipelineSystemPipelineDto();
+      dto.setStage(pipeline.getStage());
+      dto.setPipelineId(pipeline.getPipelineId());
+      dto.setPipelineName(pipeline.getPipelineName());
+      dto.setServiceId(pipeline.getServiceId());
+      dto.setServiceName(resolveServiceName(pipeline.getServiceId(), serviceNameCache));
+      dto.setTemplateId(pipeline.getTemplateId());
+      dto.setTemplateName(pipeline.getTemplateName());
+      dto.setStageCount(countStages(pipeline.getPipelineId()));
+      dto.setUpdateTime(pipeline.getUpdateTime());
+      dto.setScope(pipeline.getScope());
+      return dto;
+    }).collect(Collectors.toList());
+  }
+
+  private String resolveServiceName(String serviceId, Map<String, String> cache) {
+    if (StringUtils.isBlank(serviceId)) {
+      return "";
+    }
+    if (cache.containsKey(serviceId)) {
+      return cache.get(serviceId);
+    }
+    MicroserviceBO service = serviceRepository.queryServiceDetail(serviceId);
+    String serviceName = Objects.isNull(service) ? serviceId : service.getServiceName();
+    cache.put(serviceId, serviceName);
+    return serviceName;
+  }
+
+  private int countStages(String pipelineId) {
+    List<PipelineStageBO> stages = pipelineStageRepository.sortPipelineNodes(pipelineId);
+    return CollectionUtils.isEmpty(stages) ? 0 : stages.size();
+  }
+
+  /**
+   * 全局流水线替换前重置所有跟随默认绑定的节点参数，返回被重置参数的服务数量
+   */
+  private int resetDefaultBindings(String stage) {
+    List<PipelineServiceBindingBO> stageBindings = bindingRepository.getBindingsByStage(stage);
+    if (CollectionUtils.isEmpty(stageBindings)) {
+      return 0;
+    }
+    int resetAffected = 0;
+    for (PipelineServiceBindingBO binding : stageBindings) {
+      if (hasValidDedicatedPipeline(binding)) {
+        continue;
+      }
+      boolean hasParams = CollectionUtils.isNotEmpty(binding.getNodeParams());
+      if (StringUtils.isNotBlank(binding.getPipelineId()) || hasParams) {
+        saveBinding(binding.getServiceId(), stage, "");
+        if (hasParams) {
+          resetAffected++;
+        }
+      }
+    }
+    return resetAffected;
+  }
+
+  private boolean hasValidDedicatedPipeline(PipelineServiceBindingBO binding) {
+    if (StringUtils.isBlank(binding.getPipelineId())) {
+      return false;
+    }
+    PipelineBO bindingPipeline = pipelineRepository.getPipeline(binding.getPipelineId());
+    return isDedicatedStagePipeline(bindingPipeline, binding.getServiceId(), binding.getStage());
+  }
+
+  private boolean isDedicatedStagePipeline(PipelineBO pipeline, String serviceId, String stage) {
+    if (Objects.isNull(pipeline) || PipelineService.isSystemPipeline(pipeline)
+        || !Objects.equals(pipeline.getServiceId(), serviceId)) {
+      return false;
+    }
+    if (Objects.equals(pipeline.getStage(), stage)) {
+      return true;
+    }
+    //兼容旧数据：旧逻辑复制到阶段时未写 pipeline.stage，但会记录来源模版
+    return StringUtils.isBlank(pipeline.getStage())
+        && StringUtils.isNotBlank(pipeline.getTemplateId());
+  }
+
+  private List<String> collectServiceStagePipelineIds(String serviceId, String stage,
+      PipelineServiceBindingBO existBinding) {
+    List<String> pipelineIds = pipelineRepository.getServiceStagePipelines(serviceId, stage).stream()
+        .map(PipelineBO::getPipelineId).collect(Collectors.toList());
+    if (Objects.nonNull(existBinding) && StringUtils.isNotBlank(existBinding.getPipelineId())
+        && !pipelineIds.contains(existBinding.getPipelineId())) {
+      PipelineBO bindingPipeline = pipelineRepository.getPipeline(existBinding.getPipelineId());
+      if (isDedicatedStagePipeline(bindingPipeline, serviceId, stage)) {
+        pipelineIds.add(existBinding.getPipelineId());
+      }
+    }
+    return pipelineIds;
+  }
+
+  /**
+   * 同一服务同一阶段已基于该模版创建过流水线时不可重复关联
+   */
+  private boolean isTemplateLinked(String serviceId, String stage, String templateId) {
+    List<PipelineBO> existing = pipelineRepository.getServiceStagePipelines(serviceId, stage);
+    return existing.stream()
+        .anyMatch(pipeline -> Objects.equals(templateId, pipeline.getTemplateId()));
+  }
+
+  private boolean saveBinding(String serviceId, String stage, String pipelineId) {
+    PipelineServiceBindingBO binding = new PipelineServiceBindingBO();
+    binding.setServiceId(serviceId);
+    binding.setStage(stage);
+    binding.setPipelineId(pipelineId);
+    binding.setNodeParams(Collections.emptyList());
+    return bindingRepository.saveBinding(binding);
+  }
+
+  private PipelineBO buildGlobalPipeline(PipelineTemplateBO template, String stage,
+      String pipelineName) {
+    PipelineBO pipelineBO = buildStagePipeline(template, stage, pipelineName);
+    pipelineBO.setServiceId("");
+    pipelineBO.setScope(PipelineBO.SCOPE_SYSTEM);
+    return pipelineBO;
+  }
+
+  private PipelineBO buildServicePipeline(PipelineTemplateBO template, String serviceId,
+      String stage, String pipelineName) {
+    PipelineBO pipelineBO = buildStagePipeline(template, stage, pipelineName);
+    pipelineBO.setServiceId(serviceId);
+    pipelineBO.setScope(PipelineBO.SCOPE_SERVICE);
+    return pipelineBO;
+  }
+
+  private PipelineBO buildStagePipeline(PipelineTemplateBO template, String stage,
+      String pipelineName) {
+    PipelineBO pipelineBO = new PipelineBO();
+    pipelineBO.setStage(stage);
+    pipelineBO.setPipelineName(buildPipelineName(pipelineName, template, stage));
+    //阶段流水线只作为业务分类，不参与主流水线的发布队列语义
+    pipelineBO.setPipelineType(PipelineType.STAGE.getType());
+    pipelineBO.setExecuteType(1);
+    pipelineBO.setTemplateId(template.getTemplateId());
+    pipelineBO.setTemplateName(template.getTemplateName());
+    pipelineBO.setStageList(normalizeStages(template.getTemplateId(), template.getStageList()));
+    return pipelineBO;
+  }
+
   private String buildPipelineName(String pipelineName, PipelineTemplateBO template, String stage) {
     if (StringUtils.isNotBlank(pipelineName)) {
       return pipelineName;
     }
-    if (Objects.equals(stage, COMMON_STAGE)) {
-      return template.getTemplateName();
-    }
     return template.getTemplateName() + "-" + stage;
+  }
+
+  private String normalizeTemplateStage(String stage) {
+    if (StringUtils.isBlank(stage)) {
+      return DEFAULT_STAGE;
+    }
+    String normalized = LEGACY_COMMON_STAGE.equals(stage) ? DEFAULT_STAGE : stage;
+    checkStage(normalized, TEMPLATE_STAGES);
+    return normalized;
   }
 
   private void checkStage(String stage, List<String> allowStages) {
@@ -195,21 +479,33 @@ public class PipelineTemplateService {
   }
 
   /**
-   * 深拷贝编排，避免模版对象与流水线对象共享引用；同时清空跨服务失效的资源参数
+   * 深拷贝编排并保证模版内部引用一致：stage.pipelineId / node.pipelineId 指向模版自身，
+   * node.stageId 指向所属阶段；缺失的 stageId/nodeId 生成稳定ID；同时清空跨服务失效的资源参数
    */
-  private List<PipelineStageBO> normalizeStages(List<PipelineStageBO> stageList) {
+  private List<PipelineStageBO> normalizeStages(String ownerId, List<PipelineStageBO> stageList) {
     if (CollectionUtils.isEmpty(stageList)) {
       return new ArrayList<>();
     }
     List<PipelineStageBO> stages = ContractJson.readList(ContractJson.write(stageList),
         PipelineStageBO.class);
     stages.forEach(stage -> {
+      if (StringUtils.isBlank(stage.getStageId())) {
+        stage.setStageId(uniqueIdService.getUniqueId());
+      }
+      stage.setPipelineId(ownerId);
       if (Objects.isNull(stage.getNodes())) {
         stage.setNodes(new ArrayList<>());
         return;
       }
-      stage.getNodes().forEach(node -> Optional.ofNullable(node.getConfigDetail())
-          .map(ConfigDetail::getParamList).ifPresent(this::removeServiceResourceParams));
+      stage.getNodes().forEach(node -> {
+        if (StringUtils.isBlank(node.getNodeId())) {
+          node.setNodeId(uniqueIdService.getUniqueId());
+        }
+        node.setPipelineId(ownerId);
+        node.setStageId(stage.getStageId());
+        Optional.ofNullable(node.getConfigDetail())
+            .map(ConfigDetail::getParamList).ifPresent(this::removeServiceResourceParams);
+      });
     });
     return stages;
   }

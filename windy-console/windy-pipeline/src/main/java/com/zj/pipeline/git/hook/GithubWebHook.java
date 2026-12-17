@@ -1,7 +1,7 @@
 package com.zj.pipeline.git.hook;
 
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.repository.pipeline.IBindBranchQueryRepository;
 import com.zj.domain.repository.pipeline.ISystemConfigQueryRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;

@@ -1,12 +1,12 @@
 package com.zj.pipeline.git;
 
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.common.adapter.git.IGitRepositoryHandler;
-import com.zj.contract.pipeline.ServiceConfig;
-import com.zj.contract.pipeline.ServiceContext;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.interaction.git.IGitRepositoryHandler;
+import com.zj.contract.model.pipeline.ServiceConfig;
+import com.zj.contract.model.pipeline.ServiceContext;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
 import com.zj.domain.repository.pipeline.ISystemConfigQueryRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;

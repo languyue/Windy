@@ -1,21 +1,21 @@
 package com.zj.pipeline.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Assert;
-import com.zj.common.adapter.git.CommitMessage;
-import com.zj.common.adapter.git.IGitRepositoryHandler;
-import com.zj.contract.port.IMasterCommand;
-import com.zj.contract.port.IMasterApi;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.PipelineDispatchResult;
-import com.zj.contract.dispatch.StopDispatch;
-import com.zj.contract.dispatch.StopDispatchResult;
-import com.zj.contract.enums.LogType;
-import com.zj.contract.enums.PipelineTriggerType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.git.CommitMessage;
+import com.zj.contract.interaction.git.IGitRepositoryHandler;
+import com.zj.contract.rpc.IMasterCommand;
+import com.zj.contract.rpc.IMasterApi;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.PipelineDispatchResult;
+import com.zj.contract.model.dispatch.StopDispatch;
+import com.zj.contract.model.dispatch.StopDispatchResult;
+import com.zj.contract.support.enums.LogType;
+import com.zj.contract.support.enums.PipelineTriggerType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
@@ -95,6 +95,7 @@ public class PipelineService {
         if (Objects.isNull(oldPipeline)) {
             throw new ApiException(ErrorCode.NOT_FOUND_PIPELINE);
         }
+        checkPipelineMutable(oldPipeline);
 
         PipelineBO pipelineBO = OrikaUtil.convert(pipelineDto, PipelineBO.class);
         boolean result = pipelineRepository.updatePipeline(pipelineBO);
@@ -178,8 +179,16 @@ public class PipelineService {
 
     @Transactional
     public Boolean deletePipeline(String serviceId, String pipelineId) {
+        checkPipelineAndService(serviceId, pipelineId);
+        return deletePipelineCascade(pipelineId);
+    }
+
+    /**
+     * 级联删除流水线及其阶段、节点、绑定与执行历史，供手工删除与模版应用替换旧流水线复用
+     */
+    @Transactional
+    public boolean deletePipelineCascade(String pipelineId) {
         try {
-            checkPipelineAndService(serviceId, pipelineId);
             boolean deleteHistory = pipelineHistoryService.deleteByPipelineId(pipelineId);
             List<String> nodeIds = pipelineNodeService.getPipelineNodes(pipelineId).stream().map(PipelineNodeBO::getNodeId).collect(Collectors.toList());
             boolean deleteRecord = masterCommand.deleteNodeRecords(nodeIds);
@@ -190,8 +199,10 @@ public class PipelineService {
             log.info("delete stage and node result stage = {} node={} bind={} deleteHistory={} deleteRecord={} deleteBinding={}",
                     deleteStage, deleteNode, deleteBind, deleteHistory, deleteRecord, deleteBinding);
             return pipelineRepository.deletePipeline(pipelineId);
+        } catch (ApiException e) {
+            throw e;
         } catch (Exception e) {
-            log.info("delete pipeline error serviceId={} pipelineId={}", serviceId, pipelineId, e);
+            log.info("delete pipeline error pipelineId={}", pipelineId, e);
             throw new ApiException(ErrorCode.DELETE_PIPELINE_ERROR);
         }
     }
@@ -205,10 +216,34 @@ public class PipelineService {
             throw new ApiException(ErrorCode.PIPELINE_NOT_BIND);
         }
 
+        checkPipelineMutable(pipeline);
+
         if (!Objects.equals(pipeline.getServiceId(), serviceId)) {
             log.info("pipeline not belong service pipelineId={} serviceId={}", pipelineId, serviceId);
             throw new ApiException(ErrorCode.PIPELINE_NOT_BELONG_SERVICE);
         }
+    }
+
+    private void checkPipelineMutable(PipelineBO pipeline) {
+        if (isSystemPipeline(pipeline) || isGlobalStage(pipeline.getStage())) {
+            throw new ApiException(ErrorCode.SYSTEM_PIPELINE_LOCKED);
+        }
+    }
+
+    /**
+     * 是否为全局共享的系统流水线（预发/生产默认流水线，serviceId 为空）
+     */
+    public static boolean isSystemPipeline(PipelineBO pipeline) {
+        return Objects.nonNull(pipeline)
+                && Objects.equals(PipelineBO.SCOPE_SYSTEM, pipeline.getScope());
+    }
+
+    /**
+     * 是否为预发/生产阶段
+     */
+    public static boolean isGlobalStage(String stage) {
+        return Objects.equals(PipelineBO.STAGE_STAGING, stage)
+                || Objects.equals(PipelineBO.STAGE_PROD, stage);
     }
 
     @Transactional
@@ -227,7 +262,14 @@ public class PipelineService {
 
     private String doCreatePipeline(PipelineBO pipelineBO) {
         String serviceId = pipelineBO.getServiceId();
-        MicroserviceBO serviceDetail = checkService(serviceId);
+        MicroserviceBO serviceDetail = StringUtils.isNotBlank(serviceId) ? checkService(serviceId) : null;
+        if (StringUtils.isBlank(pipelineBO.getScope())) {
+            pipelineBO.setScope(PipelineBO.SCOPE_SERVICE);
+        }
+        if (Objects.equals(pipelineBO.getPipelineType(), PipelineType.PUBLISH.getType())
+                && Objects.isNull(serviceDetail)) {
+            throw new ApiException(ErrorCode.NOT_FOUND_SERVICE);
+        }
 
         checkPublishPipelineExist(pipelineBO);
 
@@ -324,7 +366,10 @@ public class PipelineService {
             throw new ApiException(ErrorCode.NOT_FIND_PIPELINE);
         }
 
-        PipelineHistoryBO latestHistory = pipelineHistoryService.getLatestPipelineHistory(pipeline.getServiceId(), pipeline.getPipelineId());
+        PipelineExecuteDto request = Objects.isNull(executeDto) ? new PipelineExecuteDto() : executeDto;
+        String serviceId = resolveExecuteServiceId(pipeline, request);
+        PipelineHistoryBO latestHistory = pipelineHistoryService.getLatestPipelineHistory(serviceId,
+                pipeline.getPipelineId());
         if (Objects.nonNull(latestHistory) && Objects.equals(latestHistory.getPipelineStatus(),
                 ProcessStatus.RUNNING.getType())) {
             log.info("pipeline is running , can not run again={}", pipeline.getPipelineId());
@@ -335,11 +380,10 @@ public class PipelineService {
         dispatchTaskModel.setSourceIds(Collections.singletonList(pipelineId));
         dispatchTaskModel.setSourceName(pipeline.getPipelineName());
         dispatchTaskModel.setTriggerType(PipelineTriggerType.MANUAL.getType());
-        if (Objects.nonNull(executeDto)) {
-            dispatchTaskModel.setBranch(executeDto.getBranch());
-            dispatchTaskModel.setParamList(executeDto.getParamList());
-            fillCommitInfo(dispatchTaskModel, pipeline.getServiceId(), executeDto.getBranch());
-        }
+        dispatchTaskModel.setServiceId(serviceId);
+        dispatchTaskModel.setBranch(request.getBranch());
+        dispatchTaskModel.setParamList(request.getParamList());
+        fillCommitInfo(dispatchTaskModel, serviceId, request.getBranch());
         PipelineDispatchResult dispatchResult = masterInvoker.startPipelineTask(dispatchTaskModel);
         if (!dispatchResult.accepted()) {
             log.info("execute pipeline error pipelineId={} message={}", pipelineId,
@@ -347,6 +391,31 @@ public class PipelineService {
             throw new ApiException(ErrorCode.RUN_PIPELINE_ERROR);
         }
         return dispatchResult.getHistoryId();
+    }
+
+    /**
+     * 解析本次运行归属的服务：系统共享流水线由请求显式指定服务，且该服务不能已有同阶段专用流水线
+     */
+    private String resolveExecuteServiceId(PipelineBO pipeline, PipelineExecuteDto executeDto) {
+        if (!isSystemPipeline(pipeline)) {
+            String serviceId = pipeline.getServiceId();
+            if (StringUtils.isNotBlank(executeDto.getServiceId())
+                    && !Objects.equals(executeDto.getServiceId(), serviceId)) {
+                throw new ApiException(ErrorCode.PIPELINE_NOT_BELONG_SERVICE);
+            }
+            return serviceId;
+        }
+        String serviceId = executeDto.getServiceId();
+        if (StringUtils.isBlank(serviceId)) {
+            throw new ApiException(ErrorCode.PIPELINE_SERVICE_REQUIRED);
+        }
+        checkService(serviceId);
+        List<PipelineBO> dedicatedPipelines = pipelineRepository.getServiceStagePipelines(serviceId,
+                pipeline.getStage());
+        if (CollectionUtils.isNotEmpty(dedicatedPipelines)) {
+            throw new ApiException(ErrorCode.SERVICE_DEDICATED_PIPELINE_EXIST);
+        }
+        return serviceId;
     }
 
     /**

@@ -1,7 +1,7 @@
 package com.zj.pipeline.service;
 
-import com.zj.contract.rpc.PageSize;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
 import com.zj.domain.repository.pipeline.IPipelineActionCommandRepository;
 import java.util.List;

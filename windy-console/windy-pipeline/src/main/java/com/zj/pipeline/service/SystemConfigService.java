@@ -1,11 +1,11 @@
 package com.zj.pipeline.service;
 
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.contract.port.IClientInvoker;
-import com.zj.contract.port.IMasterApi;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.rpc.ClientCollectDto;
-import com.zj.contract.rpc.MasterCollectDto;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.rpc.IClientInvoker;
+import com.zj.contract.rpc.IMasterApi;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.model.rpc.ClientCollectDto;
+import com.zj.contract.model.rpc.MasterCollectDto;
 import com.zj.domain.entity.bo.pipeline.SystemConfigBO;
 import com.zj.domain.entity.vo.DefaultPipelineVo;
 import com.zj.domain.entity.vo.ImageRepositoryVo;

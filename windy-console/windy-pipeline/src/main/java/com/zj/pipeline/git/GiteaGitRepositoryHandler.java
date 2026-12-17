@@ -1,11 +1,11 @@
 package com.zj.pipeline.git;
 
 import com.zj.common.enums.GitType;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.contract.json.ContractJson;
-import com.zj.common.adapter.git.IGitRepositoryHandler;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.support.json.ContractJson;
+import com.zj.contract.interaction.git.IGitRepositoryHandler;
 import com.zj.pipeline.entity.vo.BranchInfo;
 import com.zj.pipeline.entity.vo.CreateBranchVo;
 import com.zj.pipeline.entity.vo.GiteaRepositoryVo;

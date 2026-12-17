@@ -1,6 +1,6 @@
 package com.zj.pipeline.service;
 
-import com.zj.common.entity.event.CodeChangePublishedEvent;
+import com.zj.contract.event.CodeChangePublishedEvent;
 import com.zj.contract.event.PipelineFinishedEvent;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
 import com.zj.domain.entity.bo.pipeline.PublishBindBO;

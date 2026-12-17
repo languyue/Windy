@@ -1,15 +1,15 @@
 package com.zj.pipeline.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Assert;
-import com.zj.contract.rpc.PageSize;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.common.adapter.git.IGitRepositoryHandler;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.interaction.git.IGitRepositoryHandler;
+import com.zj.common.id.UniqueIdService;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.common.port.relation.IRelationTargetReader;
-import com.zj.common.port.relation.RelationTargetView;
+import com.zj.contract.interaction.relation.IRelationTargetReader;
+import com.zj.contract.interaction.relation.RelationTargetView;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;

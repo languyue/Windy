@@ -1,11 +1,11 @@
 package com.zj.pipeline.service;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.contract.port.IMasterCommand;
-import com.zj.contract.rpc.command.ApproveCommand;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.rpc.IMasterCommand;
+import com.zj.contract.model.rpc.command.ApproveCommand;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.pipeline.INodeRecordQueryRepository;
 import java.util.List;
