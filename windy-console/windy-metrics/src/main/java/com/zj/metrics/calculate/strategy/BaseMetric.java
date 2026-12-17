@@ -1,6 +1,6 @@
 package com.zj.metrics.calculate.strategy;
 
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.metric.MetricResultBO;
 import com.zj.domain.entity.enums.DimensionType;
 import com.zj.domain.repository.metric.IMetricResultCommandRepository;

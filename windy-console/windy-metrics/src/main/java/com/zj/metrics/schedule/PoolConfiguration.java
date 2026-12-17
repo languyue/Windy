@@ -1,6 +1,6 @@
 package com.zj.metrics.schedule;
 
-import com.zj.common.adapter.pool.WindyThreadPool;
+import com.zj.common.concurrent.WindyThreadPool;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
