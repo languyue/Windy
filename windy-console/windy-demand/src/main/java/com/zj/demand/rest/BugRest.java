@@ -1,8 +1,10 @@
 package com.zj.demand.rest;
 
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.demand.entity.BugDetailDto;
 import com.zj.demand.entity.BugDto;
 import com.zj.demand.service.BugService;
@@ -33,16 +35,19 @@ public class BugRest {
     }
 
     @PostMapping("/bugs")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<BugDto> createBug(@Validated @RequestBody BugDto bugDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.createBug(bugDto));
     }
 
     @PutMapping("/bug")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<Boolean> updateBug(@Validated({Default.class, Update.class}) @RequestBody BugDto bugDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.updateBug(bugDto));
     }
 
     @GetMapping("/bugs")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<PageSize<BugBO>> getBugPage(@RequestParam(value = "page", defaultValue = "1") Integer page,
                                                     @RequestParam(value = "size", defaultValue = "10") Integer size,
                                                     @RequestParam(value = "name", required = false) String name,
@@ -56,31 +61,37 @@ public class BugRest {
     }
 
     @GetMapping("/bug/tags")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<BusinessStatusBO>> getBugTags() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.getBugTags());
     }
 
     @GetMapping("/bugs/{bugId}")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<BugDetailDto> getBug(@PathVariable("bugId") String bugId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.getBug(bugId));
     }
 
     @GetMapping("/iterations/{iterationId}/bugs")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<BugBO>> getIterationBugs(@PathVariable("iterationId") String iterationId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.getIterationBugs(iterationId));
     }
 
     @GetMapping("/bug/statuses")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<BusinessStatusBO>> getBugStatuses() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.getBugStatuses());
     }
 
     @DeleteMapping("/bugs/{bugId}")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<Boolean> deleteBug(@PathVariable("bugId") String bugId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.deleteBug(bugId));
     }
 
     @GetMapping("/user/bugs")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<PageSize<BugBO>> getUserRelatedBugs(@RequestParam(value = "page", defaultValue = "1") Integer page,
                                                             @RequestParam(value = "size", defaultValue = "10") Integer size,
                                                             @RequestParam(value = "status", required = false) Integer status,

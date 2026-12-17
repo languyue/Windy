@@ -29,4 +29,9 @@ public class SpaceMemberDto {
      * 用户昵称
      */
     private String nickName;
+
+    /**
+     * 是否空间管理员（空间创建者）
+     */
+    private Boolean admin;
 }

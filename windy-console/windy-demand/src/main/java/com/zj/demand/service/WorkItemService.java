@@ -1,9 +1,9 @@
 package com.zj.demand.service;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.demand.entity.BatchWorkItemDeleteDto;
 import com.zj.demand.entity.BatchWorkItemStatusDto;
 import com.zj.demand.entity.WorkItemCountDto;
@@ -18,7 +18,9 @@ import com.zj.domain.entity.bo.demand.IterationBO;
 import com.zj.domain.entity.bo.demand.SpaceBO;
 import com.zj.domain.entity.bo.demand.WorkItemQueryBO;
 import com.zj.domain.entity.enums.BugStatus;
+import com.zj.domain.entity.enums.BusinessStatusType;
 import com.zj.domain.entity.enums.DemandStatus;
+import com.zj.domain.entity.enums.StatusAction;
 import com.zj.domain.entity.enums.WorkItemScope;
 import com.zj.domain.entity.enums.WorkItemType;
 import com.zj.domain.repository.auth.IUserQueryRepository;
@@ -27,6 +29,8 @@ import com.zj.domain.repository.demand.IBusinessStatusQueryRepository;
 import com.zj.domain.repository.demand.IDemandCommandRepository;
 import com.zj.domain.repository.demand.ISpaceQueryRepository;
 import com.zj.domain.repository.demand.IterationQueryRepository;
+import com.zj.domain.service.demand.BusinessStatusDomainService;
+import com.zj.domain.service.demand.StatusTransitionDomainService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -83,14 +87,22 @@ public class WorkItemService {
     private final IBusinessStatusQueryRepository businessStatusRepository;
     private final IUserQueryRepository userRepository;
     private final IAuthService authService;
+    private final SpaceAccessService spaceAccessService;
     private final DemandService demandService;
     private final BugService bugService;
+    private final IterationService iterationService;
+    private final BusinessStatusDomainService businessStatusDomainService;
+    private final StatusTransitionDomainService statusTransitionDomainService;
 
     public WorkItemService(IDemandCommandRepository demandRepository, IBugCommandRepository bugRepository,
                            ISpaceQueryRepository spaceRepository, IterationQueryRepository iterationRepository,
                            IBusinessStatusQueryRepository businessStatusRepository,
                            IUserQueryRepository userRepository, IAuthService authService,
-                           DemandService demandService, BugService bugService) {
+                           DemandService demandService, BugService bugService,
+                           IterationService iterationService,
+                           BusinessStatusDomainService businessStatusDomainService,
+                           StatusTransitionDomainService statusTransitionDomainService,
+                           SpaceAccessService spaceAccessService) {
         this.demandRepository = demandRepository;
         this.bugRepository = bugRepository;
         this.spaceRepository = spaceRepository;
@@ -100,6 +112,10 @@ public class WorkItemService {
         this.authService = authService;
         this.demandService = demandService;
         this.bugService = bugService;
+        this.iterationService = iterationService;
+        this.businessStatusDomainService = businessStatusDomainService;
+        this.statusTransitionDomainService = statusTransitionDomainService;
+        this.spaceAccessService = spaceAccessService;
     }
 
     public PageSize<WorkItemDto> getWorkItems(WorkItemQueryDto queryDto) {
@@ -112,7 +128,15 @@ public class WorkItemService {
             return pageSize;
         }
         String currentUserId = authService.getCurrentUserId();
-        List<WorkItemDto> items = listWorkItems(type, buildQuery(queryDto, scope, currentUserId));
+        List<String> accessibleSpaceIds = spaceAccessService.getAccessibleSpaceIds(currentUserId);
+        if (accessibleSpaceIds.isEmpty() || (StringUtils.isNotBlank(queryDto.getSpaceId())
+                && !accessibleSpaceIds.contains(queryDto.getSpaceId()))) {
+            pageSize.setTotal(0);
+            pageSize.setData(new ArrayList<>());
+            return pageSize;
+        }
+        List<WorkItemDto> items = listWorkItems(type,
+                buildQuery(queryDto, scope, currentUserId, accessibleSpaceIds));
         enrich(items, type);
         Comparator<WorkItemDto> comparator = buildComparator(queryDto.getSortBy(), queryDto.getSortOrder());
         List<WorkItemDto> roots = buildTree(items, comparator);
@@ -134,8 +158,14 @@ public class WorkItemService {
     public WorkItemCountDto getCounts(String type, String spaceId) {
         WorkItemType workItemType = parseType(type);
         String currentUserId = authService.getCurrentUserId();
+        List<String> accessibleSpaceIds = spaceAccessService.getAccessibleSpaceIds(currentUserId);
+        if (accessibleSpaceIds.isEmpty() || (StringUtils.isNotBlank(spaceId)
+                && !accessibleSpaceIds.contains(spaceId))) {
+            return new WorkItemCountDto(0, 0, 0, 0);
+        }
         List<WorkItemDto> items = listWorkItems(workItemType, WorkItemQueryBO.builder()
-                .spaceId(spaceId).scope(WorkItemScope.ALL).currentUserId(currentUserId).build());
+                .spaceId(spaceId).spaceIds(accessibleSpaceIds).scope(WorkItemScope.ALL)
+                .currentUserId(currentUserId).build());
         int todo = 0;
         int done = 0;
         int created = 0;
@@ -162,7 +192,13 @@ public class WorkItemService {
             return Collections.emptyList();
         }
         String currentUserId = authService.getCurrentUserId();
-        List<WorkItemDto> items = listWorkItems(type, buildQuery(queryDto, scope, currentUserId));
+        List<String> accessibleSpaceIds = spaceAccessService.getAccessibleSpaceIds(currentUserId);
+        if (accessibleSpaceIds.isEmpty() || (StringUtils.isNotBlank(queryDto.getSpaceId())
+                && !accessibleSpaceIds.contains(queryDto.getSpaceId()))) {
+            return Collections.emptyList();
+        }
+        List<WorkItemDto> items = listWorkItems(type,
+                buildQuery(queryDto, scope, currentUserId, accessibleSpaceIds));
         enrich(items, type);
 
         String groupBy = StringUtils.defaultIfBlank(queryDto.getGroupBy(), GROUP_BY_SPACE);
@@ -181,7 +217,7 @@ public class WorkItemService {
     }
 
     /**
-     * 批量改状态：只校验状态值在对应业务字典中存在，行级权限与逐条状态机校验本期不做
+     * 批量改状态：应用层编排查询、字典校验与错误组装，终态与迁移规则由领域服务判定
      */
     @Transactional
     public Boolean batchUpdateStatus(BatchWorkItemStatusDto statusDto) {
@@ -190,16 +226,122 @@ public class WorkItemService {
             log.info("batch update status param invalid, type={}", statusDto.getType());
             throw new ApiException(ErrorCode.PARAM_VALIDATE_ERROR);
         }
-        BusinessStatusBO status = businessStatusRepository.getStatus(type.getStatusType(), statusDto.getStatus());
+        if (WorkItemType.STORY == type) {
+            return batchUpdateDemandStatus(statusDto.getIds(), statusDto.getStatus());
+        }
+        return batchUpdateBugStatus(statusDto.getIds(), statusDto.getStatus());
+    }
+
+    private boolean batchUpdateDemandStatus(List<String> demandIds, Integer targetStatus) {
+        BusinessStatusBO status = businessStatusRepository.getStatus(BusinessStatusType.DEMAND, targetStatus);
         if (Objects.isNull(status)) {
-            log.info("work item status not match dictionary, type={}, status={}", type.getValue(),
-                    statusDto.getStatus());
+            log.info("demand status not match dictionary, status={}", targetStatus);
             throw new ApiException(ErrorCode.PARAM_VALIDATE_ERROR);
         }
-        if (WorkItemType.STORY == type) {
-            return demandRepository.batchUpdateStatus(statusDto.getIds(), statusDto.getStatus());
+        List<String> distinctIds = distinctIds(demandIds);
+        if (CollectionUtils.isEmpty(distinctIds)) {
+            return demandRepository.batchUpdateStatus(demandIds, targetStatus);
         }
-        return bugRepository.batchUpdateStatus(statusDto.getIds(), statusDto.getStatus());
+        List<DemandBO> demands = demandRepository.getDemandsByIds(distinctIds);
+        assertAccessibleSpaceIds(demands.stream().map(DemandBO::getSpaceId).collect(Collectors.toList()));
+        List<String> unchangeableNames = demands.stream()
+                .filter(demand -> businessStatusDomainService.isUnchangeable(BusinessStatusType.DEMAND,
+                        demand.getStatus()))
+                .map(this::demandItemName)
+                .collect(Collectors.toList());
+        if (CollectionUtils.isNotEmpty(unchangeableNames)) {
+            log.info("demand status is unchangeable, names={}", unchangeableNames);
+            throw new ApiException(ErrorCode.WORK_ITEM_STATUS_UNCHANGEABLE_ERROR,
+                    String.join("、", unchangeableNames));
+        }
+        List<String> invalidTransitionNames = demands.stream()
+                .filter(demand -> Objects.nonNull(demand.getStatus())
+                        && !Objects.equals(demand.getStatus(), targetStatus)
+                        && !statusTransitionDomainService.canTransit(BusinessStatusType.DEMAND,
+                        demand.getStatus(), targetStatus, StatusAction.BATCH_UPDATE))
+                .map(this::demandItemName)
+                .collect(Collectors.toList());
+        if (CollectionUtils.isNotEmpty(invalidTransitionNames)) {
+            log.info("demand status transition not allowed, names={}", invalidTransitionNames);
+            throw new ApiException(ErrorCode.WORK_ITEM_STATUS_TRANSITION_ERROR,
+                    String.join("、", invalidTransitionNames));
+        }
+        boolean updated = demandRepository.batchUpdateStatus(demandIds, targetStatus);
+        if (updated) {
+            iterationService.autoStartIterations(BusinessStatusType.DEMAND, targetStatus,
+                    demands.stream().map(DemandBO::getIterationId).collect(Collectors.toList()));
+        }
+        return updated;
+    }
+
+    private boolean batchUpdateBugStatus(List<String> bugIds, Integer targetStatus) {
+        BusinessStatusBO status = businessStatusRepository.getStatus(BusinessStatusType.BUG, targetStatus);
+        if (Objects.isNull(status)) {
+            log.info("bug status not match dictionary, status={}", targetStatus);
+            throw new ApiException(ErrorCode.PARAM_VALIDATE_ERROR);
+        }
+        List<String> distinctIds = distinctIds(bugIds);
+        if (CollectionUtils.isEmpty(distinctIds)) {
+            return bugRepository.batchUpdateStatus(bugIds, targetStatus);
+        }
+        List<BugBO> bugs = bugRepository.getBugsByIds(distinctIds);
+        assertAccessibleSpaceIds(bugs.stream().map(BugBO::getSpaceId).collect(Collectors.toList()));
+        List<String> unchangeableNames = bugs.stream()
+                .filter(bug -> businessStatusDomainService.isUnchangeable(BusinessStatusType.BUG, bug.getStatus()))
+                .map(this::bugItemName)
+                .collect(Collectors.toList());
+        if (CollectionUtils.isNotEmpty(unchangeableNames)) {
+            log.info("bug status is unchangeable, names={}", unchangeableNames);
+            throw new ApiException(ErrorCode.WORK_ITEM_STATUS_UNCHANGEABLE_ERROR,
+                    String.join("、", unchangeableNames));
+        }
+        List<String> invalidTransitionNames = bugs.stream()
+                .filter(bug -> Objects.nonNull(bug.getStatus())
+                        && !Objects.equals(bug.getStatus(), targetStatus)
+                        && !statusTransitionDomainService.canTransit(BusinessStatusType.BUG,
+                        bug.getStatus(), targetStatus, StatusAction.BATCH_UPDATE))
+                .map(this::bugItemName)
+                .collect(Collectors.toList());
+        if (CollectionUtils.isNotEmpty(invalidTransitionNames)) {
+            log.info("bug status transition not allowed, names={}", invalidTransitionNames);
+            throw new ApiException(ErrorCode.WORK_ITEM_STATUS_TRANSITION_ERROR,
+                    String.join("、", invalidTransitionNames));
+        }
+        boolean updated = bugRepository.batchUpdateStatus(bugIds, targetStatus);
+        if (updated) {
+            iterationService.autoStartIterations(BusinessStatusType.BUG, targetStatus,
+                    bugs.stream().map(BugBO::getIterationId).collect(Collectors.toList()));
+        }
+        return updated;
+    }
+
+    private List<String> distinctIds(List<String> ids) {
+        if (CollectionUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        return ids.stream().filter(Objects::nonNull).map(String::trim).filter(id -> !id.isEmpty())
+                .distinct().collect(Collectors.toList());
+    }
+
+    private void assertAccessibleSpaceIds(List<String> spaceIds) {
+        List<String> accessibleSpaceIds = spaceAccessService.getAccessibleSpaceIds(
+                authService.getCurrentUserId());
+        boolean forbidden = spaceIds.stream().filter(StringUtils::isNotBlank)
+                .anyMatch(spaceId -> !accessibleSpaceIds.contains(spaceId));
+        if (forbidden) {
+            log.info("work item space not accessible, spaceIds={}", spaceIds);
+            throw new ApiException(ErrorCode.USER_NOT_HAVE_PERMISSION);
+        }
+    }
+
+    private String demandItemName(DemandBO demand) {
+        String name = demand.getDemandName();
+        return (Objects.isNull(name) || name.trim().isEmpty()) ? demand.getDemandId() : name;
+    }
+
+    private String bugItemName(BugBO bug) {
+        String name = bug.getBugName();
+        return (Objects.isNull(name) || name.trim().isEmpty()) ? bug.getBugId() : name;
     }
 
     /**
@@ -213,7 +355,16 @@ public class WorkItemService {
             throw new ApiException(ErrorCode.PARAM_VALIDATE_ERROR);
         }
         String currentUserId = authService.getCurrentUserId();
-        List<WorkItemDto> allItems = listWorkItems(type, WorkItemQueryBO.builder()
+        List<String> distinctIds = distinctIds(deleteDto.getIds());
+        if (WorkItemType.STORY == type) {
+            assertAccessibleSpaceIds(demandRepository.getDemandsByIds(distinctIds).stream()
+                    .map(DemandBO::getSpaceId).collect(Collectors.toList()));
+        } else {
+            assertAccessibleSpaceIds(bugRepository.getBugsByIds(distinctIds).stream()
+                    .map(BugBO::getSpaceId).collect(Collectors.toList()));
+        }
+        List<String> accessibleSpaceIds = spaceAccessService.getAccessibleSpaceIds(currentUserId);
+        List<WorkItemDto> allItems = listWorkItems(type, WorkItemQueryBO.builder().spaceIds(accessibleSpaceIds)
                 .scope(WorkItemScope.ALL).currentUserId(currentUserId).build());
         Map<String, WorkItemDto> itemMap = allItems.stream()
                 .collect(Collectors.toMap(WorkItemDto::getId, item -> item, (first, second) -> first));
@@ -237,8 +388,10 @@ public class WorkItemService {
         return bugRepository.queryWorkItems(query).stream().map(this::convertBug).collect(Collectors.toList());
     }
 
-    private WorkItemQueryBO buildQuery(WorkItemQueryDto queryDto, WorkItemScope scope, String currentUserId) {
-        return WorkItemQueryBO.builder().spaceId(queryDto.getSpaceId()).name(queryDto.getName())
+    private WorkItemQueryBO buildQuery(WorkItemQueryDto queryDto, WorkItemScope scope, String currentUserId,
+                                      List<String> spaceIds) {
+        return WorkItemQueryBO.builder().spaceId(queryDto.getSpaceId()).spaceIds(spaceIds)
+                .name(queryDto.getName())
                 .status(queryDto.getStatus()).level(queryDto.getLevel())
                 .createTimeStart(queryDto.getCreateTimeStart()).createTimeEnd(queryDto.getCreateTimeEnd())
                 .expectTimeStart(queryDto.getExpectTimeStart()).expectTimeEnd(queryDto.getExpectTimeEnd())

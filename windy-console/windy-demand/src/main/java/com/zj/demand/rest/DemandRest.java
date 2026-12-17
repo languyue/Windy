@@ -1,8 +1,10 @@
 package com.zj.demand.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.demand.entity.BusinessDictionaryDto;
 import com.zj.demand.entity.DemandDetailDto;
 import com.zj.demand.entity.DemandDto;
@@ -34,16 +36,19 @@ public class DemandRest {
     }
 
     @PostMapping("/demands")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<DemandBO> createDemand(@Validated(Create.class) @RequestBody DemandDto demandDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.createDemand(demandDto));
     }
 
     @PutMapping("/demand")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<Boolean> updateDemand(@Validated(Update.class) @RequestBody DemandDto demandDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.updateDemand(demandDto));
     }
 
     @GetMapping("/demands")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<PageSize<DemandBO>> getDemandPage(@RequestParam(value = "page", defaultValue = "1") Integer page,
                                                           @RequestParam(value = "size", defaultValue = "10") Integer size,
                                                           @RequestParam(value = "name", required = false) String name,
@@ -57,11 +62,13 @@ public class DemandRest {
     }
 
     @GetMapping("/iterations/{iterationId}/demands")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<DemandBO>> getIterationDemands(@PathVariable("iterationId") String iterationId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.getIterationDemands(iterationId));
     }
 
     @GetMapping("/user/demands")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<PageSize<DemandBO>> getUserDemands(@RequestParam(value = "page", defaultValue = "1") Integer page,
                                                            @RequestParam(value = "size", defaultValue = "10") Integer size,
                                                            @RequestParam(value = "status", required = false) Integer status,
@@ -70,26 +77,31 @@ public class DemandRest {
     }
 
     @GetMapping("/demand/tags")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<BusinessDictionaryDto>> getDemandTags() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.getDemandTags());
     }
 
     @GetMapping("/demand/statuses")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<BusinessDictionaryDto>> getDemandStatuses() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.getDemandStatuses());
     }
 
     @GetMapping("/demand/customer/values")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<BusinessDictionaryDto>> getCustomerValues() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.getCustomerValues());
     }
 
     @GetMapping("/demands/{demandId}")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<DemandDetailDto> getDemand(@PathVariable("demandId") String demandId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.getDemand(demandId));
     }
 
     @DeleteMapping("/demands/{demandId}")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<Boolean> deleteDemand(@PathVariable("demandId") String demandId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.deleteDemand(demandId));
     }

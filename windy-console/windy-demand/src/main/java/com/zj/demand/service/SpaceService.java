@@ -1,12 +1,13 @@
 package com.zj.demand.service;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.common.id.UniqueIdService;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.demand.entity.SpaceDto;
 import com.zj.demand.entity.SpaceMemberDto;
+import com.zj.demand.entity.SpaceMemberUnfinishedDto;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.DemandBO;
@@ -39,11 +40,12 @@ public class SpaceService {
     private final IterationQueryRepository iterationRepository;
     private final IMemberCommandRepository memberRepository;
     private final IAuthService authService;
+    private final SpaceAccessService spaceAccessService;
 
     public SpaceService(ISpaceCommandRepository spaceRepository, UniqueIdService uniqueIdService,
                         IDemandQueryRepository demandRepository, IBugQueryRepository bugRepository,
                         IterationQueryRepository iterationRepository, IMemberCommandRepository memberRepository,
-                        IAuthService authService) {
+                        IAuthService authService, SpaceAccessService spaceAccessService) {
         this.spaceRepository = spaceRepository;
         this.uniqueIdService = uniqueIdService;
         this.demandRepository = demandRepository;
@@ -51,10 +53,15 @@ public class SpaceService {
         this.iterationRepository = iterationRepository;
         this.memberRepository = memberRepository;
         this.authService = authService;
+        this.spaceAccessService = spaceAccessService;
     }
 
     public List<SpaceBO> getSpaceList() {
-        return spaceRepository.getSpaceList();
+        String currentUserId = authService.getCurrentUserId();
+        List<String> accessibleSpaceIds = spaceAccessService.getAccessibleSpaceIds(currentUserId);
+        List<SpaceBO> spaces = spaceRepository.getSpacesByIds(accessibleSpaceIds);
+        spaces.forEach(space -> space.setAdmin(spaceAccessService.isAdmin(space, currentUserId)));
+        return spaces;
     }
 
     @Transactional
@@ -67,6 +74,7 @@ public class SpaceService {
         if (Objects.nonNull(space)) {
             Boolean addResult = addSpaceMember(space.getSpaceId(), currentUserId);
             log.info("add default space member result={}", addResult);
+            space.setAdmin(true);
         }
         return space;
     }
@@ -77,6 +85,7 @@ public class SpaceService {
             log.info("space not exist = {}", spaceId);
             throw new ApiException(ErrorCode.SPACE_NOT_EXIST);
         }
+        spaceAccessService.assertAdmin(spaceId);
         SpaceBO spaceBO = OrikaUtil.convert(spaceDto, SpaceBO.class);
         spaceBO.setSpaceId(spaceId);
         return spaceRepository.updateSpace(spaceBO);
@@ -84,6 +93,13 @@ public class SpaceService {
 
     @Transactional
     public boolean deleteSpace(String spaceId) {
+        SpaceBO space = spaceRepository.getSpace(spaceId);
+        if (Objects.isNull(space)) {
+            log.info("space not exist = {}", spaceId);
+            throw new ApiException(ErrorCode.SPACE_NOT_EXIST);
+        }
+        spaceAccessService.assertAdmin(spaceId);
+
         List<IterationBO> spaceIterationList = iterationRepository.getSpaceNotHandleIterations(spaceId);
         if (CollectionUtils.isNotEmpty(spaceIterationList)) {
             log.info("space has iterations can not delete spaceId={}", spaceId);
@@ -107,10 +123,27 @@ public class SpaceService {
     }
 
     public SpaceBO getSpace(String spaceId) {
-        return spaceRepository.getSpace(spaceId);
+        SpaceBO space = spaceRepository.getSpace(spaceId);
+        if (Objects.isNull(space)) {
+            log.info("space not exist = {}", spaceId);
+            throw new ApiException(ErrorCode.SPACE_NOT_EXIST);
+        }
+        String currentUserId = authService.getCurrentUserId();
+        if (!spaceAccessService.isMember(spaceId, currentUserId)) {
+            log.info("user can not access space, spaceId={}, userId={}", spaceId, currentUserId);
+            throw new ApiException(ErrorCode.USER_NOT_HAVE_PERMISSION);
+        }
+        space.setAdmin(spaceAccessService.isAdmin(space, currentUserId));
+        return space;
     }
 
     public List<SpaceMemberDto> querySpaceMembers(String spaceId) {
+        SpaceBO space = spaceRepository.getSpace(spaceId);
+        if (Objects.isNull(space)) {
+            log.info("space not exist = {}", spaceId);
+            throw new ApiException(ErrorCode.SPACE_NOT_EXIST);
+        }
+        spaceAccessService.assertMember(spaceId);
         List<UserBO> users = memberRepository.getResourceUserMembers(spaceId, MemberType.SPACE_MEMBER.getType());
         return users.stream().map(user -> {
             SpaceMemberDto memberDto = new SpaceMemberDto();
@@ -118,11 +151,13 @@ public class SpaceService {
             memberDto.setUserId(user.getUserId());
             memberDto.setUserName(user.getUserName());
             memberDto.setNickName(user.getNickName());
+            memberDto.setAdmin(Objects.equals(user.getUserId(), space.getUserId()));
             return memberDto;
         }).collect(Collectors.toList());
     }
 
     public Boolean addSpaceMember(String spaceId, String userId) {
+        spaceAccessService.assertAdmin(spaceId);
         ResourceMemberBO resourceMemberBO = new ResourceMemberBO();
         resourceMemberBO.setResourceId(spaceId);
         resourceMemberBO.setRelationId(userId);
@@ -130,7 +165,45 @@ public class SpaceService {
         return memberRepository.addResourceMember(resourceMemberBO);
     }
 
+    public SpaceMemberUnfinishedDto queryMemberUnfinishedWorkItems(String spaceId, String userId) {
+        SpaceBO space = spaceRepository.getSpace(spaceId);
+        if (Objects.isNull(space)) {
+            log.info("space not exist = {}", spaceId);
+            throw new ApiException(ErrorCode.SPACE_NOT_EXIST);
+        }
+        spaceAccessService.assertAdmin(spaceId);
+        return buildMemberUnfinished(spaceId, userId);
+    }
+
     public Boolean deleteSpaceMember(String spaceId, String userId) {
+        return deleteSpaceMember(spaceId, userId, false);
+    }
+
+    public Boolean deleteSpaceMember(String spaceId, String userId, boolean force) {
+        spaceAccessService.assertAdmin(spaceId);
+        SpaceBO space = spaceRepository.getSpace(spaceId);
+        if (Objects.nonNull(space) && Objects.equals(space.getUserId(), userId)) {
+            log.info("can not remove space creator, spaceId={}, userId={}", spaceId, userId);
+            throw new ApiException(ErrorCode.SPACE_CREATOR_CANNOT_REMOVE);
+        }
+        if (!force) {
+            SpaceMemberUnfinishedDto unfinished = buildMemberUnfinished(spaceId, userId);
+            if (unfinished.getDemandCount() > 0 || unfinished.getBugCount() > 0) {
+                log.info("member has unfinished work items, spaceId={}, userId={}, demandCount={}, bugCount={}",
+                        spaceId, userId, unfinished.getDemandCount(), unfinished.getBugCount());
+                throw new ApiException(ErrorCode.SPACE_MEMBER_HAS_UNFINISHED_WORK_ITEM);
+            }
+        }
         return memberRepository.deleteResourceMember(spaceId, userId, MemberType.SPACE_MEMBER);
+    }
+
+    private SpaceMemberUnfinishedDto buildMemberUnfinished(String spaceId, String userId) {
+        List<DemandBO> demands = demandRepository.getSpaceUserNotHandleDemands(spaceId, userId);
+        List<BugBO> bugs = bugRepository.getSpaceUserNotHandleBugs(spaceId, userId);
+        SpaceMemberUnfinishedDto unfinished = new SpaceMemberUnfinishedDto();
+        unfinished.setUserId(userId);
+        unfinished.setDemandCount(CollectionUtils.size(demands));
+        unfinished.setBugCount(CollectionUtils.size(bugs));
+        return unfinished;
     }
 }

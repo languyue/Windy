@@ -1,7 +1,7 @@
 package com.zj.demand.adapter;
 
-import com.zj.common.port.relation.IRelationTargetReader;
-import com.zj.common.port.relation.RelationTargetView;
+import com.zj.contract.interaction.relation.IRelationTargetReader;
+import com.zj.contract.interaction.relation.RelationTargetView;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.DemandBO;
 import com.zj.domain.entity.bo.demand.WorkTaskBO;

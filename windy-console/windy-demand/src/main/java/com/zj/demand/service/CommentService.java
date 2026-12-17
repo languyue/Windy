@@ -1,8 +1,8 @@
 package com.zj.demand.service;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.adapter.auth.UserDetail;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.interaction.auth.UserDetail;
+import com.zj.common.id.UniqueIdService;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.demand.entity.CommentDto;
 import com.zj.domain.entity.bo.demand.CommentBO;
