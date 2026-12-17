@@ -1,21 +1,21 @@
 package com.zj.arch;
 
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.contract.dispatch.PipelineDispatchResult;
-import com.zj.contract.enums.DispatchStatus;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.model.dispatch.PipelineDispatchResult;
+import com.zj.contract.support.enums.DispatchStatus;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.contract.event.payload.NodeRecordPayload;
-import com.zj.contract.feature.ExecutorUnit;
-import com.zj.contract.json.ContractJson;
-import com.zj.contract.json.WireJson;
-import com.zj.contract.pipeline.ConfigDetail;
-import com.zj.contract.pipeline.node.HttpContext;
-import com.zj.contract.pipeline.node.MergeMasterContext;
-import com.zj.contract.pipeline.node.RequestContext;
-import com.zj.contract.pipeline.node.WaitContext;
-import com.zj.contract.service.ApiParamModel;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.support.json.ContractJson;
+import com.zj.contract.support.json.WireJson;
+import com.zj.contract.model.pipeline.ConfigDetail;
+import com.zj.contract.model.pipeline.node.HttpContext;
+import com.zj.contract.model.pipeline.node.MergeMasterContext;
+import com.zj.contract.model.pipeline.node.RequestContext;
+import com.zj.contract.model.pipeline.node.WaitContext;
+import com.zj.contract.model.service.ApiParamModel;
 import com.zj.plugin.loader.ParameterDefine;
 import org.junit.jupiter.api.Test;
 
@@ -127,7 +127,7 @@ public class ContractJsonCompatibilityTest {
     payload.setNodeId("n1");
     payload.setResult(Arrays.asList("ok"));
 
-    ResultEvent event = new ResultEvent().executeId("r1")
+    TaskExecutionNotifyEvent event = new TaskExecutionNotifyEvent().executeId("r1")
         .notifyType(NotifyType.CREATE_NODE_RECORD)
         .status(ProcessStatus.RUNNING)
         .params(payload);
@@ -135,7 +135,7 @@ public class ContractJsonCompatibilityTest {
     String json = WireJson.write(event);
     assertTrue(json.contains("\"notifyType\":\"CREATE_NODE_RECORD\""), json);
 
-    ResultEvent read = ContractJson.read(json, ResultEvent.class);
+    TaskExecutionNotifyEvent read = ContractJson.read(json, TaskExecutionNotifyEvent.class);
     assertNotNull(read);
     assertNotNull(read.getParams());
     assertTrue(read.getParams() instanceof NodeRecordPayload,
@@ -148,10 +148,10 @@ public class ContractJsonCompatibilityTest {
 
   @Test
   void resultEventWithoutPayloadShouldRoundTrip() {
-    ResultEvent event = new ResultEvent().executeId("r2")
+    TaskExecutionNotifyEvent event = new TaskExecutionNotifyEvent().executeId("r2")
         .notifyType(NotifyType.UPDATE_NODE_RECORD)
         .status(ProcessStatus.SUCCESS);
-    ResultEvent read = ContractJson.read(WireJson.write(event), ResultEvent.class);
+    TaskExecutionNotifyEvent read = ContractJson.read(WireJson.write(event), TaskExecutionNotifyEvent.class);
     assertNotNull(read);
     assertNull(read.getParams());
   }

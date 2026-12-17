@@ -57,17 +57,25 @@ public class ArchitectureGuardTest {
    * 每个模块至少有一个类被导入，否则说明路径配错，规则会静默通过
    */
   private static final List<String> REQUIRED_CLASSES = Arrays.asList(
-      "com.zj.contract.json.ContractJson",
-      "com.zj.contract.rpc.ResponseMeta",
-      "com.zj.contract.port.IMasterApi",
-      "com.zj.contract.rpc.NodeRecordStatus",
-      "com.zj.common.entity.event.CodeChangePublishedEvent",
-      "com.zj.common.exception.ApiException",
+      "com.zj.contract.support.json.ContractJson",
+      "com.zj.contract.model.rpc.ResponseMeta",
+      "com.zj.contract.rpc.IMasterApi",
+      "com.zj.contract.model.rpc.NodeRecordStatus",
+      "com.zj.contract.event.CodeChangePublishedEvent",
+      "com.zj.contract.support.exception.ApiException",
+      "com.zj.contract.interaction.auth.IAuthService",
+      "com.zj.contract.interaction.git.IGitRepositoryHandler",
+      "com.zj.contract.interaction.discover.IInstanceDiscover",
+      "com.zj.contract.interaction.codechange.ICodeChangeReader",
+      "com.zj.contract.interaction.relation.IRelationTargetReader",
+      "com.zj.common.id.UniqueIdService",
+      "com.zj.common.concurrent.WindyThreadPool",
       "com.zj.remote.invoker.BaseEurekaAdapter",
-      "com.zj.common.port.codechange.ICodeChangeReader",
-      "com.zj.common.port.relation.IRelationTargetReader",
+      "com.zj.remote.discover.InstanceMonitor",
+      "com.zj.remote.monitor.collector.PoolMetricsCollector",
       "com.zj.demand.adapter.RelationTargetReader",
       "com.zj.pipeline.adapter.CodeChangeReader",
+      "com.zj.domain.entity.bo.service.GenerateRecordBO",
       "com.zj.domain.repository.pipeline.IPipelineCommandRepository",
       "com.zj.infrastructure.mapper.pipeline.PipelineMapper",
       "com.zj.infrastructure.repository.pipeline.PipelineRepository",
@@ -85,7 +93,7 @@ public class ArchitectureGuardTest {
    * 跨限界上下文依赖白名单：key 为业务域，value 为该域允许依赖的其他业务域（不含自身）。
    *
    * <p>矩阵来自存量代码的事实快照：auth 完全独立；metric 只读 demand；demand/pipeline
-   * 已解耦为仅经事件与 common 端口协作；其余域之间保留业务上真实的引用。新增跨域依赖
+   * 已解耦为仅经事件与 contract 交互接口协作；其余域之间保留业务上真实的引用。新增跨域依赖
    * 必须先解耦再登记到这张表，而不是随手 import。</p>
    */
   private static final Map<String, Set<String>> ALLOWED_CROSS_DOMAIN = new LinkedHashMap<>();
@@ -175,15 +183,16 @@ public class ArchitectureGuardTest {
   }
 
   /**
-   * 端口与它的签名类型必须同层：com.zj.contract.port 里一旦出现 common/domain 的类型，
-   * 就说明又有一个方法签名横跨两个模块，端口边界会退化成假的
+   * 交互接口与它的签名类型必须同层：contract 对外暴露的交互接口里一旦出现
+   * common/domain/框架类型，就说明方法签名横跨了模块，契约边界会退化成假的
    */
   @Test
-  void contractPortsMustOnlyReferenceContractTypes() {
-    ArchRule rule = classes().that().resideInAPackage("com.zj.contract.port..")
+  void contractInterfacesMustOnlyReferenceContractTypes() {
+    ArchRule rule = classes().that().areInterfaces()
+        .and().resideInAnyPackage("com.zj.contract.rpc..", "com.zj.contract.interaction..")
         .should().onlyDependOnClassesThat()
         .resideInAnyPackage("com.zj.contract..", "java..", "javax..")
-        .because("跨进程端口的方法签名类型必须全部位于 windy-contract 内");
+        .because("交互接口的方法签名类型必须全部位于 windy-contract 内");
     rule.check(importedClasses);
   }
 
@@ -221,10 +230,11 @@ public class ArchitectureGuardTest {
   @Test
   void domainMustNotDependOnPersistenceFramework() {
     ArchRule rule = noClasses().that()
-        .resideInAnyPackage("com.zj.domain.entity.bo..", "com.zj.domain.repository..")
+        .resideInAnyPackage("com.zj.domain.entity.bo..", "com.zj.domain.repository..",
+            "com.zj.domain.service..")
         .should().dependOnClassesThat()
         .resideInAnyPackage("com.baomidou..", "org.springframework.web..", "org.apache.ibatis..")
-        .because("领域层的 BO 与仓储接口必须与技术无关，持久化实现只能在 com.zj.infrastructure 包");
+        .because("领域层的 BO、仓储接口与领域服务必须与技术无关，持久化实现只能在 com.zj.infrastructure 包");
     rule.check(importedClasses);
   }
 
@@ -247,10 +257,11 @@ public class ArchitectureGuardTest {
   @Test
   void domainPackagesMustNotDependOnInfrastructure() {
     ArchRule rule = noClasses().that()
-        .resideInAnyPackage("com.zj.domain.entity.bo..", "com.zj.domain.repository..")
+        .resideInAnyPackage("com.zj.domain.entity.bo..", "com.zj.domain.repository..",
+            "com.zj.domain.service..")
         .should().dependOnClassesThat()
         .resideInAnyPackage("com.zj.infrastructure..")
-        .because("领域包只能定义 BO 与仓储接口，持久化实现不得被领域包反向引用");
+        .because("领域包只能定义 BO、仓储接口与领域服务，持久化实现不得被领域包反向引用");
     rule.check(importedClasses);
   }
 
@@ -268,7 +279,7 @@ public class ArchitectureGuardTest {
   /**
    * 跨域依赖必须命中白名单：
    *
-   * <p>demand 与 pipeline 只经 CodeChangePublishedEvent/CodePushedEvent 与 common 端口协作，
+   * <p>demand 与 pipeline 只经 CodeChangePublishedEvent/CodePushedEvent 与 contract 交互接口协作，
    * 双向均无编译期依赖；其余域的跨域引用被固化为白名单，新增即失败。</p>
    */
   @Test
@@ -296,6 +307,7 @@ public class ArchitectureGuardTest {
         consolePackage,
         "com.zj.domain.entity.bo." + domain + "..",
         "com.zj.domain.repository." + domain + "..",
+        "com.zj.domain.service." + domain + "..",
         "com.zj.infrastructure.repository." + domain + "..",
         "com.zj.infrastructure.entity.po." + domain + "..",
         "com.zj.infrastructure.mapper." + domain + ".."
@@ -308,7 +320,7 @@ public class ArchitectureGuardTest {
   }
 
   /**
-   * common 是共享端口层：只允许接口、DTO 与轻量注解，不得引入 Web/Eureka/OkHttp/Servlet
+   * common 是公共工具与运行时支撑层：只允许工具、线程池、ID 等通用能力，不得引入 Web/Eureka/OkHttp/Servlet
    */
   @Test
   void commonMustStayFrameworkFree() {
@@ -316,7 +328,22 @@ public class ArchitectureGuardTest {
         .should().dependOnClassesThat().resideInAnyPackage(
             "org.springframework.web..", "org.springframework.boot..", "org.springframework.cloud..",
             "com.netflix..", "okhttp3..", "javax.servlet..")
-        .because("HTTP 客户端、服务发现与 Servlet 能力都属于 windy-remote，common 只保留进程内共享内核；跨进程协议接口已迁至 com.zj.contract.port");
+        .because("HTTP 客户端、服务发现与 Servlet 能力都属于 windy-remote，common 只保留公共工具与运行时支撑；交互契约已迁至 windy-contract");
+    rule.check(importedClasses);
+  }
+
+  /**
+   * common 只放公共工具与运行时支撑：不得反向依赖 contract、domain 或任意业务模块
+   */
+  @Test
+  void commonMustStayIndependentFromContractAndBusinessModules() {
+    ArchRule rule = noClasses().that().resideInAPackage("com.zj.common..")
+        .should().dependOnClassesThat().resideInAnyPackage(
+            "com.zj.contract..", "com.zj.domain..", "com.zj.infrastructure..",
+            "com.zj.remote..", "com.zj.master..", "com.zj.client..",
+            "com.zj.auth..", "com.zj.demand..", "com.zj.feature..",
+            "com.zj.pipeline..", "com.zj.service..", "com.zj.metrics..", "com.zj.starter..")
+        .because("windy-common 只保留公共工具与运行时支撑，必须独立于 windy-contract 与业务模块");
     rule.check(importedClasses);
   }
 
