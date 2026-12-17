@@ -1,7 +1,7 @@
 package com.zj.master.notify.event;
 
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
@@ -33,7 +33,7 @@ public class CreateNodeRecordEvent implements INotifyEvent {
   }
 
   @Override
-  public boolean handle(ResultEvent resultEvent) {
+  public boolean handle(TaskExecutionNotifyEvent resultEvent) {
     log.info("receive node record create event id = {} event={}", resultEvent.getExecuteId(),
         resultEvent.getParams());
     NodeRecordBO nodeRecord = NotifyPayloadMapper.toNodeRecordBO(resultEvent);

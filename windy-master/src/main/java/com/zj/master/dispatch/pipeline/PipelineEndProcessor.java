@@ -1,6 +1,6 @@
 package com.zj.master.dispatch.pipeline;
 
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;

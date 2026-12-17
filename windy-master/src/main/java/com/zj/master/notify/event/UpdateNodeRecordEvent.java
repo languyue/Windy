@@ -1,9 +1,9 @@
 package com.zj.master.notify.event;
 
 import com.zj.common.enums.ExecuteType;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
@@ -41,7 +41,7 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
   }
 
   @Override
-  public boolean handle(ResultEvent resultEvent) {
+  public boolean handle(TaskExecutionNotifyEvent resultEvent) {
     log.info("receive node record update event id = {} event={} status={}", resultEvent.getExecuteId(),
         resultEvent.getExecuteType(), resultEvent.getStatus());
     NodeRecordBO oldNodeRecord = nodeRecordRepository.getRecordById(resultEvent.getExecuteId());

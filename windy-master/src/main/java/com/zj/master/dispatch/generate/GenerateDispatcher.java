@@ -1,14 +1,14 @@
 package com.zj.master.dispatch.generate;
 
-import com.zj.contract.feature.exec.GenerateParam;
-import com.zj.contract.service.ApiModel;
-import com.zj.contract.port.IClientInvoker;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.GenerateDispatchResult;
-import com.zj.contract.pipeline.ServiceConfig;
-import com.zj.contract.service.ApiParamModel;
+import com.zj.contract.model.feature.exec.GenerateParam;
+import com.zj.contract.model.service.ApiModel;
+import com.zj.contract.rpc.IClientInvoker;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.GenerateDispatchResult;
+import com.zj.contract.model.pipeline.ServiceConfig;
+import com.zj.contract.model.service.ApiParamModel;
 import com.zj.common.enums.DispatchType;
-import com.zj.contract.enums.LogType;
+import com.zj.contract.support.enums.LogType;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.entity.bo.service.MicroserviceBO;

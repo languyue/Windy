@@ -1,6 +1,6 @@
 package com.zj.master.notify;
 
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 
 public interface INotifyInterceptor {
 
@@ -8,12 +8,12 @@ public interface INotifyInterceptor {
      * 事件通知之前处理
      * @param resultEvent 通知事件
      */
-    default void before(ResultEvent resultEvent){}
+    default void before(TaskExecutionNotifyEvent resultEvent){}
 
     /**
      * 事件通知之后处理
      * @param handleResult 通知事件处理结果
      * @param resultEvent 通知事件
      */
-    default void after(ResultEvent resultEvent, boolean handleResult){}
+    default void after(TaskExecutionNotifyEvent resultEvent, boolean handleResult){}
 }

@@ -1,11 +1,11 @@
 package com.zj.master.dispatch.pipeline.intercept;
 
-import com.zj.contract.pipeline.PipelineConfig;
-import com.zj.contract.pipeline.ServiceConfig;
-import com.zj.contract.pipeline.ServiceContext;
+import com.zj.contract.model.pipeline.PipelineConfig;
+import com.zj.contract.model.pipeline.ServiceConfig;
+import com.zj.contract.model.pipeline.ServiceContext;
 import com.zj.common.enums.ExecuteType;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
@@ -19,8 +19,8 @@ import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.domain.repository.pipeline.IPublishBindQueryRepository;
 import com.zj.domain.repository.pipeline.ISystemConfigQueryRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;
-import com.zj.contract.pipeline.node.BuildCodeContext;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.BuildCodeContext;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;

@@ -1,7 +1,7 @@
 package com.zj.master.notify.event;
 
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.repository.feature.IFeatureHistoryCommandRepository;
@@ -39,7 +39,7 @@ public class CreateFeatureHistoryEvent implements INotifyEvent {
   }
 
   @Override
-  public boolean handle(ResultEvent resultEvent) {
+  public boolean handle(TaskExecutionNotifyEvent resultEvent) {
     log.info("receive feature history create event id = {} event={}", resultEvent.getExecuteId(),
         resultEvent.getParams());
     FeatureHistoryBO featureHistoryBO = NotifyPayloadMapper.toFeatureHistoryBO(resultEvent);

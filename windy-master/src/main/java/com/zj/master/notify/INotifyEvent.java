@@ -1,7 +1,7 @@
 package com.zj.master.notify;
 
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 
 /**
  * @author guyuelan
@@ -11,5 +11,5 @@ public interface INotifyEvent {
 
   NotifyType type();
 
-  boolean handle(ResultEvent resultEvent);
+  boolean handle(TaskExecutionNotifyEvent resultEvent);
 }

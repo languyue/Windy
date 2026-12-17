@@ -1,13 +1,13 @@
 package com.zj.master.rest;
 
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.contract.dispatch.GenerateDispatchResult;
-import com.zj.contract.dispatch.PipelineDispatchResult;
-import com.zj.contract.dispatch.StopDispatch;
-import com.zj.contract.dispatch.StopDispatchResult;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.model.dispatch.GenerateDispatchResult;
+import com.zj.contract.model.dispatch.PipelineDispatchResult;
+import com.zj.contract.model.dispatch.StopDispatch;
+import com.zj.contract.model.dispatch.StopDispatchResult;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.master.service.TaskLogService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;

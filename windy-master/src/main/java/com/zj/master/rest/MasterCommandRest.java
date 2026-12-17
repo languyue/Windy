@@ -1,10 +1,10 @@
 package com.zj.master.rest;
 
-import com.zj.contract.rpc.command.ApproveCommand;
-import com.zj.contract.rpc.command.PipelineHistoryCommand;
-import com.zj.contract.rpc.command.TaskRecordCommand;
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.model.rpc.command.ApproveCommand;
+import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
+import com.zj.contract.model.rpc.command.TaskRecordCommand;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.master.service.MasterCommandService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;

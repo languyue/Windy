@@ -4,7 +4,7 @@ import com.netflix.appinfo.InstanceInfo;
 import com.netflix.discovery.shared.Application;
 import com.netflix.eureka.registry.PeerAwareInstanceRegistry;
 import com.zj.remote.discover.DiscoverService;
-import com.zj.common.adapter.monitor.InstanceMonitor;
+import com.zj.remote.discover.InstanceMonitor;
 import com.zj.common.utils.IpUtils;
 import com.zj.common.utils.TraceUtils;
 import com.zj.domain.entity.bo.log.DispatchLogBO;

@@ -1,9 +1,9 @@
 package com.zj.master.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PluginCatalog;
-import com.zj.contract.rpc.PluginInfo;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PluginCatalog;
+import com.zj.contract.model.rpc.PluginInfo;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.master.service.PluginRefreshService;
 import com.zj.master.service.PluginsService;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -1,8 +1,8 @@
 package com.zj.master.notify.event;
 
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.event.ResultEvent;
-import com.zj.common.entity.generate.GenerateRecordBO;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.domain.entity.bo.service.GenerateRecordBO;
 import com.zj.domain.repository.service.IGenerateRecordCommandRepository;
 import java.util.Objects;
 
@@ -27,7 +27,7 @@ public class UpdateGenerateRecordEvent implements INotifyEvent {
   }
 
   @Override
-  public boolean handle(ResultEvent resultEvent) {
+  public boolean handle(TaskExecutionNotifyEvent resultEvent) {
     log.info("receive generate record update event={}", resultEvent.getParams());
     GenerateRecordBO recordDto = NotifyPayloadMapper.toGenerateRecordBO(resultEvent);
     if (Objects.isNull(recordDto)) {

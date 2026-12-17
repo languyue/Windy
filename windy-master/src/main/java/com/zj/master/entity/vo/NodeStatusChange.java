@@ -1,6 +1,6 @@
 package com.zj.master.entity.vo;
 
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import lombok.Builder;
 import lombok.Data;
 

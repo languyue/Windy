@@ -1,10 +1,10 @@
 package com.zj.master.schedule;
 
-import com.zj.common.adapter.discover.IInstanceDiscover;
+import com.zj.contract.interaction.discover.IInstanceDiscover;
 import com.zj.remote.discover.DiscoverService;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.pipeline.PipelineConfig;
-import com.zj.contract.enums.LogType;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.pipeline.PipelineConfig;
+import com.zj.contract.support.enums.LogType;
 import com.zj.common.utils.TraceUtils;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;

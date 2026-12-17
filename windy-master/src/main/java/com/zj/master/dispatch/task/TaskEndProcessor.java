@@ -1,7 +1,7 @@
 package com.zj.master.dispatch.task;
 
 import com.zj.common.enums.FeatureStatus;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
@@ -9,7 +9,7 @@ import com.zj.domain.repository.feature.IFeatureHistoryQueryRepository;
 import com.zj.domain.repository.feature.IFeatureQueryRepository;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
-import com.zj.contract.feature.exec.BatchFeatureVo;
+import com.zj.contract.model.feature.exec.BatchFeatureVo;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

@@ -1,6 +1,6 @@
 package com.zj.master.service;
 
-import com.zj.contract.port.IClientInvoker;
+import com.zj.contract.rpc.IClientInvoker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 

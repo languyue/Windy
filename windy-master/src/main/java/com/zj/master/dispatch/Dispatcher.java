@@ -1,8 +1,8 @@
 package com.zj.master.dispatch;
 
-import com.zj.contract.dispatch.DispatchResult;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.enums.DispatchStatus;
+import com.zj.contract.model.dispatch.DispatchResult;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.support.enums.DispatchStatus;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

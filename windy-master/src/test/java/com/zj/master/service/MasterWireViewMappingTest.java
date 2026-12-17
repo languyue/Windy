@@ -1,11 +1,11 @@
 package com.zj.master.service;
 
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.json.WireJson;
-import com.zj.contract.rpc.NodeRecordStatus;
-import com.zj.contract.rpc.PluginCatalog;
-import com.zj.contract.rpc.PluginInfo;
-import com.zj.contract.rpc.PluginSummary;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.json.WireJson;
+import com.zj.contract.model.rpc.NodeRecordStatus;
+import com.zj.contract.model.rpc.PluginCatalog;
+import com.zj.contract.model.rpc.PluginInfo;
+import com.zj.contract.model.rpc.PluginSummary;
 import com.zj.domain.entity.bo.feature.PluginInfoBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.feature.IPluginQueryRepository;

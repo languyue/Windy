@@ -1,12 +1,12 @@
 package com.zj.master.dispatch.task;
 
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
 import com.zj.common.enums.FeatureStatus;
-import com.zj.contract.enums.LogType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.feature.exec.BatchFeatureVo;
+import com.zj.contract.support.enums.LogType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.model.feature.exec.BatchFeatureVo;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.entity.bo.feature.TaskInfoBO;
@@ -20,7 +20,7 @@ import com.zj.domain.repository.feature.ITaskQueryRepository;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.master.dispatch.IDispatchExecutor;
-import com.zj.contract.feature.exec.ExecuteContext;
+import com.zj.contract.model.feature.exec.ExecuteContext;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;

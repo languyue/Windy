@@ -1,15 +1,15 @@
 package com.zj.master.service;
 
-import com.zj.contract.dispatch.DispatchResult;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.contract.dispatch.GenerateDispatchResult;
-import com.zj.contract.dispatch.PipelineDispatchResult;
-import com.zj.contract.dispatch.StopDispatch;
-import com.zj.contract.dispatch.StopDispatchResult;
-import com.zj.contract.enums.LogType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.model.dispatch.DispatchResult;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.model.dispatch.GenerateDispatchResult;
+import com.zj.contract.model.dispatch.PipelineDispatchResult;
+import com.zj.contract.model.dispatch.StopDispatch;
+import com.zj.contract.model.dispatch.StopDispatchResult;
+import com.zj.contract.support.enums.LogType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.common.id.UniqueIdService;
 import com.zj.common.utils.IpUtils;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;

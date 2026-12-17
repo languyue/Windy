@@ -1,9 +1,9 @@
 package com.zj.master.service;
 
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.rpc.command.ApproveCommand;
-import com.zj.contract.rpc.command.PipelineHistoryCommand;
-import com.zj.contract.rpc.command.TaskRecordCommand;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.model.rpc.command.ApproveCommand;
+import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
+import com.zj.contract.model.rpc.command.TaskRecordCommand;
 import com.zj.domain.entity.bo.pipeline.ApprovalRequestBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
@@ -96,6 +96,7 @@ public class MasterCommandService {
     PipelineHistoryBO pipelineHistory = new PipelineHistoryBO();
     pipelineHistory.setHistoryId(historyId);
     pipelineHistory.setPipelineId(command.getPipelineId());
+    pipelineHistory.setServiceId(command.getServiceId());
     pipelineHistory.setPipelineName(command.getPipelineName());
     pipelineHistory.setBranch(command.getBranch());
     pipelineHistory.setPipelineConfig(command.getPipelineConfig());

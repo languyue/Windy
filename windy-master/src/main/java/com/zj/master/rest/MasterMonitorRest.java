@@ -1,8 +1,8 @@
 package com.zj.master.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.MasterCollectDto;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.MasterCollectDto;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.master.service.MasterMonitor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;

@@ -2,10 +2,10 @@ package com.zj.master.dispatch.pipeline.intercept;
 
 import com.zj.common.entity.WindyConstants;
 import com.zj.common.enums.ExecuteType;
-import com.zj.contract.pipeline.DeployParams;
-import com.zj.contract.pipeline.K8SAccessParams;
-import com.zj.contract.pipeline.SSHParams;
-import com.zj.contract.pipeline.ServiceConfig;
+import com.zj.contract.model.pipeline.DeployParams;
+import com.zj.contract.model.pipeline.K8SAccessParams;
+import com.zj.contract.model.pipeline.SSHParams;
+import com.zj.contract.model.pipeline.ServiceConfig;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.entity.bo.log.SubDispatchLogBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
@@ -17,8 +17,8 @@ import com.zj.domain.repository.log.ISubDispatchLogQueryRepository;
 import com.zj.domain.repository.pipeline.INodeRecordQueryRepository;
 import com.zj.domain.repository.service.IEnvironmentQueryRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;
-import com.zj.contract.pipeline.node.DeployContext;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.DeployContext;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

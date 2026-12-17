@@ -1,9 +1,9 @@
 package com.zj.master.service;
 
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.rpc.NodeRecordStatus;
-import com.zj.contract.rpc.ResponseStatusModel;
-import com.zj.contract.rpc.ResponseStatusModel.PercentStatics;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.model.rpc.NodeRecordStatus;
+import com.zj.contract.model.rpc.ResponseStatusModel;
+import com.zj.contract.model.rpc.ResponseStatusModel.PercentStatics;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;

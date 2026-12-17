@@ -1,10 +1,10 @@
 package com.zj.master.service;
 
-import com.zj.contract.rpc.MasterCollectDto;
-import com.zj.common.adapter.monitor.collector.InstanceCollector;
-import com.zj.common.adapter.monitor.collector.PoolMetricsCollector;
-import com.zj.contract.monitor.PhysicsCollect;
-import com.zj.contract.monitor.ThreadPoolCollect;
+import com.zj.contract.model.rpc.MasterCollectDto;
+import com.zj.remote.monitor.collector.InstanceCollector;
+import com.zj.remote.monitor.collector.PoolMetricsCollector;
+import com.zj.contract.model.monitor.PhysicsCollect;
+import com.zj.contract.model.monitor.ThreadPoolCollect;
 import com.zj.master.dispatch.IDispatchExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

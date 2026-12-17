@@ -1,13 +1,13 @@
 package com.zj.master.dispatch.pipeline.intercept;
 
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.contract.pipeline.ServiceConfig;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.model.pipeline.ServiceConfig;
 import com.zj.common.enums.GitType;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
 import com.zj.domain.repository.pipeline.ISystemConfigQueryRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
