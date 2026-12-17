@@ -1,6 +1,6 @@
 package com.zj.feature.service;
 
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.feature.TestCaseConfigBO;
 import com.zj.domain.repository.feature.ITestCaseConfigCommandRepository;
 import java.util.List;

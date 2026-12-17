@@ -1,7 +1,9 @@
 package com.zj.feature.rest;
 
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.feature.service.FeatureHistoryService;
 import java.util.List;
@@ -22,12 +24,14 @@ public class FeatureHistoryRest {
     }
 
     @GetMapping("/{featureId}/histories")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<List<FeatureHistoryBO>> queryFeatureHistories(@PathVariable("featureId") String featureId) {
         return new ResponseMeta<List<FeatureHistoryBO>>(ErrorCode.SUCCESS, featureHistoryService.featureHistories(featureId));
     }
 
 
     @DeleteMapping("/history/{historyId}")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<Boolean> deleteFeatureHistory(@PathVariable("historyId") String historyId) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, featureHistoryService.deleteHistory(historyId));
     }

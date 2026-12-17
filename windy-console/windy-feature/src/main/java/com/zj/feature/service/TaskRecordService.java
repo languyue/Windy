@@ -1,8 +1,8 @@
 package com.zj.feature.service;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.contract.port.IMasterCommand;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.rpc.IMasterCommand;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.common.enums.FeatureStatus;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;

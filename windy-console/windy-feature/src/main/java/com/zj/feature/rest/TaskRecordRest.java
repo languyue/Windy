@@ -1,8 +1,10 @@
 package com.zj.feature.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import com.zj.feature.entity.HistoryNodeDto;
@@ -27,6 +29,7 @@ public class TaskRecordRest {
     }
 
     @GetMapping("/task/records")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<PageSize<TaskRecordBO>> getTaskRecordList(
             @RequestParam(value = "page", defaultValue = "1") Integer page,
             @RequestParam(value = "size", defaultValue = "10") Integer size) {
@@ -34,17 +37,20 @@ public class TaskRecordRest {
     }
 
     @GetMapping("/task/record/{recordId}")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<TaskRecordBO> getTaskRecordDetail(@PathVariable("recordId") String recordId) {
         return new ResponseMeta<TaskRecordBO>(ErrorCode.SUCCESS,
                 taskRecordService.getTaskRecord(recordId));
     }
 
     @GetMapping("/task/{triggerId}/record")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<TaskRecordBO> getTaskRecordByTrigger(@PathVariable("triggerId") String triggerId) {
         return new ResponseMeta<TaskRecordBO>(ErrorCode.SUCCESS, taskRecordService.getTaskRecordByTrigger(triggerId));
     }
 
     @GetMapping("/task/{triggerId}/records")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<PageSize<TaskRecordBO>> getTriggerTaskRecords(@PathVariable("triggerId") String triggerId,
                                                                       @RequestParam(value = "page", defaultValue = "1") Integer page,
                                                                       @RequestParam(value = "size", defaultValue = "10") Integer size) {
@@ -53,23 +59,27 @@ public class TaskRecordRest {
     }
 
     @GetMapping("/task/records/{recordId}/histories")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<List<FeatureHistoryBO>> getTaskFeatureHistories(
             @PathVariable("recordId") String recordId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, taskRecordService.getTaskFeatureHistories(recordId));
     }
 
     @GetMapping("/task/records/{recordId}/history/tree")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<List<HistoryNodeDto>> getTaskFeatureHistoryTree(
             @PathVariable("recordId") String recordId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, taskRecordService.getTaskFeatureHistoryTree(recordId));
     }
 
     @DeleteMapping("/task/record/{recordId}")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<Boolean> deleteTaskRecord(@PathVariable("recordId") String recordId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, taskRecordService.deleteTaskRecord(recordId));
     }
 
     @PutMapping("/task/stop/{recordId}")
+    @RequiresPermission(PermissionPoint.FEATURE_EXECUTE)
     public ResponseMeta<Boolean> stopTaskRecord(
             @PathVariable("recordId") String recordId) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS,

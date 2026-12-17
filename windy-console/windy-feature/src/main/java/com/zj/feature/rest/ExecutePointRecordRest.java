@@ -1,7 +1,9 @@
 package com.zj.feature.rest;
 
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.feature.ExecuteRecordBO;
 import com.zj.feature.service.ExecuteRecordService;
 import java.util.List;
@@ -21,6 +23,7 @@ public class ExecutePointRecordRest {
     }
 
     @GetMapping("/{historyId}/records")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<List<ExecuteRecordBO>> queryFeatureHistories(@PathVariable("historyId") String historyId) {
         return new ResponseMeta<List<ExecuteRecordBO>>(ErrorCode.SUCCESS, executeRecordService.getExecuteRecords(historyId));
     }

@@ -1,8 +1,10 @@
 package com.zj.feature.rest;
 
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.feature.entity.BatchTemplates;
 import com.zj.feature.entity.ExecuteTemplateDto;
 import com.zj.feature.entity.RelatedTemplateDto;
@@ -36,6 +38,7 @@ public class FeatureTemplateRest {
 
     @ResponseBody
     @GetMapping("/{serviceId}/templates/page")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<PageSize<ExecuteTemplateDto>> getTemplatePage(@PathVariable("serviceId") String serviceId,
                                                                       @RequestParam(value = "page",
                                                                              defaultValue = "1") Integer page,
@@ -48,12 +51,14 @@ public class FeatureTemplateRest {
 
     @ResponseBody
     @GetMapping("/templates")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<List<ExecuteTemplateDto>> getAllTemplates() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.getAllTemplates());
     }
 
     @ResponseBody
     @GetMapping("/types/{invokeType}/templates")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<List<ExecuteTemplateDto>> getTemplatesByInvokeType(@PathVariable("invokeType") Integer invokeType) {
         List<ExecuteTemplateDto> executeTemplates = templateService.getTemplatesByInvokeType(invokeType);
         return new ResponseMeta<>(ErrorCode.SUCCESS, executeTemplates);
@@ -61,36 +66,42 @@ public class FeatureTemplateRest {
 
     @ResponseBody
     @PostMapping("/template")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<String> createFeatureTemplate(@RequestBody ExecuteTemplateDto executeTemplate) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.createTemplate(executeTemplate));
     }
 
     @ResponseBody
     @PostMapping("/templates")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<Boolean> batchCreateTemplates(@RequestBody @Validated BatchTemplates batchTemplates) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.batchCreateTemplates(batchTemplates));
     }
 
     @ResponseBody
     @PostMapping("/related/templates")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<Boolean> addRelatedTemplate(@Validated @RequestBody RelatedTemplateDto relatedTemplateDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.addRelatedTemplate(relatedTemplateDto));
     }
 
     @ResponseBody
     @GetMapping("/{serviceId}/related/templates")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<List<ExecuteTemplateDto>> serviceRelatedTemplates(@PathVariable("serviceId") String serviceId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.serviceRelatedTemplates(serviceId));
     }
 
     @ResponseBody
     @PutMapping("/template")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<String> updateFeatureTemplate(@RequestBody ExecuteTemplateDto executeTemplate) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.updateTemplate(executeTemplate));
     }
 
     @ResponseBody
     @GetMapping("/template/{templateId}")
+    @RequiresPermission(PermissionPoint.FEATURE_READ)
     public ResponseMeta<ExecuteTemplateDto> getExecuteTemplate(@PathVariable("templateId") String templateId) {
         ExecuteTemplateDto featureConfig = templateService.getExecuteTemplate(templateId);
         return new ResponseMeta<>(ErrorCode.SUCCESS, featureConfig);
@@ -98,6 +109,7 @@ public class FeatureTemplateRest {
 
     @ResponseBody
     @DeleteMapping("/template/{templateId}")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<Boolean> deleteExecuteTemplate(@PathVariable("templateId") String templateId) {
         Boolean result = templateService.deleteExecuteTemplate(templateId);
         return new ResponseMeta<>(ErrorCode.SUCCESS, result);
@@ -105,18 +117,21 @@ public class FeatureTemplateRest {
 
     @ResponseBody
     @PutMapping("/{templateId}/refresh")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<Boolean> refreshTemplate(@PathVariable("templateId") String templateId) {
         Boolean result = templateService.refreshTemplate(templateId);
         return new ResponseMeta<>(ErrorCode.SUCCESS, result);
     }
 
     @PostMapping(value = "/template/upload")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<UploadResultDto> uploadTemplate(@RequestPart("file") MultipartFile file,
                                                         @RequestPart("serviceId") String serviceId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.uploadTemplate(file, serviceId));
     }
 
     @DeleteMapping(value = "/plugin/{pluginId}")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
     public ResponseMeta<Boolean> deletePlugin(@PathVariable("pluginId") String pluginId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.deletePlugin(pluginId));
     }
