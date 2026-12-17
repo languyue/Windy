@@ -1,9 +1,9 @@
 package com.zj.client.handler.notify;
 
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.support.json.ContractJson;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.env.StandardEnvironment;
@@ -35,7 +35,7 @@ public class OptimizePersistLocalTest {
     persistLocal.persistNotify(event("r1", ProcessStatus.RUNNING));
     persistLocal.persistNotify(event("r1", ProcessStatus.SUCCESS));
 
-    List<ResultEvent> events = persistLocal.getCacheList();
+    List<TaskExecutionNotifyEvent> events = persistLocal.getCacheList();
     assertEquals(1, events.size(), "同一记录只应保留一条");
     assertEquals(ProcessStatus.SUCCESS, events.get(0).getStatus(), "应保留最新状态");
   }
@@ -91,7 +91,7 @@ public class OptimizePersistLocalTest {
       persistLocal.persistNotify(event("r" + index, ProcessStatus.RUNNING));
     }
 
-    List<ResultEvent> events = persistLocal.getCacheList();
+    List<TaskExecutionNotifyEvent> events = persistLocal.getCacheList();
     assertEquals(1000, events.size(), "队列应稳定在硬上限");
     assertTrue(events.stream().noneMatch(event -> "r0".equals(event.getExecuteId())),
         "最旧的事件应被丢弃");
@@ -111,7 +111,7 @@ public class OptimizePersistLocalTest {
 
     OptimizePersistLocal persistLocal = new OptimizePersistLocal(environment, file);
 
-    List<ResultEvent> events = persistLocal.getCacheList();
+    List<TaskExecutionNotifyEvent> events = persistLocal.getCacheList();
     assertEquals(1000, events.size(), "恢复阶段也必须受硬上限约束");
     assertTrue(events.stream().noneMatch(event -> "r0".equals(event.getExecuteId())),
         "最旧的 200 条应被裁掉");
@@ -128,8 +128,8 @@ public class OptimizePersistLocalTest {
         .filter(line -> !line.isBlank()).collect(Collectors.toList());
   }
 
-  private static ResultEvent event(String executeId, ProcessStatus status) {
-    return new ResultEvent().executeId(executeId).logId("log-" + executeId)
+  private static TaskExecutionNotifyEvent event(String executeId, ProcessStatus status) {
+    return new TaskExecutionNotifyEvent().executeId(executeId).logId("log-" + executeId)
         .notifyType(NotifyType.UPDATE_NODE_RECORD).status(status);
   }
 }

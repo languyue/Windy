@@ -1,12 +1,12 @@
 package com.zj.client.rest;
 
-import com.zj.contract.feature.exec.GenerateParam;
-import com.zj.contract.feature.exec.FeatureExecuteParam;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.feature.exec.GenerateParam;
+import com.zj.contract.model.feature.exec.FeatureExecuteParam;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import com.zj.client.service.TaskDispatchService;
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.dispatch.StopDispatch;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.model.dispatch.StopDispatch;
+import com.zj.contract.support.exception.ErrorCode;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;

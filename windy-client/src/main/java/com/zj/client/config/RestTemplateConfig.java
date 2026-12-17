@@ -1,6 +1,6 @@
 package com.zj.client.config;
 
-import com.zj.contract.json.WireJson;
+import com.zj.contract.support.json.WireJson;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;

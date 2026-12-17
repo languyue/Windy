@@ -1,8 +1,8 @@
 package com.zj.client.handler.pipeline.executer.intercept;
 
 
-import com.zj.contract.pipeline.node.TaskNode;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.model.pipeline.node.TaskNode;
+import com.zj.contract.support.enums.ProcessStatus;
 
 /**
  * @author guyuelan

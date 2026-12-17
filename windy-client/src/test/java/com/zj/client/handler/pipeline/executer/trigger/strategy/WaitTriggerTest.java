@@ -3,9 +3,9 @@ package com.zj.client.handler.pipeline.executer.trigger.strategy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.pipeline.node.TaskNode;
-import com.zj.contract.pipeline.node.WaitContext;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.model.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.WaitContext;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.junit.jupiter.api.AfterEach;

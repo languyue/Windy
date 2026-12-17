@@ -1,7 +1,7 @@
 package com.zj.client.handler.pipeline.deploy;
 
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 
 import java.util.Collections;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.zj.common.adapter.monitor;
+package com.zj.remote.discover;
 
 import org.junit.jupiter.api.Test;
 

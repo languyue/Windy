@@ -1,21 +1,21 @@
 package com.zj.client.handler.generate;
 
 import com.zj.client.config.GlobalEnvConfig;
-import com.zj.contract.feature.exec.GenerateParam;
+import com.zj.contract.model.feature.exec.GenerateParam;
 import com.zj.client.entity.bo.ApiItem;
 import com.zj.client.entity.bo.ApiItem.MethodParam;
-import com.zj.contract.service.ApiModel;
-import com.zj.contract.service.ApiParamModel;
+import com.zj.contract.model.service.ApiModel;
+import com.zj.contract.model.service.ApiParamModel;
 import com.zj.client.entity.bo.EntityItem.PropertyItem;
 import com.zj.client.entity.bo.FreemarkerContext;
-import com.zj.client.handler.notify.IResultEventNotify;
+import com.zj.client.handler.notify.ITaskExecutionNotify;
 import com.zj.client.utils.FreemarkerUtils;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.generate.GenerateDetail;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.model.generate.GenerateDetail;
 import com.zj.contract.event.payload.GenerateRecordPayload;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.plugin.loader.ParamValueType;
 import freemarker.template.Template;
@@ -96,11 +96,11 @@ public class MavenGenerator {
   private final List<String> paramList = Arrays.asList("Long", "Boolean", "String", "Float", "Double","Integer");
   private final GlobalEnvConfig globalEnvConfig;
   private final UniqueIdService uniqueIdService;
-  private final IResultEventNotify resultEventNotify;
+  private final ITaskExecutionNotify resultEventNotify;
   private final Executor cpuBoundPool;
 
   public MavenGenerator(GlobalEnvConfig globalEnvConfig, UniqueIdService uniqueIdService,
-      IResultEventNotify resultEventNotify, @Qualifier("cpuBoundPool") Executor cpuBoundPool) {
+      ITaskExecutionNotify resultEventNotify, @Qualifier("cpuBoundPool") Executor cpuBoundPool) {
     this.globalEnvConfig = globalEnvConfig;
     this.uniqueIdService = uniqueIdService;
     this.resultEventNotify = resultEventNotify;
@@ -131,7 +131,7 @@ public class MavenGenerator {
     GenerateDetail params = OrikaUtil.convert(generateDto, GenerateDetail.class);
     generateRecordBO.setGenerateParams(params);
 
-    ResultEvent resultEvent = new ResultEvent().executeId(recordId)
+    TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(recordId)
         .notifyType(NotifyType.CREATE_GENERATE_MAVEN).status(ProcessStatus.RUNNING)
         .params(generateRecordBO);
     resultEventNotify.submit(resultEvent);
@@ -205,7 +205,7 @@ public class MavenGenerator {
     GenerateRecordPayload generateParam = new GenerateRecordPayload();
     generateParam.setRecordId(recordId);
     generateParam.setGenerateResult(messages);
-    ResultEvent resultEvent = new ResultEvent().executeId(recordId)
+    TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(recordId)
         .notifyType(NotifyType.UPDATE_GENERATE_MAVEN).status(status).params(generateParam);
     resultEventNotify.submit(resultEvent);
     recordMap.put(recordId, messages);

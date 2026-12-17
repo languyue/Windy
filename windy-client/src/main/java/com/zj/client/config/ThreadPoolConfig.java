@@ -1,7 +1,7 @@
 package com.zj.client.config;
 
-import com.zj.common.adapter.monitor.collector.PoolMetricsCollector;
-import com.zj.common.adapter.pool.WindyThreadPool;
+import com.zj.remote.monitor.collector.PoolMetricsCollector;
+import com.zj.common.concurrent.WindyThreadPool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -174,7 +174,7 @@ public class ThreadPoolConfig {
   }
 
   /**
-   * 池指标采集器：显式声明而不是靠 @Component。console 也扫 com.zj.common，
+   * 池指标采集器：显式声明而不是靠 @Component。console 也扫 com.zj.remote，
    * 自动装配会让它拿到一个空采集器并白跑 30 秒一次的采样
    */
   @Bean

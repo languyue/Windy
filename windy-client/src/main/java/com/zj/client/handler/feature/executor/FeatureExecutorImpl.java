@@ -1,18 +1,18 @@
 package com.zj.client.handler.feature.executor;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.contract.event.payload.ExecuteRecordPayload;
 import com.zj.contract.event.payload.FeatureHistoryPayload;
 import com.zj.client.handler.feature.executor.invoker.strategy.ExecuteStrategyFactory;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.exec.FeatureExecuteParam;
-import com.zj.client.handler.notify.IResultEventNotify;
+import com.zj.contract.model.feature.exec.FeatureExecuteParam;
+import com.zj.client.handler.notify.ITaskExecutionNotify;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.feature.FeatureResponse;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.model.feature.FeatureResponse;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.enums.TemplateType;
 import com.zj.common.enums.TestStageType;
 import com.zj.common.utils.IpUtils;
@@ -46,13 +46,13 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
 
     private final UniqueIdService uniqueIdService;
 
-    private final IResultEventNotify resultEventNotify;
+    private final ITaskExecutionNotify resultEventNotify;
 
     private final Executor externalIoPool;
 
     public FeatureExecutorImpl(
             ExecuteStrategyFactory executeStrategyFactory, UniqueIdService uniqueIdService,
-            IResultEventNotify resultEventNotify, @Qualifier("externalIoPool") Executor externalIoPool) {
+            ITaskExecutionNotify resultEventNotify, @Qualifier("externalIoPool") Executor externalIoPool) {
         this.executeStrategyFactory = executeStrategyFactory;
         this.uniqueIdService = uniqueIdService;
         this.resultEventNotify = resultEventNotify;
@@ -130,7 +130,7 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
 
             //4 更新整个用例执行结果
             featureHistory.setExecuteStatus(status.get());
-            ResultEvent resultEvent = new ResultEvent().executeId(featureParam.getTaskRecordId())
+            TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(featureParam.getTaskRecordId())
                     .notifyType(NotifyType.UPDATE_FEATURE_HISTORY)
                     .masterIP(featureParam.getMasterIp())
                     .logId(featureParam.getLogId())
@@ -200,7 +200,7 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         executeRecord.setExecuteType(executePoint.getExecuteType());
         executeRecord.setCreateTime(System.currentTimeMillis());
         executeRecord.setTestStage(executePoint.getTestStage());
-        ResultEvent resultEvent = new ResultEvent().executeId(executeRecord.getExecuteRecordId())
+        TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(executeRecord.getExecuteRecordId())
                 .notifyType(NotifyType.CREATE_EXECUTE_POINT_RECORD)
                 .masterIP(featureParam.getMasterIp())
                 .clientIp(IpUtils.getLocalIP())
@@ -217,7 +217,7 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         featureHistory.setRecordId(taskId);
         featureHistory.setCreateTime(System.currentTimeMillis());
 
-        ResultEvent resultEvent = new ResultEvent().executeId(historyId)
+        TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(historyId)
                 .notifyType(NotifyType.CREATE_FEATURE_HISTORY)
                 .status(ProcessStatus.RUNNING).params(featureHistory);
         resultEventNotify.submit(resultEvent);

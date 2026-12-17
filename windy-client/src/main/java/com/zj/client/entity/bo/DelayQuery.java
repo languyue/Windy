@@ -1,6 +1,6 @@
 package com.zj.client.entity.bo;
 
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import lombok.Data;
 
 import java.util.concurrent.Delayed;

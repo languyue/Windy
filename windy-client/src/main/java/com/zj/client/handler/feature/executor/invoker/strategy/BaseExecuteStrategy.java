@@ -1,17 +1,17 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.invoker.IExecuteStrategy;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.CompareDefine;
-import com.zj.contract.feature.CompareResult;
-import com.zj.contract.feature.ExecutePointDto;
-import com.zj.contract.feature.ExecutorUnit;
-import com.zj.contract.feature.FeatureResponse;
-import com.zj.contract.feature.VariableDefine;
+import com.zj.contract.model.feature.CompareDefine;
+import com.zj.contract.model.feature.CompareResult;
+import com.zj.contract.model.feature.ExecutePointDto;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.model.feature.FeatureResponse;
+import com.zj.contract.model.feature.VariableDefine;
 import com.zj.common.enums.InvokerType;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.plugin.loader.IAsyncNotifyListener;

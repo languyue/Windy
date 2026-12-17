@@ -4,11 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.zj.common.adapter.monitor.collector.ClientUsageCalculator;
-import com.zj.contract.monitor.ClientPoolMetric;
-import com.zj.contract.monitor.ClientUsage;
-import com.zj.contract.monitor.PoolUsage;
-import com.zj.contract.monitor.ThreadPoolCollect;
+import com.zj.remote.monitor.collector.ClientUsageCalculator;
+import com.zj.contract.model.monitor.ClientPoolMetric;
+import com.zj.contract.model.monitor.ClientUsage;
+import com.zj.contract.model.monitor.PoolUsage;
+import com.zj.contract.model.monitor.ThreadPoolCollect;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;

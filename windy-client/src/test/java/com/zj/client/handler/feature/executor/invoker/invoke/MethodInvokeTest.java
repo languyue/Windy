@@ -2,7 +2,7 @@ package com.zj.client.handler.feature.executor.invoker.invoke;
 
 import com.zj.client.handler.feature.executor.invoker.loader.PluginManager;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.model.feature.ExecutorUnit;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.plugin.loader.Feature;
 import com.zj.plugin.loader.FeatureDefine;

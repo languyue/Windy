@@ -1,6 +1,6 @@
 package com.zj.client.handler.pipeline.build;
 
-import com.zj.common.exception.ExecuteException;
+import com.zj.contract.support.exception.ExecuteException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

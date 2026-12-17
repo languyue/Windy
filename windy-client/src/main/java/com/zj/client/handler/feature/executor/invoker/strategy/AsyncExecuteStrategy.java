@@ -1,20 +1,20 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.contract.event.payload.ExecuteRecordPayload;
 import com.zj.client.handler.feature.executor.FeatureExecutorImpl;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.client.handler.notify.IResultEventNotify;
+import com.zj.client.handler.notify.ITaskExecutionNotify;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.feature.ExecutePointDto;
-import com.zj.contract.feature.ExecutorUnit;
-import com.zj.contract.feature.FeatureResponse;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.model.feature.ExecutePointDto;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.model.feature.FeatureResponse;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.enums.TemplateType;
 import com.zj.common.utils.IpUtils;
 import com.zj.common.utils.OrikaUtil;
@@ -39,10 +39,10 @@ import java.util.stream.Collectors;
 public class AsyncExecuteStrategy extends BaseExecuteStrategy{
 
     private final Executor executor;
-    private final IResultEventNotify resultEventNotify;
+    private final ITaskExecutionNotify resultEventNotify;
 
     protected AsyncExecuteStrategy(InterceptorProxy interceptorProxy, List<IExecuteInvoker> executeInvokers,
-                                   CompareHandler compareHandler, IResultEventNotify resultEventNotify,  @Qualifier(
+                                   CompareHandler compareHandler, ITaskExecutionNotify resultEventNotify,  @Qualifier(
                                            "externalIoPool") Executor executor) {
         super(interceptorProxy, executeInvokers, compareHandler);
         this.resultEventNotify = resultEventNotify;
@@ -137,7 +137,7 @@ public class AsyncExecuteStrategy extends BaseExecuteStrategy{
         executeRecord.setExecuteRecordId(featureExecuteContext.getRecordId());
         executeRecord.setRecordResult(responses);
         executeRecord.setStatus(FeatureExecutorImpl.judgeRecordStatus(responses));
-        ResultEvent resultEvent = new ResultEvent().executeId(featureExecuteContext.getRecordId())
+        TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(featureExecuteContext.getRecordId())
                 .notifyType(NotifyType.UPDATE_EXECUTE_POINT_RECORD)
                 .clientIp(IpUtils.getLocalIP())
                 .logId(featureExecuteContext.getLogId())

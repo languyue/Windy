@@ -1,7 +1,7 @@
 package com.zj.client.handler.feature.executor.invoker;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.FeatureResponse;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.common.enums.TemplateType;
 

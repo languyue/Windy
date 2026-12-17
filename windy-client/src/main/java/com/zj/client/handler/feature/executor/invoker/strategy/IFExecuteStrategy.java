@@ -1,7 +1,7 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
 import com.alibaba.fastjson2.JSON;
-import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.compare.CompareOperator;
 import com.zj.client.handler.feature.executor.compare.ognl.OgnlDataParser;
@@ -9,11 +9,11 @@ import com.zj.client.handler.feature.executor.compare.operator.CompareFactory;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.CompareDefine;
-import com.zj.contract.feature.CompareResult;
-import com.zj.contract.feature.ExecutePointDto;
-import com.zj.contract.feature.ExecutorUnit;
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.CompareDefine;
+import com.zj.contract.model.feature.CompareResult;
+import com.zj.contract.model.feature.ExecutePointDto;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.model.feature.FeatureResponse;
 import com.zj.common.enums.CompareType;
 import com.zj.common.enums.TemplateType;
 import com.zj.plugin.loader.ExecuteDetailVo;

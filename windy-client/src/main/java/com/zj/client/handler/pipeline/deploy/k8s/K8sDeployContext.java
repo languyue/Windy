@@ -1,8 +1,8 @@
 package com.zj.client.handler.pipeline.deploy.k8s;
 
 import com.zj.client.handler.pipeline.deploy.DeployModeContext;
-import com.zj.contract.pipeline.K8SAccessParams;
-import com.zj.contract.pipeline.ServiceConfig;
+import com.zj.contract.model.pipeline.K8SAccessParams;
+import com.zj.contract.model.pipeline.ServiceConfig;
 import lombok.Builder;
 import lombok.Data;
 

@@ -2,19 +2,19 @@ package com.zj.client.handler.pipeline.executer.trigger.strategy;
 
 
 import com.zj.client.handler.feature.executor.compare.CompareOperator;
-import com.zj.contract.feature.CompareResult;
+import com.zj.contract.model.feature.CompareResult;
 import com.zj.client.handler.feature.executor.compare.operator.CompareFactory;
 import com.zj.client.handler.pipeline.executer.trigger.INodeTrigger;
-import com.zj.contract.pipeline.CompareParameter;
+import com.zj.contract.model.pipeline.CompareParameter;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
-import com.zj.contract.pipeline.node.RefreshContext;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.RefreshContext;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import com.zj.common.enums.ExecuteType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.common.exception.ExecuteException;
-import com.zj.contract.feature.CompareDefine;
-import com.zj.contract.json.ContractJson;
-import com.zj.contract.pipeline.node.HttpContext;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ExecuteException;
+import com.zj.contract.model.feature.CompareDefine;
+import com.zj.contract.support.json.ContractJson;
+import com.zj.contract.model.pipeline.node.HttpContext;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.FormBody;
 import okhttp3.Headers;

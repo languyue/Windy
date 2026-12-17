@@ -1,20 +1,20 @@
 package com.zj.client.handler.pipeline.executer;
 
-import com.zj.client.handler.notify.IResultEventNotify;
+import com.zj.client.handler.notify.ITaskExecutionNotify;
 import com.zj.client.handler.pipeline.executer.intercept.INodeExecuteInterceptor;
 import com.zj.client.handler.pipeline.executer.notify.PipelineEventFactory;
 import com.zj.client.handler.pipeline.executer.trigger.INodeTrigger;
 import com.zj.client.handler.pipeline.executer.vo.PipelineStatusEvent;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import com.zj.contract.event.payload.NodeRecordPayload;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.common.exception.ExecuteException;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.pipeline.node.RequestContext;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.support.exception.ExecuteException;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.model.pipeline.node.RequestContext;
 import com.zj.common.utils.IpUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -38,10 +38,10 @@ public class NodeExecutor {
   private final List<INodeExecuteInterceptor> interceptors;
   private final Map<String, INodeTrigger<?>> triggerMap;
   private final UniqueIdService uniqueIdService;
-  private final IResultEventNotify resultEventNotify;
+  private final ITaskExecutionNotify resultEventNotify;
 
   public NodeExecutor(List<INodeExecuteInterceptor> interceptors, List<INodeTrigger<?>> invokers,
-      UniqueIdService uniqueIdService, IResultEventNotify resultEventNotify) {
+      UniqueIdService uniqueIdService, ITaskExecutionNotify resultEventNotify) {
     this.interceptors = interceptors;
     triggerMap = invokers.stream()
         .collect(Collectors.toMap(invoker -> invoker.type().name(), invoker -> invoker));
@@ -104,7 +104,7 @@ public class NodeExecutor {
     taskNodeRecord.setCreateTime(currentTimeMillis);
     taskNodeRecord.setUpdateTime(currentTimeMillis);
 
-    ResultEvent resultEvent = new ResultEvent().executeId(recordId)
+    TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(recordId)
         .notifyType(NotifyType.CREATE_NODE_RECORD)
         .status(ProcessStatus.RUNNING)
         .params(taskNodeRecord)

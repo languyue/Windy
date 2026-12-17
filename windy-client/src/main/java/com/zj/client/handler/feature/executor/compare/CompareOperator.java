@@ -1,8 +1,8 @@
 package com.zj.client.handler.feature.executor.compare;
 
-import com.zj.contract.feature.CompareResult;
+import com.zj.contract.model.feature.CompareResult;
 import com.zj.common.enums.CompareType;
-import com.zj.contract.feature.CompareDefine;
+import com.zj.contract.model.feature.CompareDefine;
 
 public interface CompareOperator {
 

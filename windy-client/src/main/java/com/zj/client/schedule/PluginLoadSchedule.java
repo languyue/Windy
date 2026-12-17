@@ -2,12 +2,12 @@ package com.zj.client.schedule;
 
 import com.zj.client.handler.feature.executor.invoker.invoke.MethodInvoke;
 import com.zj.client.handler.feature.executor.invoker.loader.PluginManager;
-import com.zj.contract.port.IMasterCallback;
-import com.zj.common.adapter.monitor.InstanceMonitor;
+import com.zj.contract.rpc.IMasterCallback;
+import com.zj.remote.discover.InstanceMonitor;
 import com.zj.remote.discover.DiscoverService;
-import com.zj.contract.rpc.PluginCatalog;
-import com.zj.contract.rpc.PluginInfo;
-import com.zj.contract.rpc.PluginSummary;
+import com.zj.contract.model.rpc.PluginCatalog;
+import com.zj.contract.model.rpc.PluginInfo;
+import com.zj.contract.model.rpc.PluginSummary;
 import com.zj.common.utils.TraceUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;

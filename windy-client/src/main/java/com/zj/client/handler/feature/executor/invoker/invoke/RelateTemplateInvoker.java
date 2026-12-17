@@ -6,7 +6,7 @@ import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.common.enums.InvokerType;
 import com.zj.common.enums.Position;
-import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.model.feature.ExecutorUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

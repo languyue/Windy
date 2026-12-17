@@ -1,9 +1,9 @@
 package com.zj.client.handler.notify;
 
 
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 
-public interface IResultEventNotify {
+public interface ITaskExecutionNotify {
 
   /**
    * 提交一条执行结果通知，入本地队列后立即返回。
@@ -12,6 +12,6 @@ public interface IResultEventNotify {
    * 同一记录（executeId + logId + notifyType）在发送前多次提交只保留最新一条，
    * 因此进度类通知可以放心地按行、按阶段重复提交。</p>
    */
-  void submit(ResultEvent resultEvent);
+  void submit(TaskExecutionNotifyEvent resultEvent);
 
 }

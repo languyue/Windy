@@ -1,16 +1,16 @@
 package com.zj.client.handler.notify;
 
-import com.zj.common.adapter.monitor.InstanceMonitor;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.port.IMasterCallback;
-import com.zj.contract.rpc.NodeRecordStatus;
-import com.zj.contract.rpc.PluginCatalog;
-import com.zj.contract.rpc.PluginInfo;
-import com.zj.contract.rpc.ResponseStatusModel;
+import com.zj.remote.discover.InstanceMonitor;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.rpc.IMasterCallback;
+import com.zj.contract.model.rpc.NodeRecordStatus;
+import com.zj.contract.model.rpc.PluginCatalog;
+import com.zj.contract.model.rpc.PluginInfo;
+import com.zj.contract.model.rpc.ResponseStatusModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.env.StandardEnvironment;
@@ -50,8 +50,8 @@ public class ClientEventProcessorTest {
     assertEquals(2, sentExecuteIds.size(), "恢复的事件应在启动后被立即发送一次");
   }
 
-  private static ResultEvent event(String executeId) {
-    return new ResultEvent().executeId(executeId).logId("log-" + executeId)
+  private static TaskExecutionNotifyEvent event(String executeId) {
+    return new TaskExecutionNotifyEvent().executeId(executeId).logId("log-" + executeId)
         .notifyType(NotifyType.UPDATE_NODE_RECORD).status(ProcessStatus.SUCCESS);
   }
 
@@ -79,7 +79,7 @@ public class ClientEventProcessorTest {
     }
 
     @Override
-    public boolean notifyExecuteEvent(ResultEvent resultEvent) {
+    public boolean notifyExecuteEvent(TaskExecutionNotifyEvent resultEvent) {
       sentExecuteIds.add(resultEvent.getExecuteId());
       return true;
     }

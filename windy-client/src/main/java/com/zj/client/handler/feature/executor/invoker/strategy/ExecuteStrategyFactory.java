@@ -1,10 +1,10 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.FeatureResponse;
 import com.zj.client.handler.feature.executor.invoker.IExecuteStrategy;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.common.exception.ExecuteException;
+import com.zj.contract.support.exception.ExecuteException;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;

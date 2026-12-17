@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.zj.client.config.ThreadPoolConfig;
-import com.zj.common.adapter.monitor.collector.PoolMetricsCollector;
-import com.zj.contract.monitor.ClientPoolMetric;
-import com.zj.contract.monitor.ThreadPoolCollect;
+import com.zj.remote.monitor.collector.PoolMetricsCollector;
+import com.zj.contract.model.monitor.ClientPoolMetric;
+import com.zj.contract.model.monitor.ThreadPoolCollect;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;

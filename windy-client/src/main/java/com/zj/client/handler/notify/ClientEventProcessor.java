@@ -1,8 +1,8 @@
 package com.zj.client.handler.notify;
 
-import com.zj.common.adapter.monitor.InstanceMonitor;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.port.IMasterCallback;
+import com.zj.remote.discover.InstanceMonitor;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.rpc.IMasterCallback;
 import com.zj.remote.discover.DiscoverService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-public class ClientEventProcessor implements IResultEventNotify, InitializingBean, DisposableBean,
+public class ClientEventProcessor implements ITaskExecutionNotify, InitializingBean, DisposableBean,
     Runnable {
 
   /**
@@ -75,7 +75,7 @@ public class ClientEventProcessor implements IResultEventNotify, InitializingBea
   }
 
   @Override
-  public void submit(ResultEvent resultEvent) {
+  public void submit(TaskExecutionNotifyEvent resultEvent) {
     notifyEventHub.submit(resultEvent);
   }
 
@@ -116,7 +116,7 @@ public class ClientEventProcessor implements IResultEventNotify, InitializingBea
   /**
    * 直接发送一次通知。异常时交给本地缓存，由定时任务重试
    * */
-  private boolean sendDirectly(ResultEvent resultEvent) {
+  private boolean sendDirectly(TaskExecutionNotifyEvent resultEvent) {
     log.info("send notify event type={} executeId={}", resultEvent.getNotifyType(),
         resultEvent.getExecuteId());
     try {
@@ -181,12 +181,12 @@ public class ClientEventProcessor implements IResultEventNotify, InitializingBea
   }
 
   private void handleNotifyFromCache() {
-    List<ResultEvent> resultEvents = optimizePersistLocal.getCacheList();
+    List<TaskExecutionNotifyEvent> resultEvents = optimizePersistLocal.getCacheList();
     if (CollectionUtils.isEmpty(resultEvents)) {
       return;
     }
 
-    List<ResultEvent> handledEvents = resultEvents.stream().filter(this::sendDirectly)
+    List<TaskExecutionNotifyEvent> handledEvents = resultEvents.stream().filter(this::sendDirectly)
         .collect(Collectors.toList());
     optimizePersistLocal.removeCache(handledEvents);
   }

@@ -1,13 +1,13 @@
 package com.zj.client.service;
 
-import com.zj.contract.feature.exec.GenerateParam;
+import com.zj.contract.model.feature.exec.GenerateParam;
 import com.zj.client.handler.feature.executor.IFeatureExecutor;
-import com.zj.contract.feature.exec.FeatureExecuteParam;
+import com.zj.contract.model.feature.exec.FeatureExecuteParam;
 import com.zj.client.handler.generate.MavenGenerator;
 import com.zj.client.handler.pipeline.executer.ExecuteProxy;
 import com.zj.client.handler.pipeline.executer.notify.NodeStatusQueryLooper;
-import com.zj.contract.pipeline.node.TaskNode;
-import com.zj.contract.dispatch.StopDispatch;
+import com.zj.contract.model.pipeline.node.TaskNode;
+import com.zj.contract.model.dispatch.StopDispatch;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 

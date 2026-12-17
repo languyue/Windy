@@ -1,7 +1,7 @@
 package com.zj.client.handler.notify;
 
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -15,7 +15,7 @@ import java.util.Objects;
 /**
  * 待发送通知的本地队列。
  *
- * <p>业务线程只做 {@link #submit(ResultEvent)}，实际发送由消费者线程完成，
+ * <p>业务线程只做 {@link #submit(TaskExecutionNotifyEvent)}，实际发送由消费者线程完成，
  * 避免每条记录都让执行线程等一次 master 的往返。</p>
  *
  * <p>同一记录（executeId + logId + notifyType）在队列里只保留最新一条：
@@ -34,20 +34,20 @@ public class NotifyEventHub {
    * */
   private static final int MAX_PENDING = 5000;
 
-  private final LinkedHashMap<String, ResultEvent> pending = new LinkedHashMap<>();
+  private final LinkedHashMap<String, TaskExecutionNotifyEvent> pending = new LinkedHashMap<>();
 
   /**
    * 事件的唯一标识：同一个执行点的不同通知类型属于不同事件，
    * 去重、出队、合并都必须按这个键，否则会互相覆盖
    * */
-  public static String eventKey(ResultEvent event) {
+  public static String eventKey(TaskExecutionNotifyEvent event) {
     return event.getExecuteId() + "|" + event.getLogId() + "|" + event.getNotifyType();
   }
 
   /**
    * 提交一条通知，不阻塞业务线程
    * */
-  public void submit(ResultEvent resultEvent) {
+  public void submit(TaskExecutionNotifyEvent resultEvent) {
     if (Objects.isNull(resultEvent) || Objects.isNull(resultEvent.getNotifyType())) {
       log.warn("receive a notify event without type, skip it");
       return;
@@ -85,14 +85,14 @@ public class NotifyEventHub {
    * 按入队顺序取走一批事件。分批而不是一次取空，
    * 是为了让剩余事件在队列里继续合并，避免把马上要过期的事件白白发出去
    * */
-  public List<ResultEvent> drainBatch(int maxSize) {
+  public List<TaskExecutionNotifyEvent> drainBatch(int maxSize) {
     synchronized (pending) {
       if (pending.isEmpty() || maxSize <= 0) {
         return Collections.emptyList();
       }
 
-      List<ResultEvent> events = new ArrayList<>(Math.min(maxSize, pending.size()));
-      Iterator<Map.Entry<String, ResultEvent>> iterator = pending.entrySet().iterator();
+      List<TaskExecutionNotifyEvent> events = new ArrayList<>(Math.min(maxSize, pending.size()));
+      Iterator<Map.Entry<String, TaskExecutionNotifyEvent>> iterator = pending.entrySet().iterator();
       while (iterator.hasNext() && events.size() < maxSize) {
         events.add(iterator.next().getValue());
         iterator.remove();
@@ -104,12 +104,12 @@ public class NotifyEventHub {
   /**
    * 取走全部待发事件，用于停机前的最后一次刷出
    * */
-  public List<ResultEvent> drainAll() {
+  public List<TaskExecutionNotifyEvent> drainAll() {
     synchronized (pending) {
       if (pending.isEmpty()) {
         return Collections.emptyList();
       }
-      List<ResultEvent> events = new ArrayList<>(pending.values());
+      List<TaskExecutionNotifyEvent> events = new ArrayList<>(pending.values());
       pending.clear();
       return events;
     }
@@ -122,10 +122,10 @@ public class NotifyEventHub {
   }
 
   private void evictOne() {
-    Iterator<Map.Entry<String, ResultEvent>> iterator = pending.entrySet().iterator();
+    Iterator<Map.Entry<String, TaskExecutionNotifyEvent>> iterator = pending.entrySet().iterator();
     String oldestFinalKey = null;
     while (iterator.hasNext()) {
-      Map.Entry<String, ResultEvent> entry = iterator.next();
+      Map.Entry<String, TaskExecutionNotifyEvent> entry = iterator.next();
       if (!isFinalEvent(entry.getValue())) {
         log.warn("notify queue is full, drop progress event key={}", entry.getKey());
         iterator.remove();
@@ -143,7 +143,7 @@ public class NotifyEventHub {
     }
   }
 
-  private static boolean isFinalEvent(ResultEvent event) {
+  private static boolean isFinalEvent(TaskExecutionNotifyEvent event) {
     ProcessStatus status = event.getStatus();
     return Objects.nonNull(status) && ProcessStatus.isCompleteStatus(status.getType());
   }
