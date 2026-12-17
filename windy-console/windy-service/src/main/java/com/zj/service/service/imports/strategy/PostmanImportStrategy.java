@@ -1,11 +1,11 @@
 package com.zj.service.service.imports.strategy;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.zj.contract.json.ContractJson;
-import com.zj.contract.service.ApiParamModel;
+import com.zj.contract.support.json.ContractJson;
+import com.zj.contract.model.service.ApiParamModel;
 import com.zj.common.enums.ApiType;
 import com.zj.common.enums.Position;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.common.id.UniqueIdService;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.service.ServiceApiBO;
 import com.zj.domain.repository.service.IServiceApiCommandRepository;
