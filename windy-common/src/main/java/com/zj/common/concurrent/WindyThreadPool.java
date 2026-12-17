@@ -1,4 +1,4 @@
-package com.zj.common.adapter.pool;
+package com.zj.common.concurrent;
 
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import java.util.Optional;

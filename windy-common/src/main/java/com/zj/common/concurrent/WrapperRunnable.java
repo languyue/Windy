@@ -1,4 +1,4 @@
-package com.zj.common.adapter.pool;
+package com.zj.common.concurrent;
 
 import org.slf4j.MDC;
 

@@ -10,13 +10,9 @@
   <modelVersion>4.0.0</modelVersion>
 
   <artifactId>windy-common</artifactId>
-  <description>进程内共享内核：跨域读取端口、通用实体/枚举/异常/工具，不承载跨 JVM 协议，不引入 Web/Eureka/OkHttp</description>
+  <description>公共工具与运行时支撑：通用工具、并发线程池、ID 生成、共享枚举/常量；不依赖 windy-contract 与业务模块，不引入 Web/Eureka/OkHttp</description>
 
   <dependencies>
-    <dependency>
-      <groupId>com.zj</groupId>
-      <artifactId>windy-contract</artifactId>
-    </dependency>
     <dependency>
       <groupId>ma.glasnost.orika</groupId>
       <artifactId>orika-core</artifactId>
@@ -26,12 +22,12 @@
       <artifactId>transmittable-thread-local</artifactId>
     </dependency>
     <dependency>
-      <groupId>org.springframework</groupId>
-      <artifactId>spring-context</artifactId>
+      <groupId>commons-lang</groupId>
+      <artifactId>commons-lang</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.fasterxml.jackson.core</groupId>
-      <artifactId>jackson-annotations</artifactId>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
     </dependency>
     <dependency>
       <groupId>org.slf4j</groupId>

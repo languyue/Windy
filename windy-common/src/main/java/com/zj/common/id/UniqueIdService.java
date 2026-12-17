@@ -1,4 +1,4 @@
-package com.zj.common.adapter.uuid;
+package com.zj.common.id;
 
 import org.springframework.stereotype.Component;
 
