@@ -4,6 +4,7 @@ import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.interaction.metric.MetricThresholdView;
 import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.domain.entity.bo.pipeline.SystemConfigBO;
 import com.zj.domain.entity.vo.DefaultPipelineVo;
@@ -100,6 +101,21 @@ public class SystemConfigRest {
   @RequiresPermission(PermissionPoint.SYSTEM_READ)
   public ResponseMeta<GenerateMavenConfigDto> getMavenConfig() {
     return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.getMavenConfig());
+  }
+
+  @ResponseBody
+  @GetMapping("/system/config/metric-threshold")
+  @RequiresPermission(PermissionPoint.SYSTEM_READ)
+  public ResponseMeta<MetricThresholdView> getMetricThreshold() {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.getMetricThreshold());
+  }
+
+  @ResponseBody
+  @PutMapping("/system/config/metric-threshold")
+  @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+  public ResponseMeta<Boolean> updateMetricThreshold(@RequestBody MetricThresholdView metricThreshold) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS,
+        systemConfigService.updateMetricThreshold(metricThreshold));
   }
 
   @ResponseBody

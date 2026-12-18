@@ -165,5 +165,10 @@ public class MasterWireViewMappingTest {
     public NodeRecordBO getRecordsByNodeIdAndHistory(String pipelineHistoryId, String nodeId) {
       return null;
     }
+
+    @Override
+    public List<NodeRecordBO> listNodeRecordsBetween(long startTime, long endTime) {
+      return Collections.emptyList();
+    }
   }
 }

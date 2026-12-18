@@ -1,6 +1,7 @@
 package com.zj.domain.repository.pipeline;
 
 import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.interaction.metric.MetricThresholdView;
 import com.zj.domain.entity.bo.pipeline.SystemConfigBO;
 import com.zj.domain.entity.vo.DefaultPipelineVo;
 import com.zj.domain.entity.vo.ImageRepositoryVo;
@@ -55,5 +56,12 @@ public interface ISystemConfigCommandRepository extends ISystemConfigQueryReposi
   * @return 是否成功
   */
   boolean updateMavenConfig(GenerateMavenConfigDto mavenConfig);
+
+  /**
+  * 更新研发效能异常指标预警阈值
+  * @param metricThreshold 阈值配置信息
+  * @return 是否成功
+  */
+  boolean updateMetricThreshold(MetricThresholdView metricThreshold);
 
 }

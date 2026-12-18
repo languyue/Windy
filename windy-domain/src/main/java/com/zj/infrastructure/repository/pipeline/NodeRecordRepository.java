@@ -79,6 +79,18 @@ public class NodeRecordRepository extends ServiceImpl<NodeRecordMapper, NodeReco
   }
 
   @Override
+  public List<NodeRecordBO> listNodeRecordsBetween(long startTime, long endTime) {
+    List<NodeRecord> nodeRecords = list(
+        Wrappers.lambdaQuery(NodeRecord.class).ge(NodeRecord::getCreateTime, startTime)
+            .lt(NodeRecord::getCreateTime, endTime));
+    if (CollectionUtils.isEmpty(nodeRecords)) {
+      return Collections.emptyList();
+    }
+    return nodeRecords.stream().map(NodeRecordRepository::convertNodeRecordBO)
+        .collect(Collectors.toList());
+  }
+
+  @Override
   public void updateRunningNodeStatus(String historyId, ProcessStatus processStatus) {
     NodeRecord nodeRecord = new NodeRecord();
     nodeRecord.setStatus(processStatus.getType());

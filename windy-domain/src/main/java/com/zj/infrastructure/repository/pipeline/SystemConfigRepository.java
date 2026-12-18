@@ -4,6 +4,7 @@ import com.zj.contract.support.json.ContractJson;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.interaction.metric.MetricThresholdView;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.pipeline.SystemConfigBO;
 import com.zj.infrastructure.entity.po.pipeline.SystemConfig;
@@ -32,6 +33,7 @@ public class SystemConfigRepository extends ServiceImpl<SystemConfigMapper, Syst
     public static final String IMAGE_REPOSITORY = "image_repository";
     public static final String MAVEN_REPOSITORY = "maven_repository";
     public static final String DEFAULT_PIPELINE = "default_pipeline";
+    public static final String METRIC_THRESHOLD = "metric_threshold";
     public static final Integer GLOBAL = 1;
 
     @Override
@@ -106,6 +108,17 @@ public class SystemConfigRepository extends ServiceImpl<SystemConfigMapper, Syst
     public GenerateMavenConfigDto getMavenConfig() {
         GenerateMavenConfigDto mavenConfig = getGlobalConfig(MAVEN_REPOSITORY, GenerateMavenConfigDto.class);
         return Optional.ofNullable(mavenConfig).orElse(new GenerateMavenConfigDto());
+    }
+
+    @Override
+    public MetricThresholdView getMetricThreshold() {
+        MetricThresholdView metricThreshold = getGlobalConfig(METRIC_THRESHOLD, MetricThresholdView.class);
+        return Optional.ofNullable(metricThreshold).orElse(new MetricThresholdView());
+    }
+
+    @Override
+    public boolean updateMetricThreshold(MetricThresholdView metricThreshold) {
+        return updateGlobalConfig(ContractJson.write(metricThreshold), METRIC_THRESHOLD);
     }
 
     private <T> T getGlobalConfig(String type, Class<T> cls) {

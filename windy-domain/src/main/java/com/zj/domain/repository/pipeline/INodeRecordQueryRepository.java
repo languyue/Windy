@@ -32,4 +32,12 @@ public interface INodeRecordQueryRepository {
   */
   NodeRecordBO getRecordsByNodeIdAndHistory(String pipelineHistoryId, String nodeId);
 
+  /**
+  * 查询时间范围内的节点执行记录
+  * @param startTime 开始时间（含）
+  * @param endTime 结束时间（不含）
+  * @return 节点记录列表
+  */
+  List<NodeRecordBO> listNodeRecordsBetween(long startTime, long endTime);
+
 }
