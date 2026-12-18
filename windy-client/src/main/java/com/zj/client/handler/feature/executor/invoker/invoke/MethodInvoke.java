@@ -165,7 +165,7 @@ public class MethodInvoke implements IExecuteInvoker {
             log.error("invoke method error", e);
             String stringBuilder =
                     "invoke[ " + executorUnit.getService() + " ] method [ " + executorUnit.getMethod() + " ]\r\n" +
-                            "\tat" + ExceptionUtils.getSimplifyError(e);
+                            "\tat" + ExceptionUtils.getSimplifyError(unwrapInvocationTarget(e));
             ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
             executeDetailVo.setStatus(false);
             executeDetailVo.setErrorMessage(stringBuilder);
@@ -175,6 +175,17 @@ public class MethodInvoke implements IExecuteInvoker {
             }
             return executeDetailVo;
         }
+    }
+
+    /**
+     * 反射调用会把目标方法抛出的异常包装成 InvocationTargetException，
+     * 直接展示外层异常只能看到反射栈，这里取真实原因作为执行错误信息
+     * */
+    private static Throwable unwrapInvocationTarget(Throwable e) {
+        if (e instanceof InvocationTargetException && Objects.nonNull(e.getCause())) {
+            return e.getCause();
+        }
+        return e;
     }
 
     private void bindListenerIfNeed(IAsyncNotifyListener notifyListener, Object instance)

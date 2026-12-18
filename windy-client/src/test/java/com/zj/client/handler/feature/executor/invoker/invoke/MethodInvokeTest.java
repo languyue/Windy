@@ -78,6 +78,22 @@ public class MethodInvokeTest {
   }
 
   @Test
+  void targetExceptionShouldBeUnwrappedInErrorMessage() throws Exception {
+    MethodInvoke methodInvoke = newMethodInvoke();
+
+    Object result = methodInvoke.invoke(unit("fail", "boom"), new FeatureExecuteContext());
+
+    assertTrue(result instanceof ExecuteDetailVo);
+    ExecuteDetailVo detail = (ExecuteDetailVo) result;
+    assertFalse(detail.responseStatus());
+    String errorMessage = detail.getResponseDetailVo().getErrorMessage();
+    assertTrue(errorMessage.contains("java.lang.IllegalStateException: boom"),
+        "错误信息应展示目标方法的真实异常，实际=" + errorMessage);
+    assertFalse(errorMessage.contains("InvocationTargetException"),
+        "不应把反射包装异常当作根因展示");
+  }
+
+  @Test
   void reloadPluginShouldDropMethodCache() throws Exception {
     MethodInvoke methodInvoke = newMethodInvoke();
     methodInvoke.invoke(unit("echo"), new FeatureExecuteContext());
@@ -153,6 +169,10 @@ public class MethodInvokeTest {
     public String echo(String value, String other) {
       calls.add("two");
       return "two:" + value + "," + other;
+    }
+
+    public String fail(String message) {
+      throw new IllegalStateException(message);
     }
 
     @Override
