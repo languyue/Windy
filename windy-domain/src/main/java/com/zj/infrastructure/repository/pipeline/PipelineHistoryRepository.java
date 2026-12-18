@@ -1,6 +1,7 @@
 package com.zj.infrastructure.repository.pipeline;
 
 import com.zj.contract.support.json.ContractJson;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -98,6 +99,31 @@ public class PipelineHistoryRepository extends
   }
 
   @Override
+  public PageSize<PipelineHistoryBO> listHistoriesByServiceStage(String serviceId, String stage,
+      String branch, Integer pipelineStatus, int page, int size) {
+    LambdaQueryWrapper<PipelineHistory> query = Wrappers.lambdaQuery(PipelineHistory.class)
+        .eq(PipelineHistory::getServiceId, serviceId)
+        .like(StringUtils.isNotBlank(branch), PipelineHistory::getBranch, branch)
+        .eq(Objects.nonNull(pipelineStatus), PipelineHistory::getPipelineStatus, pipelineStatus)
+        .orderByDesc(PipelineHistory::getCreateTime);
+    if (StringUtils.isNotBlank(stage)) {
+      if (PipelineBO.STAGE_DEV.equals(stage)) {
+        //手工创建的开发流水线 stage 为空，归入开发阶段
+        query.and(wrapper -> wrapper.eq(PipelineHistory::getStage, PipelineBO.STAGE_DEV)
+            .or().isNull(PipelineHistory::getStage));
+      } else {
+        query.eq(PipelineHistory::getStage, stage);
+      }
+    }
+    IPage<PipelineHistory> historyPage = page(new Page<>(page, size), query);
+    PageSize<PipelineHistoryBO> pageSize = new PageSize<>();
+    pageSize.setTotal(historyPage.getTotal());
+    pageSize.setData(historyPage.getRecords().stream()
+        .map(PipelineHistoryRepository::cenvertPipelineHistoryBO).collect(Collectors.toList()));
+    return pageSize;
+  }
+
+  @Override
   public PipelineHistoryBO getLatestPipelineHistory(String pipelineId) {
     return getLatestPipelineHistory(pipelineId, null);
   }
@@ -173,6 +199,17 @@ public class PipelineHistoryRepository extends
   @Override
   public List<PipelineHistoryBO> getOldPipelineHistory(long queryTime) {
     List<PipelineHistory> pipelineHistories = list(Wrappers.lambdaQuery(PipelineHistory.class).le(PipelineHistory::getCreateTime, queryTime));
+    return OrikaUtil.convertList(pipelineHistories, PipelineHistoryBO.class);
+  }
+
+  @Override
+  public List<PipelineHistoryBO> listHistoriesBetween(long startTime, long endTime) {
+    List<PipelineHistory> pipelineHistories = list(Wrappers.lambdaQuery(PipelineHistory.class)
+        .ge(PipelineHistory::getCreateTime, startTime)
+        .lt(PipelineHistory::getCreateTime, endTime));
+    if (CollectionUtils.isEmpty(pipelineHistories)) {
+      return Collections.emptyList();
+    }
     return OrikaUtil.convertList(pipelineHistories, PipelineHistoryBO.class);
   }
 

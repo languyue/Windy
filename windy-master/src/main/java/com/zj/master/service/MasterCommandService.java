@@ -97,6 +97,8 @@ public class MasterCommandService {
     pipelineHistory.setHistoryId(historyId);
     pipelineHistory.setPipelineId(command.getPipelineId());
     pipelineHistory.setServiceId(command.getServiceId());
+    pipelineHistory.setScope(command.getScope());
+    pipelineHistory.setStage(command.getStage());
     pipelineHistory.setPipelineName(command.getPipelineName());
     pipelineHistory.setBranch(command.getBranch());
     pipelineHistory.setPipelineConfig(command.getPipelineConfig());

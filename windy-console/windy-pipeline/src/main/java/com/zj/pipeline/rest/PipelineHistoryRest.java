@@ -65,6 +65,20 @@ public class PipelineHistoryRest {
     }
 
     @ResponseBody
+    @GetMapping("/histories")
+    @RequiresPermission(PermissionPoint.PIPELINE_READ)
+    public ResponseMeta<PageSize<PipelineHistoryBO>> listServiceStageHistories(
+            @RequestParam("serviceId") String serviceId,
+            @RequestParam(value = "stage", required = false) String stage,
+            @RequestParam(value = "page", defaultValue = "1") Integer page,
+            @RequestParam(value = "size", defaultValue = "10") Integer size,
+            @RequestParam(value = "branch", required = false) String branch,
+            @RequestParam(value = "status", required = false) Integer status) {
+        return new ResponseMeta<PageSize<PipelineHistoryBO>>(ErrorCode.SUCCESS,
+                historyService.listServiceStageHistories(serviceId, stage, branch, status, page, size));
+    }
+
+    @ResponseBody
     @GetMapping("/{service}/{pipelineId}/latest/history")
     @RequiresPermission(PermissionPoint.PIPELINE_READ)
     public ResponseMeta<PipelineHistoryBO> getLatestPipelineHistory(@PathVariable("service") String service,

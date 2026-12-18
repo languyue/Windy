@@ -179,7 +179,7 @@ public class PipelineTemplateService {
     PipelineBO pipelineBO = buildServicePipeline(template, copyDto.getServiceId(),
         copyDto.getStage(), copyDto.getPipelineName());
     String pipelineId = pipelineService.createPipelineFromTemplate(pipelineBO);
-    saveBinding(copyDto.getServiceId(), copyDto.getStage(), pipelineId);
+    //开发流水线不再有「当前使用」，关联新流水线不重置已有开发流水线的节点参数覆盖
     templateRepository.increaseCopyCount(templateId);
     log.info("copy template templateId={} serviceId={} stage={} pipelineId={}", templateId,
         copyDto.getServiceId(), copyDto.getStage(), pipelineId);

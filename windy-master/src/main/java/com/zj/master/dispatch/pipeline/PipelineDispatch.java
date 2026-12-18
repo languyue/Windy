@@ -4,7 +4,14 @@ import com.zj.contract.model.pipeline.ConfigDetail;
 import com.zj.contract.support.enums.LogType;
 import com.zj.contract.support.enums.PipelineTriggerType;
 import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.common.digest.AccessSpec;
+import com.zj.common.digest.DigestAccess;
+import com.zj.common.digest.DigestContext;
+import com.zj.common.digest.DigestContextHolder;
+import com.zj.common.digest.DigestMetrics;
+import com.zj.common.digest.Module;
 import com.zj.common.id.UniqueIdService;
+import com.zj.common.utils.TraceUtils;
 import com.zj.contract.model.dispatch.DispatchTaskModel;
 import com.zj.contract.model.dispatch.PipelineDispatchResult;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
@@ -92,6 +99,14 @@ public class PipelineDispatch implements IDispatchExecutor {
   @Override
   public PipelineDispatchResult dispatch(DispatchTaskModel task, String logId) {
     String pipelineId = task.firstSourceId();
+    AccessSpec spec = AccessSpec.of(Module.PIPELINE, "pipeline.execute.start")
+        .actor(DigestContext.SYSTEM_ACTOR, DigestContext.SYSTEM_ACTOR)
+        .subject("pipeline", pipelineId, task.getSourceName());
+    return DigestAccess.execute(spec, context -> doDispatch(task, logId));
+  }
+
+  private PipelineDispatchResult doDispatch(DispatchTaskModel task, String logId) {
+    String pipelineId = task.firstSourceId();
     PipelineBO pipeline = pipelineRepository.getPipeline(pipelineId);
     if (Objects.isNull(pipeline)) {
       log.info("can not find pipeline name={} pipelineId={}", task.getSourceName(),
@@ -111,7 +126,12 @@ public class PipelineDispatch implements IDispatchExecutor {
         ? task.getServiceId() : pipeline.getServiceId();
     String historyId = uniqueIdService.getUniqueId();
     String runBranch = resolveRunBranch(pipeline.getPipelineId(), task.getBranch());
-    saveHistory(pipeline.getPipelineId(), historyId, task, runBranch, serviceId);
+    DigestContext digestContext = DigestContextHolder.current();
+    if (Objects.nonNull(digestContext)) {
+      digestContext.bizKey("historyId:" + historyId);
+      digestContext.attr("branch", runBranch);
+    }
+    saveHistory(pipeline, historyId, task, runBranch, serviceId);
     log.info("start run pipeline={} name={} historyId={} branch={} serviceId={}", pipelineId,
         task.getSourceName(), historyId, runBranch, serviceId);
 
@@ -129,6 +149,7 @@ public class PipelineDispatch implements IDispatchExecutor {
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
 
+    DigestMetrics.set("node_count", taskNodeList.size());
     if (CollectionUtils.isEmpty(taskNodeList)) {
       //所有节点的action都找不到，没有任何可执行内容，必须收尾而不是留一条永远RUNNING的历史
       log.warn("pipeline has no executable node, pipelineId={} historyId={}",
@@ -161,11 +182,14 @@ public class PipelineDispatch implements IDispatchExecutor {
     subDispatchLogRepository.batchSaveLogs(logList);
   }
 
-  private void saveHistory(String pipelineId, String historyId, DispatchTaskModel task,
+  private void saveHistory(PipelineBO pipeline, String historyId, DispatchTaskModel task,
       String branch, String serviceId) {
     PipelineHistoryBO pipelineHistory = new PipelineHistoryBO();
     pipelineHistory.setHistoryId(historyId);
-    pipelineHistory.setPipelineId(pipelineId);
+    pipelineHistory.setPipelineId(pipeline.getPipelineId());
+    pipelineHistory.setPipelineName(pipeline.getPipelineName());
+    pipelineHistory.setScope(pipeline.getScope());
+    pipelineHistory.setStage(pipeline.getStage());
     pipelineHistory.setServiceId(serviceId);
     pipelineHistory.setPipelineStatus(ProcessStatus.RUNNING.getType());
     pipelineHistory.setPipelineConfig(null);
@@ -207,6 +231,8 @@ public class PipelineDispatch implements IDispatchExecutor {
     taskNode.setServiceId(serviceId);
     taskNode.setStageId(pipelineNode.getStageId());
     taskNode.setBranch(branch);
+    //派发时刻的调用链 traceId 随 TaskNode 下发，client 异步链路上靠它恢复
+    taskNode.setTraceId(TraceUtils.getTraceId());
 
     ConfigDetail configDetail = pipelineNode.getConfigDetail();
     //本次运行的参数覆盖只作用于构建上下文，不回写流水线配置
@@ -262,7 +288,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineTask.setLogId(dispatchLog.getLogId());
     if (StringUtils.isBlank(dispatchLog.getSourceRecordId())) {
       String newHistoryId = uniqueIdService.getUniqueId();
-      saveHistory(pipelineId, newHistoryId, null, resolveRunBranch(pipelineId, null),
+      saveHistory(pipeline, newHistoryId, null, resolveRunBranch(pipelineId, null),
           pipeline.getServiceId());
       dispatchLog.setSourceRecordId(newHistoryId);
     }
@@ -328,5 +354,10 @@ public class PipelineDispatch implements IDispatchExecutor {
   @Override
   public Integer getExecuteCount() {
     return pipelineExecuteProxy.getTaskSize();
+  }
+
+  @Override
+  public Integer getRunningCount() {
+    return pipelineExecuteProxy.getRunningNodeCount();
   }
 }

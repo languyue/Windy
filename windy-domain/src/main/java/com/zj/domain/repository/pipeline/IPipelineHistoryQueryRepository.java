@@ -39,6 +39,19 @@ public interface IPipelineHistoryQueryRepository {
       String branch, Integer pipelineStatus, int page, int size);
 
   /**
+  * 分页查询某服务某阶段下的全部执行历史（不限定单条流水线）
+  * @param serviceId 执行归属的服务ID
+  * @param stage 阶段 dev/staging/prod，为空不过滤
+  * @param branch 分支模糊匹配，为空不过滤
+  * @param pipelineStatus 执行结果，为空不过滤
+  * @param page 页码，从1开始
+  * @param size 每页数量
+  * @return 分页结果
+  */
+  PageSize<PipelineHistoryBO> listHistoriesByServiceStage(String serviceId, String stage,
+      String branch, Integer pipelineStatus, int page, int size);
+
+  /**
   * 获取最新的流水线历史
   * @param pipelineId 流水线ID
   * @return 历史信息
@@ -59,5 +72,13 @@ public interface IPipelineHistoryQueryRepository {
   * @return 历史列表
   */
   List<PipelineHistoryBO> getOldPipelineHistory(long queryTime);
+
+  /**
+  * 查询时间范围内的流水线历史
+  * @param startTime 开始时间（含）
+  * @param endTime 结束时间（不含）
+  * @return 历史列表
+  */
+  List<PipelineHistoryBO> listHistoriesBetween(long startTime, long endTime);
 
 }

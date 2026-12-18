@@ -71,6 +71,12 @@ public class PipelineHistoryService {
     PipelineHistoryCommand command = new PipelineHistoryCommand();
     command.setPipelineId(pipelineHistoryBO.getPipelineId());
     command.setServiceId(pipelineHistoryBO.getServiceId());
+    // 归属与阶段以流水线当前配置为准，调用方传入只做兜底
+    PipelineBO pipeline = pipelineRepository.getPipeline(pipelineHistoryBO.getPipelineId());
+    command.setScope(Objects.nonNull(pipeline) && StringUtils.isNotBlank(pipeline.getScope())
+        ? pipeline.getScope() : pipelineHistoryBO.getScope());
+    command.setStage(Objects.nonNull(pipeline) && StringUtils.isNotBlank(pipeline.getStage())
+        ? pipeline.getStage() : pipelineHistoryBO.getStage());
     command.setPipelineName(pipelineHistoryBO.getPipelineName());
     command.setBranch(pipelineHistoryBO.getBranch());
     command.setPipelineConfig(pipelineHistoryBO.getPipelineConfig());
@@ -93,40 +99,45 @@ public class PipelineHistoryService {
     String filterServiceId = PipelineService.isSystemPipeline(pipeline) ? serviceId : null;
     PageSize<PipelineHistoryBO> historyPage = pipelineHistoryRepository.listPipelineHistories(
         pipelineId, filterServiceId, branch, pipelineStatus, page, size);
-    fillStageSummary(pipelineId, historyPage.getData());
+    fillStageSummary(historyPage.getData());
     return historyPage;
   }
 
-  private void fillStageSummary(String pipelineId, List<PipelineHistoryBO> histories) {
+  /**
+   * 按服务 + 阶段查询执行历史，跨该服务该阶段下的全部流水线
+   */
+  public PageSize<PipelineHistoryBO> listServiceStageHistories(String serviceId, String stage,
+      String branch, Integer pipelineStatus, int page, int size) {
+    if (StringUtils.isBlank(serviceId)) {
+      throw new ApiException(ErrorCode.NOT_FOUND_SERVICE);
+    }
+    PageSize<PipelineHistoryBO> historyPage = pipelineHistoryRepository
+        .listHistoriesByServiceStage(serviceId, stage, branch, pipelineStatus, page, size);
+    fillStageSummary(historyPage.getData());
+    return historyPage;
+  }
+
+  private void fillStageSummary(List<PipelineHistoryBO> histories) {
     if (CollectionUtils.isEmpty(histories)) {
       return;
     }
-    List<PipelineStageBO> stages = pipelineStageRepository.sortPipelineNodes(pipelineId);
-    Map<String, String> stageNameMap = stages.stream()
-        .collect(Collectors.toMap(PipelineStageBO::getStageId, PipelineStageBO::getStageName,
-            (oldValue, newValue) -> newValue));
-    Map<String, String> nodeStageMap = new HashMap<>();
-    Map<String, List<String>> stageNodeMap = new HashMap<>();
-    pipelineNodeRepository.getPipelineNodes(pipelineId).forEach(node -> {
-      nodeStageMap.put(node.getNodeId(), node.getStageId());
-      stageNodeMap.computeIfAbsent(node.getStageId(), key -> new ArrayList<>())
-          .add(node.getNodeId());
-    });
-
+    Map<String, PipelineStageMeta> metaCache = new HashMap<>();
     histories.forEach(history -> {
-      history.setStageTotal(stages.size());
+      PipelineStageMeta meta = getStageMeta(metaCache, history.getPipelineId());
+      history.setStageTotal(meta.stages.size());
       List<NodeRecordBO> records = recordService.getNodeRecordsByHistory(history.getHistoryId());
       Map<String, Integer> nodeStatusMap = records.stream()
           .filter(record -> Objects.nonNull(record.getNodeId()))
           .collect(Collectors.toMap(NodeRecordBO::getNodeId, NodeRecordBO::getStatus,
               (oldValue, newValue) -> newValue));
 
-      String currentStageId = resolveCurrentStage(history, records, nodeStageMap);
+      String currentStageId = resolveCurrentStage(history, records, meta.nodeStageMap);
       history.setCurrentStageId(currentStageId);
-      history.setCurrentStageName(stageNameMap.get(currentStageId));
+      history.setCurrentStageName(meta.stageNameMap.get(currentStageId));
       int stageDone = 0;
-      for (PipelineStageBO stage : stages) {
-        List<String> nodeIds = stageNodeMap.getOrDefault(stage.getStageId(), Collections.emptyList());
+      for (PipelineStageBO stage : meta.stages) {
+        List<String> nodeIds = meta.stageNodeMap.getOrDefault(stage.getStageId(),
+            Collections.emptyList());
         boolean allSuccess = !nodeIds.isEmpty() && nodeIds.stream()
             .allMatch(nodeId -> isSuccessStatus(nodeStatusMap.get(nodeId)));
         if (allSuccess) {
@@ -135,6 +146,38 @@ public class PipelineHistoryService {
       }
       history.setStageDone(stageDone);
     });
+  }
+
+  /**
+   * 跨流水线查询时每条历史按自己的 pipelineId 取阶段拓扑，按流水线缓存避免重复查询
+   */
+  private PipelineStageMeta getStageMeta(Map<String, PipelineStageMeta> cache, String pipelineId) {
+    if (StringUtils.isBlank(pipelineId)) {
+      return new PipelineStageMeta();
+    }
+    PipelineStageMeta exist = cache.get(pipelineId);
+    if (Objects.nonNull(exist)) {
+      return exist;
+    }
+    PipelineStageMeta meta = new PipelineStageMeta();
+    meta.stages = pipelineStageRepository.sortPipelineNodes(pipelineId);
+    meta.stageNameMap = meta.stages.stream()
+        .collect(Collectors.toMap(PipelineStageBO::getStageId, PipelineStageBO::getStageName,
+            (oldValue, newValue) -> newValue));
+    pipelineNodeRepository.getPipelineNodes(pipelineId).forEach(node -> {
+      meta.nodeStageMap.put(node.getNodeId(), node.getStageId());
+      meta.stageNodeMap.computeIfAbsent(node.getStageId(), key -> new ArrayList<>())
+          .add(node.getNodeId());
+    });
+    cache.put(pipelineId, meta);
+    return meta;
+  }
+
+  private static class PipelineStageMeta {
+    private List<PipelineStageBO> stages = Collections.emptyList();
+    private Map<String, String> stageNameMap = new HashMap<>();
+    private final Map<String, String> nodeStageMap = new HashMap<>();
+    private final Map<String, List<String>> stageNodeMap = new HashMap<>();
   }
 
   /**

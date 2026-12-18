@@ -13,8 +13,11 @@ import com.zj.master.notify.NotifyPayloadMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * @author guyuelan
@@ -23,6 +26,14 @@ import java.util.Optional;
 @Slf4j
 @Service
 public class UpdateNodeRecordEvent implements INotifyEvent {
+
+  /**
+   * 运行中进度通知的落库间隔。构建日志每秒推送一次且带着完整日志，
+   * 不节流会把数据库写放大几十倍
+   */
+  private static final long PROGRESS_PERSIST_INTERVAL_MILLIS = 2000L;
+  private static final int PROGRESS_MAP_CLEAN_THRESHOLD = 1000;
+  private static final long PROGRESS_MAP_RETAIN_MILLIS = TimeUnit.MINUTES.toMillis(2);
 
   private final INodeRecordCommandRepository nodeRecordRepository;
   private final PipelineExecuteProxy pipelineExecuteProxy;
@@ -34,6 +45,8 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
     this.pipelineExecuteProxy = pipelineExecuteProxy;
     this.subTaskLogRepository = subTaskLogRepository;
   }
+
+  private final Map<String, Long> progressUpdateTimes = new ConcurrentHashMap<>();
 
   @Override
   public NotifyType type() {
@@ -49,6 +62,7 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
       //CREATE 通知未到或失败时记录还不存在，直接更新会 NPE；
       //返回失败让 client 侧保留事件并按重试处理
       log.warn("node record is not exist, recordId={}", resultEvent.getExecuteId());
+      progressUpdateTimes.remove(resultEvent.getExecuteId());
       return false;
     }
 
@@ -57,6 +71,7 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
       //如果任务已经是完结状态，不能再更新记录
       //审批节点完成需要由负责人在console界面操作而不是在通知中完成，所以审批完成可以继续执行下一个节点
       log.info("node record status completed, not update recordId={}", oldNodeRecord.getRecordId());
+      progressUpdateTimes.remove(resultEvent.getExecuteId());
       return true;
     }
 
@@ -66,6 +81,12 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
     Optional.ofNullable(resultEvent.getContext()).ifPresent(
         context -> nodeRecord.setPipelineContext(resultEvent.getContext()));
 
+    if (isProgressUpdate(resultEvent, oldNodeRecord)) {
+      return handleProgressUpdate(resultEvent, nodeRecord);
+    }
+    progressUpdateTimes.remove(resultEvent.getExecuteId());
+    evictProgressTimesIfNeeded();
+
     boolean updateStatus = nodeRecordRepository.updateNodeRecord(nodeRecord);
     subTaskLogRepository.updateLogStatus(resultEvent.getLogId(), nodeRecord.getNodeId(),
         nodeRecord.getStatus());
@@ -73,5 +94,36 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
     //单个节点状态变化要通知给执行者，然后执行一下节点的任务
     pipelineExecuteProxy.statusChange(nodeRecord);
     return updateStatus;
+  }
+
+  /**
+   * 运行中的进度通知只刷新日志展示，旧记录也还在 RUNNING 才需要节流
+   */
+  private boolean isProgressUpdate(TaskExecutionNotifyEvent resultEvent, NodeRecordBO oldNodeRecord) {
+    return Objects.equals(ProcessStatus.RUNNING, resultEvent.getStatus())
+        && Objects.equals(ProcessStatus.RUNNING.getType(), oldNodeRecord.getStatus());
+  }
+
+  private boolean handleProgressUpdate(TaskExecutionNotifyEvent resultEvent, NodeRecordBO nodeRecord) {
+    String recordId = resultEvent.getExecuteId();
+    long now = System.currentTimeMillis();
+    Long lastTime = progressUpdateTimes.get(recordId);
+    if (Objects.nonNull(lastTime) && now - lastTime < PROGRESS_PERSIST_INTERVAL_MILLIS) {
+      //跳过节流的通知不再落库，也不触发状态流转与日志状态更新
+      return true;
+    }
+    progressUpdateTimes.put(recordId, now);
+    return nodeRecordRepository.updateNodeRecord(nodeRecord);
+  }
+
+  /**
+   * 终态未上报的异常记录不会走到清理点，按数量阈值兜底清理过期时间戳
+   */
+  private void evictProgressTimesIfNeeded() {
+    if (progressUpdateTimes.size() < PROGRESS_MAP_CLEAN_THRESHOLD) {
+      return;
+    }
+    long expireBefore = System.currentTimeMillis() - PROGRESS_MAP_RETAIN_MILLIS;
+    progressUpdateTimes.entrySet().removeIf(entry -> entry.getValue() < expireBefore);
   }
 }

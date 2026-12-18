@@ -14,6 +14,11 @@ import lombok.Data;
 public class NodeParamOverride {
 
   /**
+   * 所属流水线ID，开发阶段多条流水线的参数覆盖互相隔离
+   */
+  private String pipelineId;
+
+  /**
    * 阶段ID，必须在绑定流水线的阶段列表内
    */
   private String stageId;
