@@ -11,6 +11,7 @@ import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
 import javax.servlet.annotation.WebFilter;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
 
@@ -33,6 +34,8 @@ public class TidInterceptor implements Filter {
         tid = UUID.randomUUID().toString().replace("-","");
       }
       TraceUtils.putTrace(tid);
+      // 回写响应头，调用方（前端/接口调试）报错时可直接拿到 traceId 反馈排查
+      ((HttpServletResponse) response).setHeader(HTTP_HEADER_TRACE_ID, tid);
       chain.doFilter(request, response);
     } finally {
       // 清除MDC的traceId值，确保在请求结束后不会影响其他请求的日志

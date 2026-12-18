@@ -1,5 +1,7 @@
 package com.zj.demand.rest;
 
+import com.zj.common.digest.DigestEvent;
+import com.zj.common.digest.Module;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.PageSize;
@@ -36,12 +38,14 @@ public class BugRest {
 
     @PostMapping("/bugs")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @DigestEvent(module = Module.WORKITEM, event = "workitem.bug.create")
     public ResponseMeta<BugDto> createBug(@Validated @RequestBody BugDto bugDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.createBug(bugDto));
     }
 
     @PutMapping("/bug")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @DigestEvent(module = Module.WORKITEM, event = "workitem.bug.update")
     public ResponseMeta<Boolean> updateBug(@Validated({Default.class, Update.class}) @RequestBody BugDto bugDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.updateBug(bugDto));
     }

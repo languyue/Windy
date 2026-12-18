@@ -1,5 +1,6 @@
 package com.zj.starter.handler;
 
+import com.zj.common.digest.DigestAccess;
 import com.zj.contract.support.exception.CommonException;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.model.rpc.ResponseMeta;
@@ -33,6 +34,7 @@ public class GlobalExceptionHandler {
     // 带出请求方法与 URI, 否则仅凭堆栈无法定位是哪个接口报错
     log.error("get error method={} uri={} query={}", request.getMethod(), request.getRequestURI(),
         request.getQueryString(), e);
+    DigestAccess.markFailure(ErrorCode.ERROR.getCode(), e.getMessage());
     return new ResponseEntity<>(new ResponseMeta(ErrorCode.ERROR.getCode(), ErrorCode.ERROR.getMessage(), null),
         HttpStatus.INTERNAL_SERVER_ERROR);
   }
@@ -41,8 +43,10 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ResponseMeta> handleParamValidateException(MethodArgumentNotValidException e) {
     log.warn("param validate error", e);
+    String message = resetParamErrorMsg(e);
+    DigestAccess.markReject(ErrorCode.PARAM_VALIDATE_ERROR.getCode(), message);
     return new ResponseEntity<>(new ResponseMeta(ErrorCode.PARAM_VALIDATE_ERROR.getCode(),
-        resetParamErrorMsg(e), null), HttpStatus.valueOf(ErrorCode.PARAM_VALIDATE_ERROR.getHttpStatus()));
+        message, null), HttpStatus.valueOf(ErrorCode.PARAM_VALIDATE_ERROR.getHttpStatus()));
   }
 
   private String resetParamErrorMsg(Exception e) {
@@ -58,6 +62,11 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(CommonException.class)
   public ResponseEntity<ResponseMeta> handleBusinessException(CommonException commonException) {
     log.warn("common error", commonException);
+    if (commonException.getHttpStatus() >= 500) {
+      DigestAccess.markFailure(commonException.getCode(), commonException.getMessage());
+    } else {
+      DigestAccess.markReject(commonException.getCode(), commonException.getMessage());
+    }
     return new ResponseEntity<>(new ResponseMeta(commonException.getCode(), commonException.getMessage()),
         HttpStatus.valueOf(commonException.getHttpStatus()));
   }

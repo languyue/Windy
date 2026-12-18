@@ -22,6 +22,10 @@
         </dependency>
         <dependency>
             <groupId>com.zj</groupId>
+            <artifactId>windy-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.zj</groupId>
             <artifactId>windy-domain</artifactId>
         </dependency>
         <dependency>

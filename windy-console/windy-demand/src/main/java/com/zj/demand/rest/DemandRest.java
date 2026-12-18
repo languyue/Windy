@@ -1,5 +1,7 @@
 package com.zj.demand.rest;
 
+import com.zj.common.digest.DigestEvent;
+import com.zj.common.digest.Module;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -37,12 +39,14 @@ public class DemandRest {
 
     @PostMapping("/demands")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @DigestEvent(module = Module.WORKITEM, event = "workitem.demand.create")
     public ResponseMeta<DemandBO> createDemand(@Validated(Create.class) @RequestBody DemandDto demandDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.createDemand(demandDto));
     }
 
     @PutMapping("/demand")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @DigestEvent(module = Module.WORKITEM, event = "workitem.demand.update")
     public ResponseMeta<Boolean> updateDemand(@Validated(Update.class) @RequestBody DemandDto demandDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, demandService.updateDemand(demandDto));
     }

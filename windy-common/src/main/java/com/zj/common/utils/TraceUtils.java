@@ -20,8 +20,4 @@ public class TraceUtils {
     public static String getTraceId() {
         return MDC.get(MDC_TID_KEY);
     }
-    public static void startNextSpan(){
-        String traceId = getTraceId();
-        MDC.put(MDC_TID_KEY, traceId + "." + UUID.randomUUID().toString().replace("-",""));
-    }
 }

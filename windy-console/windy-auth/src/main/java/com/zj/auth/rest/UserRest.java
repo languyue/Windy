@@ -2,6 +2,8 @@ package com.zj.auth.rest;
 
 import com.zj.auth.entity.UpdatePassword;
 import com.zj.auth.service.UserService;
+import com.zj.common.digest.DigestEvent;
+import com.zj.common.digest.Module;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.interaction.auth.LoginRequest;
@@ -35,6 +37,7 @@ public class UserRest {
     }
 
     @PostMapping("/user/login")
+    @DigestEvent(module = Module.AUTH, event = "auth.login")
     public ResponseMeta<LoginResult> login(@RequestBody LoginRequest loginRequest) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.login(loginRequest));
     }

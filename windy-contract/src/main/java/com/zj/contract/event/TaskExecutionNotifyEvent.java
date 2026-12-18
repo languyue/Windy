@@ -32,6 +32,12 @@ public class TaskExecutionNotifyEvent {
   private String logId;
 
   /**
+   * client 接收到任务时的调用链 traceId。通知发送在独立消费线程上执行，
+   * 发送时从事件恢复，保证结果上报链路能接回触发链路
+   */
+  private String traceId;
+
+  /**
    * 分配任务的主节点IP
    */
   private String masterIP;
@@ -84,6 +90,11 @@ public class TaskExecutionNotifyEvent {
 
   public TaskExecutionNotifyEvent masterIP(String masterIP) {
     this.masterIP = masterIP;
+    return this;
+  }
+
+  public TaskExecutionNotifyEvent traceId(String traceId) {
+    this.traceId = traceId;
     return this;
   }
 

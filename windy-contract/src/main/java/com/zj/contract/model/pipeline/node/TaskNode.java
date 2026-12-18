@@ -91,4 +91,10 @@ public class TaskNode extends BaseDispatch{
    * 和 requestSingle 一起使用，指定具体是哪一个 client 节点
    * */
   private String singleClientIp;
+
+  /**
+   * master 派发时写入的调用链 traceId。client 的轮询、通知发送等线程没有请求上下文，
+   * 状态流转与结果上报时靠它恢复同一条链路，保证一次流水线执行三端日志可关联
+   * */
+  private String traceId;
 }

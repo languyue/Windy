@@ -1,6 +1,13 @@
 package com.zj.master.dispatch.pipeline;
 
+import com.zj.common.digest.AccessSpec;
+import com.zj.common.digest.DigestAccess;
+import com.zj.common.digest.DigestContext;
+import com.zj.common.digest.DigestContextHolder;
+import com.zj.common.digest.DigestMetrics;
+import com.zj.common.digest.Module;
 import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
@@ -43,6 +50,27 @@ public class PipelineEndProcessor {
   }
 
   public void statusChange(NodeStatusChange change) {
+    if (change == null) {
+      doStatusChange(null);
+      return;
+    }
+    String historyId = change.getHistoryId();
+    AccessSpec spec = AccessSpec.of(Module.PIPELINE, "pipeline.execute.finish")
+        .actor(DigestContext.SYSTEM_ACTOR, DigestContext.SYSTEM_ACTOR)
+        .bizKey(historyId == null ? "" : "historyId:" + historyId)
+        .subject("pipeline_history", historyId == null ? "" : historyId, null);
+    DigestAccess.execute(spec, () -> {
+      if (change.getProcessStatus() != null && change.getProcessStatus().isFailStatus()) {
+        DigestContext context = DigestContextHolder.current();
+        if (context != null) {
+          context.fail(ErrorCode.ERROR.getCode(), "pipeline status=" + change.getProcessStatus());
+        }
+      }
+      doStatusChange(change);
+    });
+  }
+
+  private void doStatusChange(NodeStatusChange change) {
     log.info("receive pipeline notify historyId={}", change.getHistoryId());
     //1 如果是失败状态，那么直接更新流水线执行状态
     if (change.getProcessStatus().isFailStatus()) {
@@ -54,6 +82,7 @@ public class PipelineEndProcessor {
 
     //2 节点运行成功状态，找到流水线历史下所有节点的执行记录
     List<NodeRecordBO> recordList = nodeRecordRepository.getRecordsByHistoryId(change.getHistoryId());
+    DigestMetrics.set("node_record_count", recordList.size());
     List<String> recordNodeIds = recordList.stream()
         .filter(nodeRecordDto -> ProcessStatus.isCompleteStatus(nodeRecordDto.getStatus()))
         .map(NodeRecordBO::getNodeId).collect(Collectors.toList());

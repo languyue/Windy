@@ -17,7 +17,6 @@ import com.zj.common.enums.TemplateType;
 import com.zj.common.enums.TestStageType;
 import com.zj.common.utils.IpUtils;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.common.utils.TraceUtils;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -77,7 +76,6 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
             Map<String, Object> globalContext = new HashMap<>();
             CountDownLatch countDownLatch = null;
             for (ExecutePointVo executePoint : executePoints) {
-                TraceUtils.startNextSpan();
                 waitIFExistAsyncPoint(countDownLatch);
                 ExecuteRecordPayload executeRecord = new ExecuteRecordPayload();
                 String recordId = uniqueIdService.getUniqueId();
@@ -112,7 +110,6 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                 } finally {
                     //3 保存执行点记录
                     saveRecord(featureParam, executePoint, executeRecord);
-                    TraceUtils.removeTrace();
                 }
 
                 if (Objects.equals(executeRecord.getStatus(), ProcessStatus.FAIL.getType())) {

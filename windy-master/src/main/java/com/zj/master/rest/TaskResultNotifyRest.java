@@ -1,5 +1,7 @@
 package com.zj.master.rest;
 
+import com.zj.common.digest.DigestEvent;
+import com.zj.common.digest.Module;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.contract.event.TaskExecutionNotifyEvent;
@@ -24,6 +26,7 @@ public class TaskResultNotifyRest {
   }
 
   @PostMapping("/notify")
+  @DigestEvent(module = Module.SYSTEM, event = "system.notify.receive")
   public ResponseMeta<Boolean> notifyEvent(@RequestBody TaskExecutionNotifyEvent resultEvent) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, clientNotifyService.notifyEvent(resultEvent));
   }

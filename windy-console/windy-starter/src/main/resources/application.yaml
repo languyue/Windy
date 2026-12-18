@@ -75,6 +75,14 @@ mybatis-plus:
 
 
 windy:
+  digest:
+    enabled: true
+    app: windy-console
+    env: ${SPRING_PROFILES_ACTIVE:dev}
+    sample:
+      default-rate: 1.0
+    max-metrics-per-event: 20
+    max-attrs-per-event: 20
   console:
     version: @project.version@
   token:

@@ -1,6 +1,8 @@
 package com.zj.auth.rest;
 
 import com.zj.auth.service.ApiTokenService;
+import com.zj.common.digest.DigestEvent;
+import com.zj.common.digest.Module;
 import com.zj.contract.interaction.auth.ApiTokenView;
 import com.zj.contract.interaction.auth.CreateApiTokenRequest;
 import com.zj.contract.interaction.auth.CreateApiTokenResult;
@@ -36,12 +38,14 @@ public class ApiTokenRest {
     }
 
     @PostMapping
+    @DigestEvent(module = Module.AUTH, event = "auth.token.create")
     public ResponseMeta<CreateApiTokenResult> createToken(
         @RequestBody CreateApiTokenRequest request) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, apiTokenService.createToken(request));
     }
 
     @DeleteMapping("/{tokenId}")
+    @DigestEvent(module = Module.AUTH, event = "auth.token.revoke")
     public ResponseMeta<Boolean> revokeToken(@PathVariable("tokenId") String tokenId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, apiTokenService.revokeToken(tokenId));
     }

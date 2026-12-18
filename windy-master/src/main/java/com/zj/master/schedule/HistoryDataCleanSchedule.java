@@ -1,5 +1,11 @@
 package com.zj.master.schedule;
 
+import com.zj.common.digest.AccessSpec;
+import com.zj.common.digest.DigestAccess;
+import com.zj.common.digest.DigestContext;
+import com.zj.common.digest.DigestContextHolder;
+import com.zj.common.digest.DigestMetrics;
+import com.zj.common.digest.Module;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
@@ -54,48 +60,73 @@ public class HistoryDataCleanSchedule {
 
     @Scheduled(cron = "0 0 23 * * ?")
     public void cleanPipelineHistory() {
-        log.info("start scan clean pipeline history");
-        boolean tryLock = scheduleLock.tryLock(PIPELINE_HISTORY_DATA_CLEAN);
-        if (!tryLock){
-            return;
-        }
-        log.info("start clean pipeline history");
-        long oldTime = new DateTime().minusHours(cleanPipelineTime).getMillis();
-        List<PipelineHistoryBO> pipelineHistories = pipelineHistoryRepository.getOldPipelineHistory(oldTime);
-        pipelineHistories.forEach(this::deletePipelineHistory);
+        DigestAccess.execute(scheduleSpec("cleanPipelineHistory", "清理流水线历史"), () -> {
+            log.info("start scan clean pipeline history");
+            boolean tryLock = scheduleLock.tryLock(PIPELINE_HISTORY_DATA_CLEAN);
+            markLockAcquired(tryLock);
+            if (!tryLock){
+                return;
+            }
+            log.info("start clean pipeline history");
+            long oldTime = new DateTime().minusHours(cleanPipelineTime).getMillis();
+            List<PipelineHistoryBO> pipelineHistories = pipelineHistoryRepository.getOldPipelineHistory(oldTime);
+            pipelineHistories.forEach(this::deletePipelineHistory);
+            DigestMetrics.set("cleaned_count", pipelineHistories.size());
+        });
     }
 
     @Scheduled(cron = "0 0 0 * * ?")
     public void cleanTaskHistory() {
-        log.info("start scan clean task history");
-        boolean tryLock = scheduleLock.tryLock(TASK_HISTORY_DATA_CLEAN);
-        if (!tryLock){
-            return;
-        }
-        log.info("start clean task record");
-        long oldTime = new DateTime().minusHours(cleanTaskTime).getMillis();
-        List<TaskRecordBO> pipelineHistories = taskRecordRepository.getOldTaskRecord(oldTime);
-        pipelineHistories.forEach(taskRecord -> {
-            try {
-                taskRecordRepository.deleteTaskRecord(taskRecord.getRecordId());
-            }catch (Exception e){
-                log.info("delete task record error", e);
+        DigestAccess.execute(scheduleSpec("cleanTaskHistory", "清理任务执行历史"), () -> {
+            log.info("start scan clean task history");
+            boolean tryLock = scheduleLock.tryLock(TASK_HISTORY_DATA_CLEAN);
+            markLockAcquired(tryLock);
+            if (!tryLock){
+                return;
             }
+            log.info("start clean task record");
+            long oldTime = new DateTime().minusHours(cleanTaskTime).getMillis();
+            List<TaskRecordBO> pipelineHistories = taskRecordRepository.getOldTaskRecord(oldTime);
+            pipelineHistories.forEach(taskRecord -> {
+                try {
+                    taskRecordRepository.deleteTaskRecord(taskRecord.getRecordId());
+                }catch (Exception e){
+                    log.info("delete task record error", e);
+                }
+            });
+            DigestMetrics.set("cleaned_count", pipelineHistories.size());
         });
     }
 
     @Scheduled(cron = "0 0 1 * * ?")
     public void cleanFeatureHistory() {
-        log.info("start scan clean feature history");
-        boolean tryLock = scheduleLock.tryLock(FEATURE_HISTORY_DATA_CLEAN);
-        if (!tryLock){
-            return;
-        }
+        DigestAccess.execute(scheduleSpec("cleanFeatureHistory", "清理用例执行历史"), () -> {
+            log.info("start scan clean feature history");
+            boolean tryLock = scheduleLock.tryLock(FEATURE_HISTORY_DATA_CLEAN);
+            markLockAcquired(tryLock);
+            if (!tryLock){
+                return;
+            }
 
-        log.info("start clean feature history");
-        long featureOldTime = new DateTime().minusHours(cleanFeatureTime).getMillis();
-        List<FeatureHistoryBO> featureHistories = featureHistoryRepository.getOldFeatureHistory(featureOldTime);
-        featureHistories.forEach(this::deleteFeatureHistories);
+            log.info("start clean feature history");
+            long featureOldTime = new DateTime().minusHours(cleanFeatureTime).getMillis();
+            List<FeatureHistoryBO> featureHistories = featureHistoryRepository.getOldFeatureHistory(featureOldTime);
+            featureHistories.forEach(this::deleteFeatureHistories);
+            DigestMetrics.set("cleaned_count", featureHistories.size());
+        });
+    }
+
+    private AccessSpec scheduleSpec(String taskName, String taskDesc) {
+        return AccessSpec.of(Module.SYSTEM, "system.schedule.trigger")
+                .actor(DigestContext.SYSTEM_ACTOR, DigestContext.SYSTEM_ACTOR)
+                .subject("schedule_task", taskName, taskDesc);
+    }
+
+    private void markLockAcquired(boolean tryLock) {
+        DigestContext context = DigestContextHolder.current();
+        if (context != null) {
+            context.attr("lock_acquired", tryLock);
+        }
     }
 
     private void deletePipelineHistory(PipelineHistoryBO pipelineHistory) {

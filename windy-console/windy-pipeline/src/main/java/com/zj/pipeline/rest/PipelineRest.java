@@ -1,5 +1,7 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.digest.DigestEvent;
+import com.zj.common.digest.Module;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.ResponseMeta;
@@ -94,6 +96,7 @@ public class PipelineRest {
     @ResponseBody
     @PostMapping("/{pipelineId}")
     @RequiresPermission(PermissionPoint.PIPELINE_EXECUTE)
+    @DigestEvent(module = Module.PIPELINE, event = "pipeline.execute.trigger")
     public ResponseMeta<String> execute(@PathVariable("pipelineId") String pipelineId,
                                         @RequestBody(required = false) PipelineExecuteDto executeDto) {
         return new ResponseMeta<String>(ErrorCode.SUCCESS, pipelineService.execute(pipelineId, executeDto));

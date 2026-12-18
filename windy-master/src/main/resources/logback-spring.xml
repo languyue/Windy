@@ -105,6 +105,41 @@
 
   <logger name="com.netflix.discovery.shared.resolver.aws.ConfigClusterResolver"  level="ERROR" addtivity="false" ></logger>
 
+  <!-- 摘要日志独立通道：DIGEST logger 只输出 DigestLogger 组装的单行 JSON -->
+  <appender name="digest_file" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>master_log/digest.log</file>
+    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+      <fileNamePattern>master_log/digest-%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+      <maxFileSize>50MB</maxFileSize>
+      <totalSizeCap>10GB</totalSizeCap>
+      <maxHistory>30</maxHistory>
+    </rollingPolicy>
+    <triggeringPolicy class="ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy">
+      <maxFileSize>50MB</maxFileSize>
+    </triggeringPolicy>
+    <encoder>
+      <pattern>%msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="digest_console" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="async_digest" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>8192</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <neverBlock>true</neverBlock>
+    <appender-ref ref="digest_file" />
+  </appender>
+
+  <logger name="DIGEST" level="INFO" additivity="false">
+    <appender-ref ref="async_digest" />
+    <appender-ref ref="digest_console" />
+  </logger>
+
   <root level="info">
     <appender-ref ref="async_console" />
     <appender-ref ref="async_info" />
