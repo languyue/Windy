@@ -6,11 +6,36 @@ import com.zj.contract.model.monitor.ThreadPoolCollect;
 import lombok.Data;
 
 /**
+ * client 实例监控快照。
+ *
+ * <p>实例不可达时同样返回一条记录：reachable=false，error 说明失败原因，
+ * 不影响同批其他节点的数据落盘，界面据此画出"不可达"占位而不是静默消失。</p>
+ *
  * @author guyuelan
  * @since 2023/7/4
  */
 @Data
 public class ClientCollectDto {
+
+  /**
+   * 实例 IP（来自注册中心，不可达占位时仅此字段与可达性字段有值）
+   */
+  private String ip;
+
+  /**
+   * 本次拉取是否成功。false 表示该实例不可达，error 为失败原因
+   */
+  private Boolean reachable;
+
+  /**
+   * 拉取失败原因，成功时为 null
+   */
+  private String error;
+
+  /**
+   * 本次拉取耗时（毫秒）
+   */
+  private Long elapsedMs;
 
   /**
    * Client当前版本
@@ -23,13 +48,12 @@ public class ClientCollectDto {
   private PhysicsCollect physics;
 
   /**
-   * client 等待处理任务队列数
+   * 等待状态回执的节点数（DelayQueue 中的 RUNNING 节点，含 WAIT 节点）
    */
   private Integer waitQuerySize;
 
   /**
-   * 正在等待计时的节点数（WAIT 节点）。与 waitQuerySize 同级：两者都是
-   * 在途但不占线程的业务节点，一个在等时间到，一个在等远端回执
+   * 正在等待计时的节点数（WAIT 节点），是 waitQuerySize 的子集
    */
   private Integer waitNodeSize;
 

@@ -236,6 +236,10 @@ public class TaskDispatch implements IDispatchExecutor {
         return featureTask;
     }
 
+    /**
+     * 任务型执行与测试集共用 FeatureExecuteProxy 的在途/队列状态，
+     * 由 FeatureDispatch 统一计数，这里返回 0 避免重复统计
+     */
     @Override
     public Integer getExecuteCount() {
         return 0;

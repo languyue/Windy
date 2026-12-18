@@ -1,16 +1,19 @@
 package com.zj.master.service;
 
 import com.zj.contract.model.rpc.MasterCollectDto;
+import com.zj.remote.monitor.collector.ClientUsageCalculator;
 import com.zj.remote.monitor.collector.InstanceCollector;
 import com.zj.remote.monitor.collector.PoolMetricsCollector;
 import com.zj.contract.model.monitor.PhysicsCollect;
 import com.zj.contract.model.monitor.ThreadPoolCollect;
+import com.zj.master.dispatch.DispatchMetrics;
 import com.zj.master.dispatch.IDispatchExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * @author guyuelan
@@ -24,22 +27,43 @@ public class MasterMonitor {
   private String masterVersion;
   private final List<IDispatchExecutor> dispatchExecutors;
   private final PoolMetricsCollector poolMetricsCollector;
+  private final DispatchMetrics dispatchMetrics;
 
   public MasterMonitor(List<IDispatchExecutor> dispatchExecutors,
-      PoolMetricsCollector poolMetricsCollector) {
+      PoolMetricsCollector poolMetricsCollector, DispatchMetrics dispatchMetrics) {
     this.dispatchExecutors = dispatchExecutors;
     this.poolMetricsCollector = poolMetricsCollector;
+    this.dispatchMetrics = dispatchMetrics;
   }
 
   public MasterCollectDto getInstanceInfo() {
     MasterCollectDto masterCollectDto = new MasterCollectDto();
     PhysicsCollect physics = InstanceCollector.collectPhysics();
     masterCollectDto.setPhysics(physics);
-    int count = dispatchExecutors.stream().mapToInt(IDispatchExecutor::getExecuteCount).sum();
-    masterCollectDto.setTaskCount(count);
     masterCollectDto.setVersion(masterVersion);
-    masterCollectDto.setPoolCollect(collectPoolMetrics());
+
+    //在途（已下发等回调）与排队（本实例内存中待下发）分开统计：两者之和才是 master 承载的任务量
+    int running = dispatchExecutors.stream()
+        .mapToInt(executor -> zeroIfNull(executor.getRunningCount())).sum();
+    int pending = dispatchExecutors.stream()
+        .mapToInt(executor -> zeroIfNull(executor.getExecuteCount())).sum();
+    masterCollectDto.setRunningTaskCount(running);
+    masterCollectDto.setPendingTaskCount(pending);
+    masterCollectDto.setTaskCount(running + pending);
+
+    ThreadPoolCollect poolCollect = collectPoolMetrics();
+    masterCollectDto.setPoolCollect(poolCollect);
+    //与 client 同一口径由服务端算好，避免前端各自推导口径漂移
+    masterCollectDto.setUsage(ClientUsageCalculator.calculate(poolCollect, 0, 0));
+
+    masterCollectDto.setRecentDispatchAttempts(dispatchMetrics.getRecentAttempts());
+    masterCollectDto.setRecentDispatchFailures(dispatchMetrics.getRecentFailures());
+    masterCollectDto.setRecentDispatchAvgMs(dispatchMetrics.getRecentAvgLatencyMs());
     return masterCollectDto;
+  }
+
+  private int zeroIfNull(Integer value) {
+    return Objects.isNull(value) ? 0 : value;
   }
 
   /**

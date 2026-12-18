@@ -1,5 +1,6 @@
 package com.zj.remote.invoker;
 
+import com.zj.common.concurrent.WrapperRunnable;
 import com.zj.remote.discover.DiscoverService;
 import com.zj.contract.interaction.discover.ServiceInstance;
 import com.zj.contract.rpc.IClientInvoker;
@@ -16,11 +17,15 @@ import okhttp3.Response;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -83,7 +88,7 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
 
     @Override
     public void stopTaskLoopQuery(StopDispatch stopDispatch) {
-        CompletableFuture.runAsync(() -> {
+        CompletableFuture.runAsync(WrapperRunnable.wrapper(() -> {
             List<ServiceInstance> windyClientInstances = discoverService.getWindyClientInstances();
             windyClientInstances.forEach(serviceInstance -> {
                 String url = String.format(MASTER_NOTIFY_CLIENT_STOP, serviceInstance.getHost());
@@ -94,7 +99,7 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
                     response.close();
                 }
             });
-        });
+        }));
     }
 
     @Override
@@ -125,36 +130,101 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
 
     @Override
     public void refreshPlugins() {
-        CompletableFuture.runAsync(() -> discoverService.getWindyClientInstances().parallelStream()
-                .forEach(serviceInstance -> {
+        // wrapper 恢复 MDC 后串行遍历：parallelStream 的 lambda 跑在 ForkJoinPool 上拿不到 MDC，
+        // 且 client 节点数量很小，并行没有意义
+        CompletableFuture.runAsync(WrapperRunnable.wrapper(
+                () -> discoverService.getWindyClientInstances().forEach(serviceInstance -> {
                     String url = String.format(CLIENT_REFRESH_PLUGINS, serviceInstance.getHost());
                     log.info("notify client refresh plugin url={}", url);
                     Response response = postWithIp(url, Collections.emptyMap());
                     if (Objects.nonNull(response)) {
                         response.close();
                     }
-                }));
+                })));
     }
 
+    /**
+     * 并行拉取所有 client 实例的监控数据。
+     *
+     * <p>每个实例独立请求、独立超时：单个节点宕机只产生一条不可达占位记录（reachable=false，
+     * error 说明原因），不再被 filter 静默丢弃；整批耗时不再随节点数线性叠加。</p>
+     */
     @Override
     public List<ClientCollectDto> requestClientMonitor() {
         List<ServiceInstance> serviceInstances = discoverService.getServiceInstances(DiscoverService.WINDY_Client);
-        return serviceInstances.stream().map(service -> {
-            String url = String.format(CLIENT_MONITOR_URL, service.getHost());
-            log.info(" start request client monitor data url = {}", url);
-            Response response = getWithIp(url);
-            if (Objects.isNull(response)) {
-                return null;
-            }
+        if (Objects.isNull(serviceInstances) || serviceInstances.isEmpty()) {
+            return Collections.emptyList();
+        }
+        long methodStart = System.currentTimeMillis();
+        List<CompletableFuture<ClientCollectDto>> futures = serviceInstances.stream()
+                .map(service -> CompletableFuture.supplyAsync(() -> fetchClientMonitor(service), monitorExecutor))
+                .collect(Collectors.toList());
+        List<ClientCollectDto> results = new ArrayList<>(futures.size());
+        for (int i = 0; i < futures.size(); i++) {
+            ServiceInstance service = serviceInstances.get(i);
             try {
-                ResponseMeta<ClientCollectDto> result = readEntity(response, META_CLIENT_COLLECT);
-                return Optional.ofNullable(result).map(ResponseMeta::getData).orElse(null);
+                results.add(futures.get(i).get(MONITOR_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            } catch (TimeoutException e) {
+                results.add(unreachableClient(service.getIp(), MONITOR_TIMEOUT_MESSAGE, methodStart));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                results.add(unreachableClient(service.getIp(), MONITOR_TIMEOUT_MESSAGE, methodStart));
+            } catch (ExecutionException e) {
+                results.add(unreachableClient(service.getIp(), monitorErrorMessage(e.getCause()), methodStart));
             } catch (Exception e) {
-                log.info("handle client monitor result error", e);
-                return null;
-            } finally {
+                results.add(unreachableClient(service.getIp(), monitorErrorMessage(e), methodStart));
+            }
+        }
+        return results;
+    }
+
+    private ClientCollectDto fetchClientMonitor(ServiceInstance service) {
+        long startMs = System.currentTimeMillis();
+        String url = String.format(CLIENT_MONITOR_URL, service.getHost());
+        Response response = null;
+        try {
+            response = getMonitorWithIp(url);
+            if (Objects.isNull(response)) {
+                return unreachableClient(service.getIp(), "实例无响应", startMs);
+            }
+            if (!response.isSuccessful()) {
+                return unreachableClient(service.getIp(), "HTTP " + response.code(), startMs);
+            }
+            ResponseMeta<ClientCollectDto> result = readEntity(response, META_CLIENT_COLLECT);
+            ClientCollectDto data = Optional.ofNullable(result).map(ResponseMeta::getData).orElse(null);
+            if (Objects.isNull(data)) {
+                String message = Optional.ofNullable(result).map(ResponseMeta::getMessage)
+                        .filter(text -> !text.trim().isEmpty()).orElse("空响应");
+                return unreachableClient(service.getIp(), message, startMs);
+            }
+            fillClientReachable(data, service.getIp());
+            data.setElapsedMs(System.currentTimeMillis() - startMs);
+            return data;
+        } catch (Exception e) {
+            log.debug("collect client monitor error ip={} message={}", service.getIp(), e.toString());
+            return unreachableClient(service.getIp(), monitorErrorMessage(e), startMs);
+        } finally {
+            if (Objects.nonNull(response)) {
                 response.close();
             }
-        }).filter(Objects::nonNull).collect(Collectors.toList());
+        }
+    }
+
+    private void fillClientReachable(ClientCollectDto data, String ip) {
+        data.setIp(ip);
+        data.setReachable(true);
+        data.setError(null);
+        if (Objects.nonNull(data.getPhysics()) && Objects.isNull(data.getPhysics().getIp())) {
+            data.getPhysics().setIp(ip);
+        }
+    }
+
+    private ClientCollectDto unreachableClient(String ip, String error, long startMs) {
+        ClientCollectDto dto = new ClientCollectDto();
+        dto.setIp(ip);
+        dto.setReachable(false);
+        dto.setError(error);
+        dto.setElapsedMs(System.currentTimeMillis() - startMs);
+        return dto;
     }
 }

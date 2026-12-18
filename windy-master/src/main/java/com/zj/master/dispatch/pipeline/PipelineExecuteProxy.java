@@ -12,6 +12,7 @@ import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
+import com.zj.master.dispatch.DispatchMetrics;
 import com.zj.master.dispatch.listener.IStopEventListener;
 import com.zj.master.dispatch.listener.InternalEvent;
 import com.zj.master.dispatch.pipeline.intercept.INodeExecuteInterceptor;
@@ -31,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
@@ -48,14 +50,21 @@ public class PipelineExecuteProxy implements IStopEventListener {
     private final PipelineEndProcessor pipelineEndProcessor;
     private final List<INodeExecuteInterceptor> interceptors;
     private final IClientInvoker clientInvoker;
+    private final DispatchMetrics dispatchMetrics;
 
     private final Map<String, PipelineTask> pipelineTaskMap = new ConcurrentHashMap<>();
+
+    /**
+     * 每条流水线当前已下发、等待终态回调的节点数。节点下发前 +1、进入终态后 -1，
+     * 与 queue 中剩余的待分发节点数互补，合起来才是 master 上真实的在途任务量
+     */
+    private final Map<String, AtomicInteger> inFlightByHistory = new ConcurrentHashMap<>();
 
     public PipelineExecuteProxy(@Qualifier("pipelineExecutorPool") Executor executorService,
                                 INodeRecordCommandRepository nodeRecordRepository,
                                 IPipelineHistoryCommandRepository pipelineHistoryRepository,
                                 PipelineEndProcessor pipelineEndProcessor, List<INodeExecuteInterceptor> interceptors
-            , IClientInvoker clientInvoker) {
+            , IClientInvoker clientInvoker, DispatchMetrics dispatchMetrics) {
         this.executorService = executorService;
         this.nodeRecordRepository = nodeRecordRepository;
         this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -63,6 +72,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
         this.interceptors = interceptors.stream()
                 .sorted(Comparator.comparing(INodeExecuteInterceptor::sort)).collect(Collectors.toList());
         this.clientInvoker = clientInvoker;
+        this.dispatchMetrics = dispatchMetrics;
     }
 
     public void runTask(PipelineTask pipelineTask) {
@@ -78,42 +88,57 @@ public class PipelineExecuteProxy implements IStopEventListener {
         if (Objects.isNull(taskNode)) {
             return;
         }
-        CompletableFuture.supplyAsync(() -> {
-            String logId = pipelineTask.getLogId();
-            taskNode.setLogId(logId);
-            taskNode.setDispatchType(DispatchType.PIPELINE.name());
-            taskNode.setMasterIp(IpUtils.getLocalIP());
+        incrementInFlight(taskNode.getHistoryId());
+        try {
+            CompletableFuture.supplyAsync(() -> {
+                String logId = pipelineTask.getLogId();
+                dispatchMetrics.recordAttempt();
+                long startMs = System.currentTimeMillis();
+                taskNode.setLogId(logId);
+                taskNode.setDispatchType(DispatchType.PIPELINE.name());
+                taskNode.setMasterIp(IpUtils.getLocalIP());
 
-            //进入新节点即代表进入该节点所属阶段，用于历史展示当前阶段
-            if (Objects.nonNull(taskNode.getStageId())) {
-                pipelineHistoryRepository.updateCurrentStage(taskNode.getHistoryId(),
-                        taskNode.getStageId());
-            }
+                //进入新节点即代表进入该节点所属阶段，用于历史展示当前阶段
+                if (Objects.nonNull(taskNode.getStageId())) {
+                    pipelineHistoryRepository.updateCurrentStage(taskNode.getHistoryId(),
+                            taskNode.getStageId());
+                }
 
-            interceptBefore(taskNode);
+                interceptBefore(taskNode);
 
-            boolean dispatchResult = clientInvoker.runPipelineTask(taskNode, taskNode.isRequestSingle(),
-                    taskNode.getSingleClientIp());
-            if (!dispatchResult) {
-                log.info("dispatch pipeline task to client fail logId={}", logId);
+                boolean dispatchResult = clientInvoker.runPipelineTask(taskNode, taskNode.isRequestSingle(),
+                        taskNode.getSingleClientIp());
+                if (!dispatchResult) {
+                    log.info("dispatch pipeline task to client fail logId={}", logId);
+                    dispatchMetrics.recordFailure();
+                    decrementInFlight(taskNode.getHistoryId());
+                    //todo 这个地方需要将错误描述添加进来，否则控制台不知道什原因
+                    NodeStatusChange change = buildStatusChange(pipelineTask, taskNode.getHistoryId(),
+                            taskNode.getNodeId(), ProcessStatus.FAIL);
+                    pipelineEndProcessor.statusChange(change);
+                    return null;
+                }
+                dispatchMetrics.recordSuccess(System.currentTimeMillis() - startMs);
+                return taskNode;
+            }, executorService).whenComplete((node, e) -> {
+                String recordId = Optional.ofNullable(node).map(TaskNode::getRecordId).orElse(TASK_DONE_TIPS);
+                log.info("complete trigger action recordId = {}", recordId);
+            }).exceptionally(e -> {
+                log.error("handle task error", e);
+                dispatchMetrics.recordFailure();
+                decrementInFlight(taskNode.getHistoryId());
                 //todo 这个地方需要将错误描述添加进来，否则控制台不知道什原因
                 NodeStatusChange change = buildStatusChange(pipelineTask, taskNode.getHistoryId(),
                         taskNode.getNodeId(), ProcessStatus.FAIL);
                 pipelineEndProcessor.statusChange(change);
                 return null;
-            }
-            return taskNode;
-        }, executorService).whenComplete((node, e) -> {
-            String recordId = Optional.ofNullable(node).map(TaskNode::getRecordId).orElse(TASK_DONE_TIPS);
-            log.info("complete trigger action recordId = {}", recordId);
-        }).exceptionally(e -> {
-            log.error("handle task error", e);
-            //todo 这个地方需要将错误描述添加进来，否则控制台不知道什原因
-            NodeStatusChange change = buildStatusChange(pipelineTask, taskNode.getHistoryId(),
-                    taskNode.getNodeId(), ProcessStatus.FAIL);
-            pipelineEndProcessor.statusChange(change);
-            return null;
-        });
+            });
+        } catch (RuntimeException e) {
+            //线程池拒绝等同步异常：该节点从未下发，需要同步回退在途计数并记失败
+            dispatchMetrics.recordFailure();
+            decrementInFlight(taskNode.getHistoryId());
+            throw e;
+        }
     }
 
     private void interceptBefore(TaskNode taskNode) {
@@ -163,6 +188,8 @@ public class PipelineExecuteProxy implements IStopEventListener {
 
         //3 继续递归执行下一个任务
         if (ProcessStatus.isCompleteStatus(nodeRecord.getStatus())) {
+            //当前节点进入终态，释放在途计数；下一个节点开始下发时会重新计入
+            decrementInFlight(nodeRecord.getHistoryId());
             runTaskNodeFromPipeline(pipelineTask);
         }
     }
@@ -186,6 +213,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
         if (Objects.nonNull(pipelineTask)) {
             pipelineTaskMap.remove(historyId);
         }
+        inFlightByHistory.remove(historyId);
 
         pipelineHistoryRepository.updateStatus(historyId, ProcessStatus.STOP);
         nodeRecordRepository.updateRunningNodeStatus(historyId, ProcessStatus.STOP);
@@ -210,5 +238,32 @@ public class PipelineExecuteProxy implements IStopEventListener {
 
     public Integer getTaskSize() {
         return pipelineTaskMap.values().stream().mapToInt(task -> task.getTaskNodes().size()).sum();
+    }
+
+    /**
+     * 当前已下发、等待回调的在途节点总数
+     */
+    public Integer getRunningNodeCount() {
+        return inFlightByHistory.values().stream().mapToInt(AtomicInteger::get).sum();
+    }
+
+    private void incrementInFlight(String historyId) {
+        if (Objects.isNull(historyId)) {
+            return;
+        }
+        inFlightByHistory.computeIfAbsent(historyId, key -> new AtomicInteger()).incrementAndGet();
+    }
+
+    private void decrementInFlight(String historyId) {
+        if (Objects.isNull(historyId)) {
+            return;
+        }
+        AtomicInteger counter = inFlightByHistory.get(historyId);
+        if (Objects.isNull(counter)) {
+            return;
+        }
+        if (counter.decrementAndGet() <= 0) {
+            inFlightByHistory.remove(historyId, counter);
+        }
     }
 }

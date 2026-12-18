@@ -25,9 +25,15 @@ import org.springframework.http.HttpMethod;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -168,24 +174,85 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
         return rejectedFactory.apply(message);
     }
 
+    /**
+     * 并行拉取所有 master 实例的监控数据，单个实例不可达返回占位记录而不是被丢弃
+     */
     @Override
     public List<MasterCollectDto> requestMasterMonitor() {
         List<ServiceInstance> serviceInstances = discoverService.getServiceInstances(DiscoverService.WINDY_MASTER);
-        return serviceInstances.stream().map(service -> {
-            String url = String.format(MASTER_MONITOR_URL, service.getHost());
-            Response response = getWithIp(url);
-            if (Objects.isNull(response)) {
-                return null;
-            }
+        if (Objects.isNull(serviceInstances) || serviceInstances.isEmpty()) {
+            return Collections.emptyList();
+        }
+        long methodStart = System.currentTimeMillis();
+        List<CompletableFuture<MasterCollectDto>> futures = serviceInstances.stream()
+                .map(service -> CompletableFuture.supplyAsync(() -> fetchMasterMonitor(service), monitorExecutor))
+                .collect(Collectors.toList());
+        List<MasterCollectDto> results = new ArrayList<>(futures.size());
+        for (int i = 0; i < futures.size(); i++) {
+            ServiceInstance service = serviceInstances.get(i);
             try {
-                ResponseMeta<MasterCollectDto> result = readEntity(response, META_MASTER_COLLECT);
-                return Optional.ofNullable(result).map(ResponseMeta::getData).orElse(null);
+                results.add(futures.get(i).get(MONITOR_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            } catch (TimeoutException e) {
+                results.add(unreachableMaster(service.getIp(), MONITOR_TIMEOUT_MESSAGE, methodStart));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                results.add(unreachableMaster(service.getIp(), MONITOR_TIMEOUT_MESSAGE, methodStart));
+            } catch (ExecutionException e) {
+                results.add(unreachableMaster(service.getIp(), monitorErrorMessage(e.getCause()), methodStart));
             } catch (Exception e) {
-                log.info("handle master monitor error", e);
-                return null;
-            } finally {
+                results.add(unreachableMaster(service.getIp(), monitorErrorMessage(e), methodStart));
+            }
+        }
+        return results;
+    }
+
+    private MasterCollectDto fetchMasterMonitor(ServiceInstance service) {
+        long startMs = System.currentTimeMillis();
+        String url = String.format(MASTER_MONITOR_URL, service.getHost());
+        Response response = null;
+        try {
+            response = getMonitorWithIp(url);
+            if (Objects.isNull(response)) {
+                return unreachableMaster(service.getIp(), "实例无响应", startMs);
+            }
+            if (!response.isSuccessful()) {
+                return unreachableMaster(service.getIp(), "HTTP " + response.code(), startMs);
+            }
+            ResponseMeta<MasterCollectDto> result = readEntity(response, META_MASTER_COLLECT);
+            MasterCollectDto data = Optional.ofNullable(result).map(ResponseMeta::getData).orElse(null);
+            if (Objects.isNull(data)) {
+                String message = Optional.ofNullable(result).map(ResponseMeta::getMessage)
+                        .filter(text -> !text.trim().isEmpty()).orElse("空响应");
+                return unreachableMaster(service.getIp(), message, startMs);
+            }
+            fillMasterReachable(data, service.getIp());
+            data.setElapsedMs(System.currentTimeMillis() - startMs);
+            return data;
+        } catch (Exception e) {
+            log.debug("collect master monitor error ip={} message={}", service.getIp(), e.toString());
+            return unreachableMaster(service.getIp(), monitorErrorMessage(e), startMs);
+        } finally {
+            if (Objects.nonNull(response)) {
                 response.close();
             }
-        }).filter(Objects::nonNull).collect(Collectors.toList());
+        }
+    }
+
+    private void fillMasterReachable(MasterCollectDto data, String ip) {
+        data.setIp(ip);
+        data.setReachable(true);
+        data.setError(null);
+        if (Objects.nonNull(data.getPhysics()) && Objects.isNull(data.getPhysics().getIp())) {
+            data.getPhysics().setIp(ip);
+        }
+    }
+
+    private MasterCollectDto unreachableMaster(String ip, String error, long startMs) {
+        MasterCollectDto dto = new MasterCollectDto();
+        dto.setIp(ip);
+        dto.setReachable(false);
+        dto.setError(error);
+        dto.setElapsedMs(System.currentTimeMillis() - startMs);
+        return dto;
     }
 }

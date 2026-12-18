@@ -131,4 +131,9 @@ public class FeatureDispatch implements IDispatchExecutor {
     public Integer getExecuteCount() {
         return featureExecuteProxy.getTaskSize();
     }
+
+    @Override
+    public Integer getRunningCount() {
+        return featureExecuteProxy.getInFlightCount();
+    }
 }

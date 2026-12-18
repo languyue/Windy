@@ -24,6 +24,7 @@ import com.zj.domain.repository.feature.IFeatureHistoryCommandRepository;
 import com.zj.domain.repository.feature.IFeatureQueryRepository;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
 import com.zj.domain.repository.feature.ITestCaseConfigQueryRepository;
+import com.zj.master.dispatch.DispatchMetrics;
 import com.zj.master.dispatch.feature.FeatureDispatch;
 import com.zj.master.dispatch.listener.IStopEventListener;
 import com.zj.master.dispatch.listener.InternalEvent;
@@ -62,6 +63,12 @@ public class FeatureExecuteProxy implements IStopEventListener {
 
     public static final String TASK_FEATURE_TIPS = "no task need run";
     private final Map<String, FeatureTask> featureTaskMap = new ConcurrentHashMap<>();
+
+    /**
+     * 已下发到 client、等待回调的用例所在任务记录：key=taskRecordId。
+     * 每次只下发一个 feature，回调即释放；下发失败或任务终止时同样释放
+     */
+    private final Map<String, Boolean> inFlightTasks = new ConcurrentHashMap<>();
     private final Executor executorService;
     private final TaskEndProcessor taskEndProcessor;
     private final IExecutePointQueryRepository executePointRepository;
@@ -72,6 +79,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
     private final ICaseGlobalContextCommandRepository caseGlobalContextRepository;
     private final IFeatureQueryRepository featureRepository;
     private final IClientInvoker clientInvoker;
+    private final DispatchMetrics dispatchMetrics;
 
     public FeatureExecuteProxy(@Qualifier("featureExecutorPool") Executor executorService,
                                TaskEndProcessor taskEndProcessor,
@@ -81,7 +89,8 @@ public class FeatureExecuteProxy implements IStopEventListener {
                                IExecuteTemplateQueryRepository executeTemplateRepository,
                                ITestCaseConfigQueryRepository caseConfigRepository,
                                ICaseGlobalContextCommandRepository caseGlobalContextRepository,
-                               IFeatureQueryRepository featureRepository, IClientInvoker clientInvoker) {
+                               IFeatureQueryRepository featureRepository, IClientInvoker clientInvoker,
+                               DispatchMetrics dispatchMetrics) {
         this.executorService = executorService;
         this.taskEndProcessor = taskEndProcessor;
         this.executePointRepository = executePointRepository;
@@ -92,6 +101,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
         this.caseGlobalContextRepository = caseGlobalContextRepository;
         this.featureRepository = featureRepository;
         this.clientInvoker = clientInvoker;
+        this.dispatchMetrics = dispatchMetrics;
     }
 
     public void execute(FeatureTask featureTask) {
@@ -102,6 +112,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
             String taskRecordId = featureTask.getTaskRecordId();
             if (StringUtils.isBlank(featureId)) {
                 featureTaskMap.remove(taskRecordId);
+                inFlightTasks.remove(taskRecordId);
                 return null;
             }
 
@@ -115,14 +126,31 @@ public class FeatureExecuteProxy implements IStopEventListener {
                 }
                 // 记录已完结或不存在时不会有后续回调清理，这里直接释放，避免 isExitTask 恒为 true
                 featureTaskMap.remove(taskRecordId);
+                inFlightTasks.remove(taskRecordId);
                 return null;
             }
 
             FeatureExecuteParam featureExecuteParam = getFeatureExecuteParam(featureTask, featureId);
             featureExecuteParam.setDispatchType(DispatchType.FEATURE.name());
             featureExecuteParam.setMasterIp(IpUtils.getLocalIP());
-            boolean result = clientInvoker.runFeatureTask(featureExecuteParam);
+            inFlightTasks.put(taskRecordId, Boolean.TRUE);
+            dispatchMetrics.recordAttempt();
+            long startMs = System.currentTimeMillis();
+            boolean result;
+            try {
+                result = clientInvoker.runFeatureTask(featureExecuteParam);
+            } catch (RuntimeException e) {
+                dispatchMetrics.recordFailure();
+                inFlightTasks.remove(taskRecordId);
+                throw e;
+            }
             log.info("run feature result = {}", result);
+            if (result) {
+                dispatchMetrics.recordSuccess(System.currentTimeMillis() - startMs);
+            } else {
+                dispatchMetrics.recordFailure();
+                inFlightTasks.remove(taskRecordId);
+            }
             //todo 执行用例失败的情况下需要修改用例的状态
             return featureId;
         }, executorService).whenComplete((featureId, e) -> {
@@ -203,6 +231,8 @@ public class FeatureExecuteProxy implements IStopEventListener {
     }
 
     public void featureStatusChange(String taskRecordId, FeatureHistoryBO history, Map<String, Object> context) {
+        //当前 feature 已回调完成，先释放在途标记；任务未结束时随后的 execute() 会重新计入下一个 feature
+        inFlightTasks.remove(taskRecordId);
         //优先替换全局上下文变量
         FeatureTask featureTask = featureTaskMap.get(taskRecordId);
         if (MapUtils.isNotEmpty(context)) {
@@ -264,6 +294,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
 
         String taskRecordId = event.getTargetId();
         FeatureTask featureTask = featureTaskMap.remove(taskRecordId);
+        inFlightTasks.remove(taskRecordId);
 
         boolean updateStatus = taskRecordRepository.updateRecordStatus(taskRecordId, ProcessStatus.STOP.getType());
         boolean stopResult = featureHistoryRepository.stopTaskFeatures(taskRecordId, ProcessStatus.STOP);
@@ -274,5 +305,12 @@ public class FeatureExecuteProxy implements IStopEventListener {
 
     public Integer getTaskSize() {
         return featureTaskMap.values().stream().mapToInt(task -> task.getFeatureIds().size()).sum();
+    }
+
+    /**
+     * 当前已下发、等待回调的在途用例任务数
+     */
+    public Integer getInFlightCount() {
+        return inFlightTasks.size();
     }
 }

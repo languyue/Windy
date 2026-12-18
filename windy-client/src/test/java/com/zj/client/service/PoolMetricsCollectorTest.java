@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.zj.client.config.GlobalEnvConfig;
 import com.zj.client.config.ThreadPoolConfig;
 import com.zj.remote.monitor.collector.PoolMetricsCollector;
 import com.zj.contract.model.monitor.ClientPoolMetric;
@@ -30,7 +31,7 @@ public class PoolMetricsCollectorTest {
   @BeforeAll
   static void startContext() {
     context = new AnnotationConfigApplicationContext();
-    context.register(ThreadPoolConfig.class);
+    context.register(ThreadPoolConfig.class, GlobalEnvConfig.class);
     context.refresh();
   }
 
@@ -45,7 +46,7 @@ public class PoolMetricsCollectorTest {
   void everyClientPoolShouldBeRegistered() {
     List<String> names = collect().getPools().stream()
         .map(ClientPoolMetric::getName).collect(Collectors.toList());
-    assertEquals(8, names.size(), "client 的 8 个受管池都要出现在快照里，实际=" + names);
+    assertEquals(11, names.size(), "client 的 11 个受管池都要出现在快照里，实际=" + names);
     assertTrue(names.contains("pipeline-thread-"), "缺 pipelinePool: " + names);
     assertTrue(names.contains("long-running-"), "缺 longRunningPool: " + names);
     assertTrue(names.contains("query-loop-thread-"), "缺 loopQueryPool: " + names);
@@ -54,6 +55,9 @@ public class PoolMetricsCollectorTest {
     assertTrue(names.contains("pipeline-event-"), "缺 eventBusPool: " + names);
     assertTrue(names.contains("plugin-refresh-"), "缺 pluginRefreshPool: " + names);
     assertTrue(names.contains("notify-persist-"), "缺 notifyPersistPool: " + names);
+    assertTrue(names.contains("build-worker-"), "缺 buildPool: " + names);
+    assertTrue(names.contains("build-io-"), "缺 buildIoPool: " + names);
+    assertTrue(names.contains("docker-build-"), "缺 dockerBuildPool: " + names);
   }
 
   @Test

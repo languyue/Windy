@@ -47,9 +47,14 @@ public class ThreadPoolCollect {
   private Integer managedThreadCount;
 
   /**
-   * 采集时间，格式 yyyy-MM-dd HH:mm:ss
+   * 采集时间，格式 yyyy-MM-dd HH:mm:ss（实例本地时区）
    */
   private String collectTime;
+
+  /**
+   * 采集时间戳（毫秒），用于跨节点对齐与判断数据新鲜度，不受时区影响
+   */
+  private Long collectEpochMs;
 
   /**
    * 各池明细

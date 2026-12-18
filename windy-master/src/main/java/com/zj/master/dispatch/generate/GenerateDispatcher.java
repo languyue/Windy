@@ -19,6 +19,7 @@ import com.zj.domain.repository.pipeline.ISystemConfigQueryRepository;
 import com.zj.domain.repository.service.IGenerateQueryRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;
 import com.zj.domain.repository.service.IServiceApiQueryRepository;
+import com.zj.master.dispatch.DispatchMetrics;
 import com.zj.master.dispatch.IDispatchExecutor;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Component;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 @Component
@@ -36,15 +38,23 @@ public class GenerateDispatcher implements IDispatchExecutor {
   private final ISystemConfigQueryRepository systemConfigRepository;
   private final IMicroServiceQueryRepository serviceRepository;
   private final IClientInvoker clientInvoker;
+  private final DispatchMetrics dispatchMetrics;
+
+  /**
+   * 正在同步下发中的生成任务数：生成是同步调用 client，调用在途时才计入
+   */
+  private final AtomicInteger inFlight = new AtomicInteger();
 
   public GenerateDispatcher(IGenerateQueryRepository generateRepository,
                             IServiceApiQueryRepository serviceApiRepository, ISystemConfigQueryRepository systemConfigRepository,
-                            IMicroServiceQueryRepository serviceRepository, IClientInvoker clientInvoker) {
+                            IMicroServiceQueryRepository serviceRepository, IClientInvoker clientInvoker,
+                            DispatchMetrics dispatchMetrics) {
     this.generateRepository = generateRepository;
     this.serviceApiRepository = serviceApiRepository;
     this.systemConfigRepository = systemConfigRepository;
     this.serviceRepository = serviceRepository;
     this.clientInvoker = clientInvoker;
+    this.dispatchMetrics = dispatchMetrics;
   }
 
   @Override
@@ -97,7 +107,24 @@ public class GenerateDispatcher implements IDispatchExecutor {
     Optional.ofNullable(serviceConfig.getServiceContext()).ifPresent(context ->
             generateParam.setBuildPath(context.getBuildVersion()));
     generateParam.setService(service.getServiceName());
-    boolean dispatchResult = clientInvoker.runGenerateTask(generateParam);
+
+    dispatchMetrics.recordAttempt();
+    long startMs = System.currentTimeMillis();
+    inFlight.incrementAndGet();
+    boolean dispatchResult;
+    try {
+      dispatchResult = clientInvoker.runGenerateTask(generateParam);
+    } catch (RuntimeException e) {
+      dispatchMetrics.recordFailure();
+      throw e;
+    } finally {
+      inFlight.decrementAndGet();
+    }
+    if (dispatchResult) {
+      dispatchMetrics.recordSuccess(System.currentTimeMillis() - startMs);
+    } else {
+      dispatchMetrics.recordFailure();
+    }
     return dispatchResult ? GenerateDispatchResult.accepted("生成任务已下发")
             : GenerateDispatchResult.rejected("生成任务下发失败");
   }
@@ -107,8 +134,16 @@ public class GenerateDispatcher implements IDispatchExecutor {
     return false;
   }
 
+  /**
+   * 生成任务同步下发，完成后即结束，没有排队中的待执行项
+   */
   @Override
   public Integer getExecuteCount() {
-    return 1;
+    return 0;
+  }
+
+  @Override
+  public Integer getRunningCount() {
+    return inFlight.get();
   }
 }

@@ -1,5 +1,6 @@
 package com.zj.remote.monitor.collector;
 
+import com.zj.common.concurrent.RecentWindow;
 import com.zj.common.concurrent.WindyThreadPool;
 import com.zj.contract.model.monitor.ClientPoolMetric;
 import com.zj.contract.model.monitor.ThreadPoolCollect;
@@ -23,11 +24,13 @@ import org.springframework.scheduling.annotation.Scheduled;
  * 也没有以 WindyThreadPool 类型注册的池，自动装配过来只会得到一个空采集器并白跑采样。
  * 由需要它的进程在自己的 ThreadPoolConfig 里声明。</p>
  *
- * <p>数据分两类，来源不同：</p>
+ * <p>数据分三类，来源不同：</p>
  * <ul>
  *   <li>瞬时值（线程数、活跃数、排队数、完成数、拒绝数）在请求到达时现读。ThreadPoolExecutor
  *       的这些 getter 都是 O(1) 的估算值，不会阻塞池，没必要缓存</li>
- *   <li>峰值与死锁数必须后台采样才能拿到。队列尖峰在两次拉取之间就消失了，
+ *   <li>等待时长、窗口拒绝、吞吐、慢任务由 {@link WindyThreadPool} 内的 5 分钟滚动窗口在
+ *       任务执行路径上直接记录，不依赖采样时机</li>
+ *   <li>队列水位峰值与死锁数必须后台采样才能拿到。队列尖峰在两次拉取之间就消失了，
  *       死锁检测要遍历线程栈，都不能放在请求路径上</li>
  * </ul>
  *
@@ -41,9 +44,19 @@ import org.springframework.scheduling.annotation.Scheduled;
 public class PoolMetricsCollector {
 
   /**
-   * 采样间隔：30 秒。比 console 的拉取频率高一个量级，保证尖峰不会漏掉
+   * 采样间隔：30 秒。比 console 的拉取频率高一个量级，保证队列尖峰不会漏掉
    */
   private static final long SAMPLING_INTERVAL_MILLIS = 30_000L;
+
+  /**
+   * 首次采样延迟：进程启动后尽快建立水位基线，不必等满一个采样周期
+   */
+  private static final long SAMPLING_INITIAL_DELAY_MILLIS = 5_000L;
+
+  /**
+   * 队列水位滚动窗口：5 分钟，与等待/拒绝窗口一致
+   */
+  private static final int QUEUE_WINDOW_SECONDS = RecentWindow.DEFAULT_WINDOW_SECONDS;
 
   private static final DateTimeFormatter TIME_FORMATTER =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -55,7 +68,7 @@ public class PoolMetricsCollector {
   private static final String STATE_REJECTING = "REJECTING";
 
   private final List<WindyThreadPool> threadPools;
-  private final ConcurrentHashMap<String, PoolSample> samples = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<String, RecentWindow> queueWindows = new ConcurrentHashMap<>();
 
   /**
    * 死锁数由采样线程写入，请求线程只读
@@ -68,10 +81,10 @@ public class PoolMetricsCollector {
   }
 
   /**
-   * 后台采样：队列水位峰值、窗口内的拒绝标记、死锁线程数。
+   * 后台采样：队列水位（5 分钟滚动峰值）、死锁线程数。
    * 心跳类任务，异常不能穿出去，否则 Spring 会把后续调度一起停掉
    */
-  @Scheduled(fixedDelay = SAMPLING_INTERVAL_MILLIS, initialDelay = SAMPLING_INTERVAL_MILLIS)
+  @Scheduled(fixedDelay = SAMPLING_INTERVAL_MILLIS, initialDelay = SAMPLING_INITIAL_DELAY_MILLIS)
   public void sampling() {
     if (threadPools.isEmpty()) {
       return;
@@ -79,12 +92,8 @@ public class PoolMetricsCollector {
     try {
       for (WindyThreadPool pool : threadPools) {
         String name = poolName(pool);
-        PoolSample sample = samples.computeIfAbsent(name, key -> new PoolSample());
-        sample.queueWatermark = Math.max(sample.queueWatermark, pool.getQueueSize());
-
-        long rejectedCount = pool.getRejectedCount();
-        sample.rejectingInWindow = rejectedCount > sample.lastRejectedCount;
-        sample.lastRejectedCount = rejectedCount;
+        queueWindows.computeIfAbsent(name, key -> new RecentWindow(QUEUE_WINDOW_SECONDS))
+            .record(pool.getQueueSize());
       }
       deadlockedThreadCount = countDeadlockedThreads();
     } catch (Exception e) {
@@ -104,6 +113,7 @@ public class PoolMetricsCollector {
     collect.setDaemonThreadCount(threadBean.getDaemonThreadCount());
     collect.setDeadlockedThreadCount(deadlockedThreadCount);
     collect.setCollectTime(LocalDateTime.now().format(TIME_FORMATTER));
+    collect.setCollectEpochMs(System.currentTimeMillis());
 
     List<ClientPoolMetric> metrics = new ArrayList<>(threadPools.size());
     int managedThreadCount = 0;
@@ -145,19 +155,31 @@ public class PoolMetricsCollector {
     metric.setCompletedTaskCount(executor.getCompletedTaskCount());
     metric.setRejectedCount(pool.getRejectedCount());
     metric.setSlowTaskCount(pool.getSlowTaskCount());
+    metric.setSlowTaskThresholdMillis(pool.getSlowTaskThresholdMillis());
+    metric.setWaitMsAvg(pool.getWaitMsAvg());
+    metric.setWaitMsMax(pool.getWaitMsMax());
+    metric.setRecentRejectedCount(pool.getRecentRejectedCount());
+    metric.setRecentCompletedCount(pool.getRecentCompletedCount());
+    metric.setRecentCompletedPerMin(pool.getRecentCompletedPerMin());
+    metric.setRecentSlowCount(pool.getRecentSlowCount());
 
-    PoolSample sample = samples.get(name);
-    metric.setQueueWatermark(sample == null ? queueSize : Math.max(sample.queueWatermark, queueSize));
-    metric.setState(resolveState(metric, sample != null && sample.rejectingInWindow));
+    int queueWatermark = queueSize;
+    RecentWindow queueWindow = queueWindows.get(name);
+    if (queueWindow != null) {
+      long windowMax = queueWindow.snapshot().getMax();
+      queueWatermark = (int) Math.min(Integer.MAX_VALUE, Math.max((long) queueSize, windowMax));
+    }
+    metric.setQueueWatermark(queueWatermark);
+    metric.setState(resolveState(metric));
     return metric;
   }
 
   /**
    * 状态是给界面直接用的结论，不让人对着四个数字自己换算：
-   * 拒绝过就是 REJECTING，队列满或线程顶满且有积压是 SATURATED，有排队是 BUSY，空闲是 IDLE
+   * 窗口内拒绝过就是 REJECTING，队列满或线程顶满且有积压是 SATURATED，有排队是 BUSY，空闲是 IDLE
    */
-  private String resolveState(ClientPoolMetric metric, boolean rejectingInWindow) {
-    if (rejectingInWindow) {
+  private String resolveState(ClientPoolMetric metric) {
+    if (metric.getRecentRejectedCount() != null && metric.getRecentRejectedCount() > 0) {
       return STATE_REJECTING;
     }
     Integer queueCapacity = metric.getQueueCapacity();
@@ -194,17 +216,5 @@ public class PoolMetricsCollector {
     }
     long[] deadlocked = threadBean.findDeadlockedThreads();
     return deadlocked == null ? 0 : deadlocked.length;
-  }
-
-  /**
-   * 后台采样与请求线程共享的池级状态
-   */
-  private static class PoolSample {
-
-    private volatile int queueWatermark;
-
-    private volatile long lastRejectedCount;
-
-    private volatile boolean rejectingInWindow;
   }
 }
