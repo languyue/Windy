@@ -128,7 +128,14 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
             compareResult.setErrorMessage("response is null");
             return compareResult;
         }
-        CompareOperator compareOperator = compareFactory.getOperator(compareInfo.getOperator());
+        CompareOperator compareOperator = compareFactory.getOperator(compareInfo.getOperator(),
+                compareInfo.getValueType());
+        if (Objects.isNull(compareOperator)) {
+            CompareResult compareResult = new CompareResult();
+            compareResult.setCompareSuccess(false);
+            compareResult.setErrorMessage("not support operator [" + compareInfo.getOperator() + "]");
+            return compareResult;
+        }
         CompareDefine compareDefine = new CompareDefine();
         compareDefine.setResponseValue(response.get(compareInfo.getCompareKey()));
         compareDefine.setExpectValue(compareInfo.getValue());

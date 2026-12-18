@@ -17,6 +17,7 @@ import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.support.exception.ExecuteException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.MergeCommand;
 import org.eclipse.jgit.api.MergeResult;
@@ -31,6 +32,7 @@ import org.eclipse.jgit.transport.RemoteRefUpdate.Status;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -80,12 +82,10 @@ public class MergeMasterTrigger implements INodeTrigger<MergeMasterContext> {
             context.getTagName(), context.getMainBranch());
         statusMap.put(taskNode.getRecordId(), new MergeStatus(ProcessStatus.RUNNING.getType()));
         GitMeta gitMeta = OrikaUtil.convert(context, GitMeta.class);
-        try {
-            //1 拉取代码到本地
-            String serviceName = GitUtils.getServiceFromUrl(context.getGitUrl());
-            Git git = gitProcessor.pullCodeFromGit(gitMeta, context.getMainBranch(),
-                    globalEnvConfig.getPipelineWorkspace(serviceName, context.getPipelineId()));
-
+        //1 拉取代码到本地：合并使用独立工作区，用完即删，不残留到下一次执行
+        String serviceName = GitUtils.getServiceFromUrl(context.getGitUrl());
+        String workspace = globalEnvConfig.getMergeWorkspace(serviceName, taskNode.getRecordId());
+        try (Git git = gitProcessor.pullCodeFromGit(gitMeta, context.getMainBranch(), workspace)) {
             //2 合并代码
             MergeCommand mergeCommand = git.merge();
             List<Ref> branchesRef = gitProcessor.getBranchesRef(git, context.getBranches());
@@ -115,6 +115,8 @@ public class MergeMasterTrigger implements INodeTrigger<MergeMasterContext> {
             log.warn("merger code error", e);
             statusMap.put(taskNode.getRecordId(),
                     new MergeStatus(ProcessStatus.FAIL.getType(), Collections.singletonList(e.getMessage())));
+        } finally {
+            FileUtils.deleteQuietly(new File(workspace));
         }
     }
 

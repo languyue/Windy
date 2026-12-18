@@ -22,14 +22,16 @@ public class TaskDispatchService {
   private final ExecuteProxy executeProxy;
   private final NodeStatusQueryLooper nodeStatusQueryLooper;
   private final MavenGenerator mavenGenerator;
+  private final BuildProcessRegistry buildProcessRegistry;
 
   public TaskDispatchService(IFeatureExecutor featureExecutor, ExecuteProxy executeProxy,
-      NodeStatusQueryLooper nodeStatusQueryLooper, MavenGenerator mavenGenerator) {
+      NodeStatusQueryLooper nodeStatusQueryLooper, MavenGenerator mavenGenerator,
+      BuildProcessRegistry buildProcessRegistry) {
     this.featureExecutor = featureExecutor;
     this.executeProxy = executeProxy;
     this.nodeStatusQueryLooper = nodeStatusQueryLooper;
     this.mavenGenerator = mavenGenerator;
-
+    this.buildProcessRegistry = buildProcessRegistry;
   }
 
   public boolean runFeature(FeatureExecuteParam featureParam) {
@@ -50,6 +52,8 @@ public class TaskDispatchService {
   public Boolean stopDispatch(StopDispatch stopDispatch) {
     log.info("receive stop message={}", stopDispatch.getTargetId());
     nodeStatusQueryLooper.stopPipeline(stopDispatch.getTargetId());
+    //停止流水线时同步终止该流水线下仍在运行的构建子进程
+    buildProcessRegistry.cancelPipeline(stopDispatch.getTargetId());
     return true;
   }
 }

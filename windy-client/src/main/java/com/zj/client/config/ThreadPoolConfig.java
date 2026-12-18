@@ -26,6 +26,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Configuration
 public class ThreadPoolConfig {
 
+  private final GlobalEnvConfig globalEnvConfig;
+
+  public ThreadPoolConfig(GlobalEnvConfig globalEnvConfig) {
+    this.globalEnvConfig = globalEnvConfig;
+  }
+
   /**
    * 编译与代码生成都是 CPU 密集型，池上限跟着核数走；容器里核数可能报的是宿主机核数，再设个顶
    */
@@ -91,6 +97,53 @@ public class ThreadPoolConfig {
     windyThreadPool.setAllowCoreThreadTimeOut(true);
     windyThreadPool.setQueueSize(50);
     windyThreadPool.setThreadNamePrefix("cpu-bound-");
+    return windyThreadPool;
+  }
+
+  /**
+   * 代码构建编译池：并发数由构建槽位上限决定，核心线程与最大线程相同，
+   * 真正的并发闸门在 BuildSlotPool（占满即排队），这里只负责提供工作线程
+   */
+  @Bean("buildPool")
+  public WindyThreadPool getBuildPool() {
+    int maxConcurrency = globalEnvConfig.getBuildMaxConcurrency();
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(maxConcurrency);
+    windyThreadPool.setMaxPoolSize(maxConcurrency);
+    windyThreadPool.setAllowCoreThreadTimeOut(false);
+    windyThreadPool.setQueueSize(50);
+    windyThreadPool.setThreadNamePrefix("build-worker-");
+    return windyThreadPool;
+  }
+
+  /**
+   * 构建准备池：git 拉取/克隆与产物定位都在等待远端或磁盘的阻塞 IO，
+   * 不能占用编译线程，否则还在拉代码的构建会把编译槽位全部占掉
+   */
+  @Bean("buildIoPool")
+  public WindyThreadPool getBuildIoPool() {
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(4);
+    windyThreadPool.setMaxPoolSize(8);
+    windyThreadPool.setTimeout(60L);
+    windyThreadPool.setAllowCoreThreadTimeOut(true);
+    windyThreadPool.setQueueSize(100);
+    windyThreadPool.setThreadNamePrefix("build-io-");
+    return windyThreadPool;
+  }
+
+  /**
+   * docker 构建与推送池：阻塞等待 docker daemon 与镜像仓库，和编译/编排完全隔离
+   */
+  @Bean("dockerBuildPool")
+  public WindyThreadPool getDockerBuildPool() {
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(2);
+    windyThreadPool.setMaxPoolSize(2);
+    windyThreadPool.setTimeout(60L);
+    windyThreadPool.setAllowCoreThreadTimeOut(true);
+    windyThreadPool.setQueueSize(50);
+    windyThreadPool.setThreadNamePrefix("docker-build-");
     return windyThreadPool;
   }
 
