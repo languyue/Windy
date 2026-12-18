@@ -111,6 +111,9 @@ public class SqliteSchemaScriptTest {
       assertEquals("BLOB", queryString(connection,
           "SELECT type FROM pragma_table_info('plugin_info') WHERE name='file_data'"),
           "插件文件列必须是 BLOB");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('feature_info') WHERE name='test_step'"),
+          "feature_info 不应再包含已移除的 test_step 列");
     } finally {
       deleteQuietly(tempDatabase);
       deleteQuietly(Paths.get(tempDatabase + "-wal"));

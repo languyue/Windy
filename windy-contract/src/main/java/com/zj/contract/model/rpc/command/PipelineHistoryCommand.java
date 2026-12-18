@@ -33,6 +33,16 @@ public class PipelineHistoryCommand implements Serializable {
     private String serviceId;
 
     /**
+     * 流水线归属 system=全局默认 service=服务或应用专用
+     */
+    private String scope;
+
+    /**
+     * 适用阶段 dev/staging/prod，手工流水线为空
+     */
+    private String stage;
+
+    /**
      * 流水线执行的分支
      */
     private String branch;

@@ -39,11 +39,6 @@ public class FeatureInfoDto {
     private List<String> tags;
 
     /**
-     * 用例的测试步骤
-     */
-    private String testStep;
-
-    /**
      * 测试集合Id
      */
     @NotBlank

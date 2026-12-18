@@ -23,6 +23,16 @@ public class PipelineHistoryBO {
   private String serviceId;
 
   /**
+   * 流水线归属 system=全局默认 service=服务或应用专用
+   */
+  private String scope;
+
+  /**
+   * 适用阶段 dev/staging/prod，手工流水线为空
+   */
+  private String stage;
+
+  /**
    * 历史ID
    */
   private String historyId;
@@ -131,4 +141,31 @@ public class PipelineHistoryBO {
    * 修改时间
    */
   private Long updateTime;
+
+
+  public static void main(String[] args) {
+    //所有业务总入口
+    /*
+    * 包装一个Access入口类
+    * try
+    * 1 设置上下文
+    * 2 前置处理，如果需要
+    * 3 调用业务处理Bizhandler
+    * catch
+    *  异常处理，以及大典
+    *
+    * finally
+    * 设置业务类型、以及其他打点日志、设置业务处理市场
+    *
+    * Bizhandler(可在任意业务流程节点添加指标)
+    * 业务处理开始
+    * 添加日志指标
+    * ...
+    *
+    * 添加日志指标
+    * ....
+    *
+    * */
+
+  }
 }

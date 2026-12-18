@@ -37,7 +37,7 @@ public final class SqliteDataSourceFactory {
      * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
      * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 12;
+    private static final int SCHEMA_VERSION = 14;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -157,6 +157,63 @@ public final class SqliteDataSourceFactory {
             addColumnIfMissing(connection, "pipeline", "stage", "TEXT DEFAULT NULL");
             addColumnIfMissing(connection, "pipeline_history", "service_id", "TEXT DEFAULT NULL");
             execute(connection, "UPDATE `pipeline_template` SET `stage` = 'dev' WHERE `stage` = 'common'");
+        }
+        if (fromVersion < 13) {
+            addColumnIfMissing(connection, "pipeline_history", "scope", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_history", "stage", "TEXT DEFAULT NULL");
+            // 存量历史按所属流水线补齐归属与阶段，避免列表筛选与展示缺字段
+            execute(connection, "UPDATE `pipeline_history` SET `scope` = (SELECT `scope` FROM `pipeline` "
+                + "WHERE `pipeline`.`pipeline_id` = `pipeline_history`.`pipeline_id`) WHERE `scope` IS NULL");
+            execute(connection, "UPDATE `pipeline_history` SET `stage` = (SELECT `stage` FROM `pipeline` "
+                + "WHERE `pipeline`.`pipeline_id` = `pipeline_history`.`pipeline_id`) WHERE `stage` IS NULL");
+        }
+        if (fromVersion < 14) {
+            dropFeatureInfoTestStep(connection);
+        }
+    }
+
+    /**
+     * feature_info 不再保存测试步骤；SQLite 3.34 不支持 DROP COLUMN，
+     * 仅对仍带该列的存量库重建表并保留原有数据。
+     */
+    private static void dropFeatureInfoTestStep(Connection connection) throws SQLException {
+        if (!hasColumn(connection, "feature_info", "test_step")) {
+            return;
+        }
+        boolean autoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            execute(connection, "CREATE TABLE `feature_info_new` ("
+                + "`id` INTEGER NOT NULL,"
+                + "`test_case_id` TEXT NOT NULL DEFAULT '',"
+                + "`feature_id` TEXT NOT NULL DEFAULT '',"
+                + "`feature_name` TEXT DEFAULT NULL,"
+                + "`parent_id` TEXT DEFAULT NULL,"
+                + "`feature_type` INTEGER NOT NULL DEFAULT '1',"
+                + "`status` INTEGER NOT NULL DEFAULT '1',"
+                + "`create_time` INTEGER NOT NULL,"
+                + "`update_time` INTEGER DEFAULT NULL,"
+                + "`sort_order` INTEGER DEFAULT '1',"
+                + "`description` TEXT DEFAULT NULL,"
+                + "PRIMARY KEY (id))");
+            execute(connection, "INSERT INTO `feature_info_new` (`id`, `test_case_id`, `feature_id`, "
+                + "`feature_name`, `parent_id`, `feature_type`, `status`, `create_time`, `update_time`, "
+                + "`sort_order`, `description`) SELECT `id`, `test_case_id`, `feature_id`, `feature_name`, "
+                + "`parent_id`, `feature_type`, `status`, `create_time`, `update_time`, `sort_order`, "
+                + "`description` FROM `feature_info`");
+            execute(connection, "DROP TABLE `feature_info`");
+            execute(connection, "ALTER TABLE `feature_info_new` RENAME TO `feature_info`");
+            execute(connection, "CREATE UNIQUE INDEX IF NOT EXISTS `feature_info_uk_feature_id` "
+                + "ON `feature_info` (feature_id)");
+            execute(connection, "CREATE INDEX IF NOT EXISTS `feature_info_idx_test_case_id` "
+                + "ON `feature_info` (test_case_id)");
+            connection.commit();
+            log.info("migrate sqlite schema: drop column feature_info.test_step");
+        } catch (SQLException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(autoCommit);
         }
     }
 
