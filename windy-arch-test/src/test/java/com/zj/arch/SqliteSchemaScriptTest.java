@@ -37,9 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class SqliteSchemaScriptTest {
 
-  private static final int EXPECTED_TABLES = 58;
+  private static final int EXPECTED_TABLES = 67;
 
-  private static final int EXPECTED_INDEXES = 110;
+  private static final int EXPECTED_INDEXES = 134;
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -91,7 +91,12 @@ public class SqliteSchemaScriptTest {
 
       // 幂等：重复执行不会写重复种子
       assertEquals(1, queryLong(connection, "SELECT count(*) FROM `user`"), "种子用户被重复写入");
-      assertEquals(22, queryLong(connection, "SELECT count(*) FROM `resource`"), "种子菜单被重复写入");
+      assertEquals(24, queryLong(connection, "SELECT count(*) FROM `resource`"), "种子菜单被重复写入");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `resource` WHERE content='m10021'"), "系统审计菜单资源缺失");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `role_resource` WHERE resource_id='perm:df76e87fe9ac561770cf9d3146cb6034'"),
+          "系统审计权限点应授予系统管理菜单角色");
       assertEquals(8, queryLong(connection, "SELECT count(*) FROM `user_role`"), "种子用户角色被重复写入");
 
       String seedPassword = queryString(connection,
@@ -114,6 +119,14 @@ public class SqliteSchemaScriptTest {
       assertEquals(0, queryLong(connection,
           "SELECT count(*) FROM pragma_table_info('feature_info') WHERE name='test_step'"),
           "feature_info 不应再包含已移除的 test_step 列");
+      assertEquals(7, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('user') WHERE name IN "
+              + "('last_login_time','last_login_ip','lock_until','password_expire_time',"
+              + "'mfa_enabled','mfa_secret','mfa_last_used_step')"),
+          "user 表应包含账户安全扩展列");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='password_reset_request'"),
+          "缺少 password_reset_request 表");
     } finally {
       deleteQuietly(tempDatabase);
       deleteQuietly(Paths.get(tempDatabase + "-wal"));

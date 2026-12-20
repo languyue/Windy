@@ -1,5 +1,6 @@
 package com.zj.contract.rpc;
 
+import com.zj.contract.event.EnvironmentDeployEvent;
 import com.zj.contract.event.PipelineFinishedEvent;
 
 /**
@@ -20,4 +21,12 @@ public interface IConsoleInvoker {
      * @return 投递是否成功
      */
     boolean notifyPipelineFinished(PipelineFinishedEvent event);
+
+    /**
+     * 通知 console 部署节点已结束，由 console 更新环境已部署应用与兜底视图
+     *
+     * @param event 环境部署事件
+     * @return 投递是否成功
+     */
+    boolean notifyEnvironmentDeploy(EnvironmentDeployEvent event);
 }

@@ -26,6 +26,13 @@ public interface IFeatureHistoryCommandRepository extends IFeatureHistoryQueryRe
   boolean deleteHistory(String historyId);
 
   /**
+  * 批量删除用例历史记录
+  * @param historyIds 历史ID列表
+  * @return 是否成功
+  */
+  boolean batchDeleteHistory(List<String> historyIds);
+
+  /**
   * 删除任务的用例历史记录
   * @param taskRecordId 任务ID
   * @return 是否成功

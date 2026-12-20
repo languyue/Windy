@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.zj.auth.service.LoginAttemptService;
 import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.interaction.auth.LoginRequest;
 import com.zj.contract.interaction.auth.LoginType;
@@ -37,6 +38,8 @@ public class LocalPasswordIdentityProviderTest {
 
   private PasswordEncoder passwordEncoder;
 
+  private LoginAttemptService loginAttemptService;
+
   private LocalPasswordIdentityProvider provider;
 
   @BeforeEach
@@ -44,8 +47,9 @@ public class LocalPasswordIdentityProviderTest {
     userQueryRepository = mock(IUserQueryRepository.class);
     userCommandRepository = mock(IUserCommandRepository.class);
     passwordEncoder = new BCryptPasswordEncoder();
+    loginAttemptService = mock(LoginAttemptService.class);
     provider = new LocalPasswordIdentityProvider(userQueryRepository, userCommandRepository,
-        passwordEncoder);
+        passwordEncoder, loginAttemptService);
   }
 
   @Test
@@ -128,6 +132,30 @@ public class LocalPasswordIdentityProviderTest {
         () -> provider.authenticate(request("windy", "admin")));
 
     assertEquals(ErrorCode.USER_WAS_BLOCKED.getCode(), exception.getCode());
+  }
+
+  @Test
+  void lockedAccountShouldBeRejectedEvenWithCorrectPassword() {
+    when(loginAttemptService.isLocked("windy")).thenReturn(true);
+    when(userQueryRepository.getUserByUserName("windy"))
+        .thenReturn(user(passwordEncoder.encode("admin"), UserStatus.NORMAL.getType()));
+
+    ApiException exception = assertThrows(ApiException.class,
+        () -> provider.authenticate(request("windy", "admin")));
+
+    assertEquals(ErrorCode.USER_ACCOUNT_LOCKED.getCode(), exception.getCode());
+  }
+
+  @Test
+  void reachingFailureThresholdShouldLockAccount() {
+    when(userQueryRepository.getUserByUserName("windy"))
+        .thenReturn(user(passwordEncoder.encode("admin"), UserStatus.NORMAL.getType()));
+    when(loginAttemptService.registerFailure("windy")).thenReturn(true);
+
+    ApiException exception = assertThrows(ApiException.class,
+        () -> provider.authenticate(request("windy", "wrong")));
+
+    assertEquals(ErrorCode.USER_ACCOUNT_LOCKED.getCode(), exception.getCode());
   }
 
   private static LoginRequest request(String userName, String password) {

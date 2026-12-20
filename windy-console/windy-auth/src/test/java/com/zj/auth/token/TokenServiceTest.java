@@ -2,6 +2,7 @@ package com.zj.auth.token;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,10 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import cn.hutool.jwt.JWTUtil;
 import cn.hutool.jwt.signers.JWTSigner;
 import cn.hutool.jwt.signers.JWTSignerUtil;
+import com.zj.auth.cache.MemoryCacheClient;
 import com.zj.auth.config.CacheProperties;
 import com.zj.auth.entity.Constants;
 import com.zj.auth.entity.UserSession;
-import com.zj.auth.service.DefaultMemoryCache;
 import com.zj.contract.interaction.auth.LoginResult;
 import com.zj.contract.interaction.auth.TokenType;
 import com.zj.domain.entity.bo.auth.UserBO;
@@ -49,7 +50,7 @@ public class TokenServiceTest {
 
     CacheProperties cacheProperties = new CacheProperties();
     cacheProperties.setExpire(EXPIRE_SECONDS);
-    tokenService = new TokenService(secretProvider, new DefaultMemoryCache(EXPIRE_SECONDS),
+    tokenService = new TokenService(secretProvider, new MemoryCacheClient(1000),
         cacheProperties);
   }
 
@@ -77,20 +78,61 @@ public class TokenServiceTest {
   }
 
   @Test
-  void loginAgainShouldInvalidatePreviousToken() {
-    String firstToken = tokenService.createWebSessionToken(new UserSession(user("u1", 0)))
-        .getToken();
-    String secondToken = tokenService.createWebSessionToken(new UserSession(user("u1", 0)))
-        .getToken();
+  void multipleLoginsShouldCoexistWithIndependentSessions() {
+    LoginResult first = tokenService.createWebSessionToken(new UserSession(user("u1", 0)));
+    LoginResult second = tokenService.createWebSessionToken(new UserSession(user("u1", 0)));
 
-    assertNull(tokenService.verifyWebToken(firstToken), "重新登录后旧 token 必须立即失效");
-    assertNotNull(tokenService.verifyWebToken(secondToken));
+    UserSession firstSession = tokenService.verifyWebToken(first.getToken());
+    UserSession secondSession = tokenService.verifyWebToken(second.getToken());
+    assertNotNull(firstSession, "多端登录时旧会话不应被踢下线");
+    assertNotNull(secondSession);
+    assertNotEquals(firstSession.getSessionId(), secondSession.getSessionId());
+    assertEquals(2, tokenService.listWebSessions("u1").size());
+  }
+
+  @Test
+  void revokeSingleSessionShouldOnlyInvalidateThatSession() {
+    LoginResult first = tokenService.createWebSessionToken(new UserSession(user("u1", 0)));
+    LoginResult second = tokenService.createWebSessionToken(new UserSession(user("u1", 0)));
+    String firstSessionId = tokenService.verifyWebToken(first.getToken()).getSessionId();
+
+    assertTrue(tokenService.revokeSessionIfOwned("u1", firstSessionId));
+    assertNull(tokenService.verifyWebToken(first.getToken()));
+    UserSession secondSession = tokenService.verifyWebToken(second.getToken());
+    assertNotNull(secondSession);
+    assertFalse(tokenService.revokeSessionIfOwned("u2", secondSession.getSessionId()),
+        "不能吊销其他用户的会话");
+    assertNotNull(tokenService.verifyWebToken(second.getToken()));
+    assertEquals(1, tokenService.listWebSessions("u1").size());
+  }
+
+  @Test
+  void revokeAllSessionsShouldInvalidateEveryToken() {
+    String first = tokenService.createWebSessionToken(new UserSession(user("u1", 0))).getToken();
+    String second = tokenService.createWebSessionToken(new UserSession(user("u1", 0))).getToken();
+
+    tokenService.revokeAllWebSessions("u1");
+
+    assertNull(tokenService.verifyWebToken(first), "全端下线后所有 token 必须立即失效");
+    assertNull(tokenService.verifyWebToken(second));
+    assertTrue(tokenService.listWebSessions("u1").isEmpty());
+  }
+
+  @Test
+  void rememberMeShouldUseLongerExpireTime() {
+    UserSession session = new UserSession(user("u1", 0));
+    session.setRememberMe(true);
+
+    LoginResult result = tokenService.createWebSessionToken(session);
+
+    assertEquals(2592000, result.getExpireTime(), "记住我应使用 30 天有效期");
+    assertTrue(session.getRememberMe());
   }
 
   @Test
   void revokedSessionShouldBeRejected() {
     String token = tokenService.createWebSessionToken(new UserSession(user("u1", 0))).getToken();
-    tokenService.revokeWebSession("u1");
+    tokenService.revokeAllWebSessions("u1");
 
     assertNull(tokenService.verifyWebToken(token), "吊销后 token 不得再通过校验");
   }

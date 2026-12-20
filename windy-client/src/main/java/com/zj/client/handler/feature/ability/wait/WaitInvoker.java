@@ -11,6 +11,11 @@ public class WaitInvoker {
     public ExecuteDetailVo waitTimeout(Long timeout){
         ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
         executeDetailVo.addRequestInfo("wait time(s)", timeout);
+        if (timeout == null || timeout < 0) {
+            executeDetailVo.setStatus(false);
+            executeDetailVo.setErrorMessage("等待时长必须为非负整数，当前值：" + timeout);
+            return executeDetailVo;
+        }
         try {
             CountDownLatch countDownLatch = new CountDownLatch(1);
             countDownLatch.await(timeout, TimeUnit.SECONDS);

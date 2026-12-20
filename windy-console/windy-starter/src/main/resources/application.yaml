@@ -9,9 +9,9 @@ server:
 spring:
   task:
     scheduling:
-      # 定时任务只做投递，不执行IO；两个日级扫描不能挤在默认的单线程里互相推迟
+      # 定时任务只做投递，不执行IO；多个日级扫描不能挤在默认的单线程里互相推迟
       pool:
-        size: 2
+        size: 3
       thread-name-prefix: windy-schedule-
   mvc:
     view:
@@ -75,6 +75,9 @@ mybatis-plus:
 
 
 windy:
+  cors:
+    # 允许跨域访问的前端来源，多个用逗号分隔；默认 * 表示不限制（鉴权走 Authorization 头，不依赖 Cookie）
+    allowed-origins: "*"
   digest:
     enabled: true
     app: windy-console
@@ -87,7 +90,56 @@ windy:
     version: @project.version@
   token:
     expire: 86400
+    # 勾选“记住我”时的会话有效期（秒），默认 30 天
+    remember-expire: 2592000
+    # 访问令牌（JWT）有效期（秒），默认 30 分钟；小于等于 0 表示与会话有效期等长
+    access-expire: 1800
+    # 会话空闲超时（秒），默认 2 小时；小于等于 0 表示关闭空闲超时
+    idle: 7200
+    # 是否强制要求通过环境变量 TOKEN_SECRET 注入签名密钥（prod profile 下自动强制）
+    require-external-secret: false
     # 密钥不再明文保存，通过环境变量 TOKEN_SECRET 注入；未配置时启动自动生成到 ~/.windy/token.secret
+  cache:
+    # auto：检测到 Redis 配置且连通时自动使用 Redis，否则使用内存；memory：强制内存；redis：强制 Redis（不可用时启动失败）
+    type: auto
+    # Redis key 统一前缀，避免多应用共享实例时冲突
+    key-prefix: "windy:"
+    # 内存缓存最大条目数（单机本地验证使用）
+    memory-max-size: 100000
+    # Redis 连通性探测超时（毫秒）
+    redis-probe-timeout-ms: 1500
+  security:
+    login:
+      # 窗口期内允许的最大登录失败次数，达到后锁定账号
+      max-failures: 5
+      # 失败次数统计窗口（秒）
+      failure-window-seconds: 900
+      # 账号锁定时长（分钟）
+      lock-minutes: 15
+      # 是否开启“仅 SSO 登录”，开启后禁止本地账号密码登录
+      sso-only: false
+    password:
+      # 密码长度与字符类别要求
+      min-length: 8
+      max-length: 64
+      require-char-classes: 3
+      # 禁止复用最近 N 次历史密码
+      history-size: 5
+      # 密码有效期（天），小于等于 0 表示不强制过期
+      expire-days: 0
+      # 管理员重置密码生成的临时密码有效期（小时），小于等于 0 表示不限期
+      temporary-expire-hours: 24
+      # 是否通过在线泄露密码库（Have I Been Pwned k-anonymity）检测新密码
+      breach-check-online: false
+  audit:
+    # 是否开启系统审计
+    enabled: true
+    # 审计日志留存天数，超过后由定时任务清理
+    retention-days: 30
+    # 单次导出最大条数
+    export-max-rows: 10000
+    # 留存清理任务 cron（默认每天 03:30）
+    cleanup-cron: "0 30 3 * * ?"
   sso:
     # SSO 回调完成后携带一次性 code 跳转的前端页面
     frontend-callback-url: /#/sso-callback
@@ -99,7 +151,9 @@ windy:
     #     provider-name: 企业统一登录
     #     type: OIDC
     #     enabled: true
-    #     binding-mode: AUTO_BY_USERNAME
+    #     binding-mode: MANUAL
+    #     connect-timeout-ms: 5000
+    #     read-timeout-ms: 10000
     #     issuer-uri: https://idp.example.com/realms/corp
     #     client-id: windy
     #     client-secret: ${SSO_CLIENT_SECRET}

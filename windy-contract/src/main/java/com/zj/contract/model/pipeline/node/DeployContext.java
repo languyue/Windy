@@ -22,4 +22,24 @@ public class DeployContext extends RequestContext{
 
   private String buildFilePath;
 
+  private String artifactId;
+
+  private String artifactVersion;
+
+  private String artifactType;
+
+  private String artifactDigest;
+
+  private String artifactRepoUrl;
+
+  private String artifactFilePath;
+
+  private String artifactFileName;
+
+  private String mavenUrl;
+
+  private String mavenUser;
+
+  private String mavenPassword;
+
 }

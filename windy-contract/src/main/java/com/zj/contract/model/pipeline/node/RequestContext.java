@@ -25,6 +25,7 @@ import lombok.Data;
     @JsonSubTypes.Type(value = FeatureContext.class,      name = "TEST"),
     @JsonSubTypes.Type(value = ApprovalContext.class,     name = "APPROVAL"),
     @JsonSubTypes.Type(value = BuildCodeContext.class,    name = "BUILD"),
+    @JsonSubTypes.Type(value = ArtifactUploadContext.class, name = "ARTIFACT"),
     @JsonSubTypes.Type(value = MergeMasterContext.class,  name = "MERGE"),
     @JsonSubTypes.Type(value = WaitContext.class,         name = "WAIT")})
 public class RequestContext {

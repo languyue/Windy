@@ -1,5 +1,9 @@
 package com.zj.demand.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -26,6 +30,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/v1/devops/work")
+@AuditOperation(category = AuditCategory.WORKITEM, action = "workitem.task", targetType = "WORK_TASK")
 public class WorkTaskRest {
     private final WorkTaskService workTaskService;
 
@@ -68,6 +73,7 @@ public class WorkTaskRest {
 
     @DeleteMapping("/tasks/{taskId}")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @AuditOperation(category = AuditCategory.WORKITEM, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteWorkTask(@PathVariable("taskId") String taskId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workTaskService.deleteWorkTask(taskId));
     }

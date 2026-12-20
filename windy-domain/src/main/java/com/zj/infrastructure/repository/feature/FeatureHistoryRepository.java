@@ -73,6 +73,18 @@ public class FeatureHistoryRepository extends
   }
 
   @Override
+  public boolean batchDeleteHistory(List<String> historyIds) {
+    if (CollectionUtils.isEmpty(historyIds)) {
+      return true;
+    }
+    boolean deleteRecode = executeRecordRepository.batchDeleteByHistoryId(historyIds);
+    boolean result = remove(
+        Wrappers.lambdaQuery(FeatureHistory.class).in(FeatureHistory::getHistoryId, historyIds));
+    log.info("batch delete histories={} recode={} history={}", historyIds.size(), deleteRecode, result);
+    return result && deleteRecode;
+  }
+
+  @Override
   public List<FeatureHistoryBO> getHistoriesByTaskRecordId(String taskRecordId) {
     List<FeatureHistory> histories = list(
         Wrappers.lambdaQuery(FeatureHistory.class).eq(FeatureHistory::getRecordId, taskRecordId));

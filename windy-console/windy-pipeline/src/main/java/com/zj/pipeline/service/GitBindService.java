@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.servlet.http.HttpServletRequest;
 import java.io.BufferedReader;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -123,15 +122,19 @@ public class GitBindService {
     }
 
     public boolean notifyHook(String platform, HttpServletRequest request) {
-        Enumeration<String> headerNames = request.getHeaderNames();
-        while (headerNames.hasMoreElements()) {
-            String name = headerNames.nextElement();
-            log.info("get request header name={} value={}",name, request.getHeader(name));
-        }
         IGitWebhook gitWebhook = webhookMap.get(platform);
+        if (Objects.isNull(gitWebhook)) {
+            log.warn("unsupported git webhook platform={}", platform);
+            throw new ApiException(ErrorCode.PARAM_VALIDATE_ERROR);
+        }
         String bodyString = getBodyString(request);
+        if (Objects.isNull(bodyString)) {
+            bodyString = "";
+        }
         GitPushResultVo gitPushResultVo = gitWebhook.webhook(bodyString, request);
-        executorService.execute(() -> updateProcessStatusIfNeed(gitPushResultVo));
+        if (Objects.nonNull(gitPushResultVo)) {
+            executorService.execute(() -> updateProcessStatusIfNeed(gitPushResultVo));
+        }
         return true;
     }
     private String getBodyString(HttpServletRequest request){
@@ -144,7 +147,7 @@ public class GitBindService {
             }
             return payload.toString();
         }catch (Exception e){
-            log.info("get request body error", e);
+            log.warn("read git webhook body error");
         }
         return null;
     }

@@ -43,4 +43,12 @@ public interface ICodeChangeQueryRepository {
   */
   List<CodeChangeBO> getCodeChangeByRelationId(String relationId, Integer relationType);
 
+  /**
+  * 按服务与变更分支获取代码变更
+  * @param serviceId 服务ID
+  * @param changeBranch 变更分支
+  * @return 代码变更信息，不存在返回 null
+  */
+  CodeChangeBO getByServiceAndBranch(String serviceId, String changeBranch);
+
 }

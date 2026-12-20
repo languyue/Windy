@@ -152,12 +152,7 @@ stop_existing_process_by_port() {
 
   if [ -n "$PIDS" ]; then
     for PID in $PIDS; do
-      kill -9 "$PID"
-      if [ $? -eq 0 ]; then
-        echo "检测到端口 $PORT 被占用, 已停止进程 PID: $PID"
-      else
-        echo "停止进程 PID: $PID 失败"
-      fi
+      kill -9 "$PID" || echo "停止进程 PID: $PID 失败"
     done
   fi
 }

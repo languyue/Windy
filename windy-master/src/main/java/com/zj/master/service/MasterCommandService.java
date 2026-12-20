@@ -11,9 +11,11 @@ import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.repository.feature.IFeatureHistoryCommandRepository;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
 import com.zj.domain.repository.auth.IUserQueryRepository;
+import com.zj.master.dispatch.pipeline.PipelineDispatch;
 import com.zj.domain.repository.pipeline.IApprovalRequestCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
+import com.zj.domain.repository.service.IEnvironmentPortCommandRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,8 @@ public class MasterCommandService {
   private final IFeatureHistoryCommandRepository featureHistoryRepository;
   private final IUserQueryRepository userRepository;
   private final UniqueIdService uniqueIdService;
+  private final PipelineDispatch pipelineDispatch;
+  private final IEnvironmentPortCommandRepository environmentPortRepository;
 
   public MasterCommandService(INodeRecordCommandRepository nodeRecordRepository,
       IApprovalRequestCommandRepository approvalRequestRepository,
@@ -50,7 +54,9 @@ public class MasterCommandService {
       ITaskRecordCommandRepository taskRecordRepository,
       IFeatureHistoryCommandRepository featureHistoryRepository,
       IUserQueryRepository userRepository,
-      UniqueIdService uniqueIdService) {
+      UniqueIdService uniqueIdService,
+      PipelineDispatch pipelineDispatch,
+      IEnvironmentPortCommandRepository environmentPortRepository) {
     this.nodeRecordRepository = nodeRecordRepository;
     this.approvalRequestRepository = approvalRequestRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -58,6 +64,8 @@ public class MasterCommandService {
     this.featureHistoryRepository = featureHistoryRepository;
     this.userRepository = userRepository;
     this.uniqueIdService = uniqueIdService;
+    this.pipelineDispatch = pipelineDispatch;
+    this.environmentPortRepository = environmentPortRepository;
   }
 
   /**
@@ -136,6 +144,13 @@ public class MasterCommandService {
     return taskRecordRepository.save(taskRecord) ? recordId : "";
   }
 
+  public boolean retryPipelineHistory(String historyId) {
+    if (Objects.isNull(historyId) || historyId.trim().isEmpty()) {
+      return false;
+    }
+    return pipelineDispatch.retry(historyId);
+  }
+
   @Transactional
   public boolean deletePipelineHistory(String pipelineId) {
     boolean deleteHistory = pipelineHistoryRepository.deleteByPipelineId(pipelineId);
@@ -164,5 +179,27 @@ public class MasterCommandService {
 
   public boolean deleteFeatureHistory(String historyId) {
     return featureHistoryRepository.deleteHistory(historyId);
+  }
+
+  @Transactional
+  public boolean deleteFeatureHistories(List<String> historyIds) {
+    if (CollectionUtils.isEmpty(historyIds)) {
+      return true;
+    }
+    return featureHistoryRepository.batchDeleteHistory(historyIds);
+  }
+
+  /**
+   * 释放环境占用的运行态端口：环境归档或物理删除时由 console 下发
+   */
+  @Transactional
+  public boolean releaseEnvironmentPorts(String envId) {
+    if (Objects.isNull(envId) || envId.trim().isEmpty()) {
+      return false;
+    }
+    boolean result = Boolean.TRUE.equals(
+        environmentPortRepository.deletePortsByEnvId(envId.trim()));
+    log.info("release environment ports envId={} result={}", envId, result);
+    return result;
   }
 }

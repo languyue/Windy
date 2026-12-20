@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -152,9 +153,14 @@ public class ExecutePointService {
             throw new ApiException(ErrorCode.EXECUTE_POINT_NOT_FIND);
         }
 
-        ExecuteTemplateBO executeTemplate = templateRepository.getExecuteTemplate(executePoint.getTemplateId());
+        String templateId = executePoint.getTemplateId();
+        if (!StringUtils.hasText(templateId)) {
+            log.info("execute point has no related template, pointId = {}", executePointId);
+            throw new ApiException(ErrorCode.TEMPLATE_NOT_FIND);
+        }
+        ExecuteTemplateBO executeTemplate = templateRepository.getExecuteTemplate(templateId);
         if (Objects.isNull(executeTemplate)) {
-            log.info("can not find template = {}", executePoint.getTemplateId());
+            log.info("can not find template = {}", templateId);
             throw new ApiException(ErrorCode.TEMPLATE_NOT_FIND);
         }
 

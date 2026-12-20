@@ -39,7 +39,17 @@ public class SsoProviderConfig {
     /**
      * 未开启自动创建时的绑定策略：AUTO_BY_USERNAME 按同名用户自动绑定，MANUAL 需管理员绑定
      */
-    private String bindingMode = "AUTO_BY_USERNAME";
+    private String bindingMode = "MANUAL";
+
+    /**
+     * 连接认证中心的超时时间（毫秒）
+     */
+    private int connectTimeoutMs = 5000;
+
+    /**
+     * 读取认证中心响应的超时时间（毫秒）
+     */
+    private int readTimeoutMs = 10000;
 
     /**
      * 自动创建用户时的默认组织ID，为空时使用第一个组织

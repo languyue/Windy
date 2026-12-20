@@ -53,14 +53,67 @@ public class SecretProvider {
     @Value("${TOKEN_SECRET_FILE:}")
     private String secretFilePath;
 
+    /**
+     * 是否强制要求外部注入密钥，生产 profile 下自动强制
+     */
+    @Value("${windy.token.require-external-secret:false}")
+    private boolean requireExternalSecret;
+
+    /**
+     * 当前激活的 profile，包含 prod 时强制外部密钥
+     */
+    @Value("${spring.profiles.active:}")
+    private String activeProfiles;
+
     private String tokenSecret;
 
     @PostConstruct
     public void initTokenSecret() {
+        if (isExternalSecretEnforced()) {
+            String externalSecret = resolveExternalSecret();
+            if (StringUtils.isBlank(externalSecret)) {
+                throw new IllegalStateException("TOKEN_SECRET 未配置：当前环境要求必须通过环境变量 "
+                    + "TOKEN_SECRET 提供 JWT 签名密钥，拒绝启动");
+            }
+            if (externalSecret.length() < SECRET_BYTE_LENGTH) {
+                throw new IllegalStateException("TOKEN_SECRET 长度不足：HS256 至少需要 "
+                    + SECRET_BYTE_LENGTH + " 个字符，拒绝启动");
+            }
+            tokenSecret = externalSecret;
+            log.info("token secret is loaded from external configuration in enforced mode");
+            return;
+        }
         tokenSecret = resolveSecret();
         if (tokenSecret.length() < SECRET_BYTE_LENGTH) {
             log.warn("token secret is too short, hs256 recommend at least {} characters", SECRET_BYTE_LENGTH);
         }
+    }
+
+    private boolean isExternalSecretEnforced() {
+        if (requireExternalSecret) {
+            return true;
+        }
+        if (StringUtils.isBlank(activeProfiles)) {
+            return false;
+        }
+        for (String profile : activeProfiles.split(",")) {
+            if ("prod".equalsIgnoreCase(profile.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String resolveExternalSecret() {
+        if (StringUtils.isNotBlank(envSecret)) {
+            return envSecret.trim();
+        }
+        if (StringUtils.isNotBlank(legacySecret)) {
+            log.warn("token secret is loaded from deprecated config windy.token.secret, "
+                + "please use environment variable TOKEN_SECRET instead");
+            return legacySecret.trim();
+        }
+        return null;
     }
 
     public String getSecret() {

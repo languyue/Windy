@@ -32,4 +32,35 @@ public interface IUserCommandRepository extends IUserQueryRepository, ConfigComm
   */
   Boolean deleteUser(String userId);
 
+  /**
+   * 记录登录成功信息（最后登录时间/IP）
+   * @param userId 用户ID
+   * @param loginIp 登录IP
+   * @param loginTime 登录时间戳（毫秒）
+   */
+  void updateLoginSuccess(String userId, String loginIp, long loginTime);
+
+  /**
+   * 更新账号锁定截止时间，传 null 表示解锁
+   * @param userId 用户ID
+   * @param lockUntil 锁定截止时间戳（毫秒），null 表示无锁
+   */
+  void updateLockUntil(String userId, Long lockUntil);
+
+  /**
+   * 更新临时密码过期时间，传 null 表示清除
+   * @param userId 用户ID
+   * @param expireTime 过期时间戳（毫秒）
+   */
+  void updatePasswordExpireTime(String userId, Long expireTime);
+
+  /**
+   * 更新两步验证状态
+   * @param userId 用户ID
+   * @param mfaEnabled 是否启用 1 是 0 否
+   * @param mfaSecret 密钥，停用时传 null
+   * @param mfaLastUsedStep 最近使用的时间步，停用时传 null
+   */
+  void updateMfaState(String userId, Integer mfaEnabled, String mfaSecret, Long mfaLastUsedStep);
+
 }

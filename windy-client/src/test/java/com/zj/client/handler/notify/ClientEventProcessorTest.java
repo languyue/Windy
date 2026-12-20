@@ -7,6 +7,7 @@ import com.zj.contract.support.enums.NotifyType;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.contract.rpc.IMasterCallback;
+import com.zj.contract.model.rpc.LocalArtifactUploadResult;
 import com.zj.contract.model.rpc.NodeRecordStatus;
 import com.zj.contract.model.rpc.PluginCatalog;
 import com.zj.contract.model.rpc.PluginInfo;
@@ -91,6 +92,12 @@ public class ClientEventProcessorTest {
 
     @Override
     public PluginInfo getPluginContent(String pluginName) {
+      return null;
+    }
+
+    @Override
+    public LocalArtifactUploadResult uploadLocalArtifact(String serviceName, String fileName,
+        String digest, File artifactFile) {
       return null;
     }
   }

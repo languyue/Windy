@@ -1,5 +1,9 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -26,6 +30,7 @@ import java.util.List;
  */
 @RequestMapping("/v1/devops/pipeline")
 @RestController
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.binding", targetType = "PIPELINE_BINDING")
 public class PipelineBindingRest {
 
   private final PipelineBindingService bindingService;

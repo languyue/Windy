@@ -25,6 +25,11 @@ public class PipelineExecuteDto {
   private String serviceId;
 
   /**
+   * 预发/生产阶段流水线运行使用的不可变制品ID
+   */
+  private String artifactId;
+
+  /**
    * 本次运行的参数覆盖，仅参与节点上下文构建
    */
   private Map<String, Object> paramList;

@@ -63,6 +63,7 @@ public class IFExecuteStrategy extends BaseExecuteStrategy {
         log.info("start execute IFExecuteStrategy recordId={} contextSize={}",
             featureExecuteContext.getRecordId(), contextMap.size());
         ExecutorUnit executorUnit = executePoint.getExecutorUnit();
+        long startTime = System.currentTimeMillis();
         boolean result;
         String ognl = executorUnit.getService();
         boolean isNewVersion = StringUtils.isNotBlank(ognl);
@@ -70,16 +71,13 @@ public class IFExecuteStrategy extends BaseExecuteStrategy {
             result = runCompare(ognl, contextMap);
         } else {
             ognl = executorUnit.getMethod();
-            StrSubstitutor strSubstitutor = new StrSubstitutor();
-            String replaceOgnl = strSubstitutor.replace(ognl);
-            log.info("replace ognl ={}", replaceOgnl);
-            result = ognlDataParser.judgeExpression(contextMap, replaceOgnl);
+            result = ognlDataParser.judgeExpression(contextMap, ognl);
         }
         if (!result) {
             ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
             executeDetailVo.setStatus(true);
             executeDetailVo.setResBody("test condition failed ");
-            FeatureResponse featureResponse = FeatureResponse.builder().name("execute if condition").executeDetailVo(executeDetailVo).build();
+            FeatureResponse featureResponse = FeatureResponse.builder().name("execute if condition").executeDetailVo(executeDetailVo).startTime(startTime).build();
             return Collections.singletonList(featureResponse);
         }
 

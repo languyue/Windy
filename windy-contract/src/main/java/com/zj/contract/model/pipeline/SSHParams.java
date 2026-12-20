@@ -28,4 +28,9 @@ public class SSHParams implements EnvAccessParams {
      * ssh密码
      */
     private String password;
+
+    /**
+     * 项目环境端口分配范围，格式如 20000-30000
+     */
+    private String portRange;
 }

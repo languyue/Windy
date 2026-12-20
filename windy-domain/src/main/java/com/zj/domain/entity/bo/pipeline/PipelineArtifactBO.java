@@ -96,6 +96,31 @@ public class PipelineArtifactBO {
   private String historyId;
 
   /**
+   * 来源变更ID（code_change.change_id）
+   */
+  private String changeId;
+
+  /**
+   * 变更名称快照
+   */
+  private String changeName;
+
+  /**
+   * 关联需求类型（code_change.relation_type）
+   */
+  private String relationType;
+
+  /**
+   * 关联需求/缺陷ID
+   */
+  private String relationId;
+
+  /**
+   * 关联需求/缺陷名称快照
+   */
+  private String relationName;
+
+  /**
    * 状态 1可用 2构建中 3构建失败 4已废弃
    */
   private Integer status;

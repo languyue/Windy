@@ -1,5 +1,9 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -17,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/v1/devops/pipeline")
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.node-record", targetType = "NODE_RECORD")
 public class NodeRecordRest {
   private final NodeRecordService nodeRecordService;
 
@@ -26,6 +31,7 @@ public class NodeRecordRest {
 
   @PutMapping("/node/approval")
   @RequiresPermission(PermissionPoint.PIPELINE_APPROVE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH)
   public ResponseMeta<Boolean> approvalNode(@RequestBody ApprovalInfo approvalInfo) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, nodeRecordService.approval(approvalInfo));
   }

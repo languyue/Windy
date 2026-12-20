@@ -8,6 +8,9 @@ import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.master.dispatch.pipeline.PipelineExecuteProxy;
+import com.zj.master.dispatch.pipeline.recorder.PipelineArtifactRecorder;
+import com.zj.master.dispatch.pipeline.recorder.EnvironmentDeployRecorder;
+import com.zj.master.dispatch.pipeline.recorder.PipelineDeploymentRecorder;
 import com.zj.master.notify.INotifyEvent;
 import com.zj.master.notify.NotifyPayloadMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -38,12 +41,21 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
   private final INodeRecordCommandRepository nodeRecordRepository;
   private final PipelineExecuteProxy pipelineExecuteProxy;
   private final ISubDispatchLogCommandRepository subTaskLogRepository;
+  private final PipelineArtifactRecorder artifactRecorder;
+  private final PipelineDeploymentRecorder deploymentRecorder;
+  private final EnvironmentDeployRecorder environmentDeployRecorder;
 
   public UpdateNodeRecordEvent(INodeRecordCommandRepository nodeRecordRepository,
-      PipelineExecuteProxy pipelineExecuteProxy, ISubDispatchLogCommandRepository subTaskLogRepository) {
+      PipelineExecuteProxy pipelineExecuteProxy,
+      ISubDispatchLogCommandRepository subTaskLogRepository,
+      PipelineArtifactRecorder artifactRecorder, PipelineDeploymentRecorder deploymentRecorder,
+      EnvironmentDeployRecorder environmentDeployRecorder) {
     this.nodeRecordRepository = nodeRecordRepository;
     this.pipelineExecuteProxy = pipelineExecuteProxy;
     this.subTaskLogRepository = subTaskLogRepository;
+    this.artifactRecorder = artifactRecorder;
+    this.deploymentRecorder = deploymentRecorder;
+    this.environmentDeployRecorder = environmentDeployRecorder;
   }
 
   private final Map<String, Long> progressUpdateTimes = new ConcurrentHashMap<>();
@@ -90,6 +102,12 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
     boolean updateStatus = nodeRecordRepository.updateNodeRecord(nodeRecord);
     subTaskLogRepository.updateLogStatus(resultEvent.getLogId(), nodeRecord.getNodeId(),
         nodeRecord.getStatus());
+    if (ProcessStatus.isCompleteStatus(nodeRecord.getStatus())) {
+      //制品归档与部署记录必须在状态流转前落库，保证后续节点与收尾逻辑能读到最新记录
+      artifactRecorder.record(nodeRecord);
+      deploymentRecorder.record(nodeRecord);
+      environmentDeployRecorder.record(nodeRecord);
+    }
 
     //单个节点状态变化要通知给执行者，然后执行一下节点的任务
     pipelineExecuteProxy.statusChange(nodeRecord);

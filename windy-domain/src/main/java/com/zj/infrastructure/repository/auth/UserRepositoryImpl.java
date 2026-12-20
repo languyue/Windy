@@ -1,6 +1,7 @@
 package com.zj.infrastructure.repository.auth;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -89,5 +90,36 @@ public class UserRepositoryImpl extends ServiceImpl<UserMapper, User> implements
     public List<UserBO> fuzzyQueryUserName(String name) {
         List<User> users = list(Wrappers.lambdaQuery(User.class).like(User::getUserName, name));
         return OrikaUtil.convertList(users, UserBO.class);
+    }
+
+    @Override
+    public void updateLoginSuccess(String userId, String loginIp, long loginTime) {
+        update(new LambdaUpdateWrapper<User>()
+            .eq(User::getUserId, userId)
+            .set(User::getLastLoginTime, loginTime)
+            .set(User::getLastLoginIp, loginIp));
+    }
+
+    @Override
+    public void updateLockUntil(String userId, Long lockUntil) {
+        update(new LambdaUpdateWrapper<User>()
+            .eq(User::getUserId, userId)
+            .set(User::getLockUntil, lockUntil));
+    }
+
+    @Override
+    public void updatePasswordExpireTime(String userId, Long expireTime) {
+        update(new LambdaUpdateWrapper<User>()
+            .eq(User::getUserId, userId)
+            .set(User::getPasswordExpireTime, expireTime));
+    }
+
+    @Override
+    public void updateMfaState(String userId, Integer mfaEnabled, String mfaSecret, Long mfaLastUsedStep) {
+        update(new LambdaUpdateWrapper<User>()
+            .eq(User::getUserId, userId)
+            .set(User::getMfaEnabled, mfaEnabled)
+            .set(User::getMfaSecret, mfaSecret)
+            .set(User::getMfaLastUsedStep, mfaLastUsedStep));
     }
 }

@@ -38,6 +38,12 @@ public class PipelineNodeRepository extends ServiceImpl<PipelineNodeMapper, Pipe
     }
 
     @Override
+    public List<PipelineNodeBO> getAllNodes() {
+        return list().stream().map(PipelineNodeRepository::convertPipelineNode)
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public boolean deleteNodeIds(List<String> nodeIds) {
         return remove(Wrappers.lambdaQuery(PipelineNode.class).in(PipelineNode::getNodeId, nodeIds));
     }

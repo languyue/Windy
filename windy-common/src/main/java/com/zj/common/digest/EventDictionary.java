@@ -58,6 +58,7 @@ public final class EventDictionary {
 
   private static void registerDefaults() {
     register("pipeline.execute.trigger", "触发流水线执行", "触发流水线执行失败：{error_msg}");
+    register("pipeline.execute.retry", "重试流水线执行", "重试流水线执行失败：{error_msg}");
     register("pipeline.execute.start", "流水线开始执行", "流水线执行启动失败：{error_msg}");
     register("pipeline.execute.finish", "流水线执行结束：成功", "流水线执行结束：{error_msg}");
     register("pipeline.node.start", "节点开始执行", "节点执行启动失败：{error_msg}");

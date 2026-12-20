@@ -136,9 +136,98 @@ CREATE TABLE IF NOT EXISTS `environment` (
   `id` INTEGER NOT NULL,
   `env_id` TEXT NOT NULL,
   `env_name` TEXT NOT NULL,
-  `env_status` INTEGER DEFAULT NULL,
-  `env_type` INTEGER NOT NULL DEFAULT '1',
+  `env_code` TEXT NOT NULL,
+  `env_category` INTEGER NOT NULL DEFAULT '1',
+  `env_level` INTEGER DEFAULT NULL,
+  `env_type` INTEGER NOT NULL DEFAULT '2',
+  `env_status` INTEGER NOT NULL DEFAULT '2',
+  `health_status` INTEGER NOT NULL DEFAULT '0',
+  `last_check_at` INTEGER DEFAULT NULL,
+  `last_check_msg` TEXT DEFAULT NULL,
   `env_params` TEXT,
+  `registry_list` TEXT,
+  `baseline_env_id` TEXT DEFAULT NULL,
+  `fallback_mode` INTEGER NOT NULL DEFAULT '0',
+  `expire_at` INTEGER DEFAULT NULL,
+  `entry_url` TEXT DEFAULT NULL,
+  `remark` TEXT DEFAULT NULL,
+  `owner_id` TEXT DEFAULT NULL,
+  `creator_id` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `environment_app` (
+  `id` INTEGER NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `service_name` TEXT DEFAULT NULL,
+  `version` TEXT DEFAULT NULL,
+  `deploy_status` INTEGER NOT NULL DEFAULT '0',
+  `deploy_time` INTEGER DEFAULT NULL,
+  `local_instance_count` INTEGER DEFAULT '0',
+  `fallback_instance_count` INTEGER DEFAULT '0',
+  `message` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `environment_deploy_record` (
+  `id` INTEGER NOT NULL,
+  `record_id` TEXT NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `service_name` TEXT DEFAULT NULL,
+  `version` TEXT DEFAULT NULL,
+  `port` INTEGER DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '0',
+  `message` TEXT DEFAULT NULL,
+  `deploy_time` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `environment_member` (
+  `id` INTEGER NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `role` TEXT NOT NULL DEFAULT 'MEMBER',
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `environment_port` (
+  `id` INTEGER NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `port` INTEGER NOT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `environment_renew_log` (
+  `id` INTEGER NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `old_expire_at` INTEGER DEFAULT NULL,
+  `new_expire_at` INTEGER DEFAULT NULL,
+  `reason` TEXT NOT NULL,
+  `operator_id` TEXT DEFAULT NULL,
+  `operator_name` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `environment_variable` (
+  `id` INTEGER NOT NULL,
+  `variable_id` TEXT NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `var_key` TEXT NOT NULL,
+  `var_value` TEXT,
+  `is_secret` INTEGER NOT NULL DEFAULT '0',
+  `description` TEXT DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
@@ -706,6 +795,14 @@ CREATE TABLE IF NOT EXISTS `user` (
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER NOT NULL,
   `group_id` TEXT DEFAULT NULL,
+  `password_update_time` INTEGER DEFAULT NULL,
+  `last_login_time` INTEGER DEFAULT NULL,
+  `last_login_ip` TEXT DEFAULT NULL,
+  `lock_until` INTEGER DEFAULT NULL,
+  `password_expire_time` INTEGER DEFAULT NULL,
+  `mfa_enabled` INTEGER NOT NULL DEFAULT '0',
+  `mfa_secret` TEXT DEFAULT NULL,
+  `mfa_last_used_step` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
@@ -812,6 +909,11 @@ CREATE TABLE IF NOT EXISTS `pipeline_artifact` (
   `pipeline_id` TEXT DEFAULT NULL,
   `pipeline_name` TEXT DEFAULT NULL,
   `history_id` TEXT DEFAULT NULL,
+  `change_id` TEXT DEFAULT NULL,
+  `change_name` TEXT DEFAULT NULL,
+  `relation_type` TEXT DEFAULT NULL,
+  `relation_id` TEXT DEFAULT NULL,
+  `relation_name` TEXT DEFAULT NULL,
   `status` INTEGER NOT NULL DEFAULT '1',
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
@@ -833,6 +935,55 @@ CREATE TABLE IF NOT EXISTS `pipeline_deployment` (
   `history_id` TEXT DEFAULT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `audit_log` (
+  `id` INTEGER NOT NULL,
+  `event_id` TEXT NOT NULL,
+  `trace_id` TEXT DEFAULT NULL,
+  `category` TEXT NOT NULL,
+  `action` TEXT NOT NULL,
+  `outcome` TEXT NOT NULL,
+  `risk_level` TEXT NOT NULL,
+  `actor_id` TEXT DEFAULT NULL,
+  `actor_name` TEXT DEFAULT NULL,
+  `actor_type` TEXT DEFAULT NULL,
+  `client_ip` TEXT DEFAULT NULL,
+  `user_agent` TEXT DEFAULT NULL,
+  `request_method` TEXT DEFAULT NULL,
+  `request_uri` TEXT DEFAULT NULL,
+  `target_type` TEXT DEFAULT NULL,
+  `target_id` TEXT DEFAULT NULL,
+  `target_name` TEXT DEFAULT NULL,
+  `error_code` TEXT DEFAULT NULL,
+  `error_message` TEXT DEFAULT NULL,
+  `detail` TEXT,
+  `duration_ms` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `user_password_history` (
+  `id` INTEGER NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `password_hash` TEXT NOT NULL,
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `password_reset_request` (
+  `id` INTEGER NOT NULL,
+  `request_id` TEXT NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `user_name` TEXT NOT NULL,
+  `status` INTEGER NOT NULL DEFAULT '0',
+  `request_ip` TEXT DEFAULT NULL,
+  `handle_by` TEXT DEFAULT NULL,
+  `handle_by_name` TEXT DEFAULT NULL,
+  `remark` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER NOT NULL,
   PRIMARY KEY (id)
 );
 
@@ -858,7 +1009,21 @@ CREATE INDEX IF NOT EXISTS `demand_idx_demand_space_expect` ON `demand` (space_i
 CREATE UNIQUE INDEX IF NOT EXISTS `dispatch_log_uk_log_id` ON `dispatch_log` (log_id);
 CREATE INDEX IF NOT EXISTS `dispatch_log_idx_log_status_create_time` ON `dispatch_log` (log_status,create_time);
 CREATE INDEX IF NOT EXISTS `dispatch_log_idx_create_time` ON `dispatch_log` (create_time);
-CREATE UNIQUE INDEX IF NOT EXISTS `environment_uk_env_name` ON `environment` (env_name);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_uk_env_id` ON `environment` (env_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_uk_env_code` ON `environment` (env_code);
+CREATE INDEX IF NOT EXISTS `environment_idx_env_category_status` ON `environment` (env_category,env_status);
+CREATE INDEX IF NOT EXISTS `environment_idx_env_baseline` ON `environment` (baseline_env_id);
+CREATE INDEX IF NOT EXISTS `environment_idx_env_owner` ON `environment` (owner_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_app_uk_env_service` ON `environment_app` (env_id,service_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_deploy_record_uk_record_id` ON `environment_deploy_record` (record_id);
+CREATE INDEX IF NOT EXISTS `environment_deploy_record_idx_env_deploy_env` ON `environment_deploy_record` (env_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_member_uk_env_user` ON `environment_member` (env_id,user_id);
+CREATE INDEX IF NOT EXISTS `environment_member_idx_env_member_user` ON `environment_member` (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_port_uk_env_port_service` ON `environment_port` (env_id,service_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_port_uk_env_port` ON `environment_port` (env_id,port);
+CREATE INDEX IF NOT EXISTS `environment_renew_log_idx_env_renew_env` ON `environment_renew_log` (env_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_variable_uk_variable_id` ON `environment_variable` (variable_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `environment_variable_uk_env_var_key` ON `environment_variable` (env_id,var_key);
 CREATE UNIQUE INDEX IF NOT EXISTS `execute_point_uk_point_id` ON `execute_point` (point_id);
 CREATE INDEX IF NOT EXISTS `execute_point_idx_feature_id` ON `execute_point` (feature_id);
 CREATE INDEX IF NOT EXISTS `execute_point_idx_template_id` ON `execute_point` (template_id);
@@ -944,6 +1109,16 @@ CREATE INDEX IF NOT EXISTS `user_identity_idx_user_identity_user_id` ON `user_id
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_artifact_uk_artifact_id` ON `pipeline_artifact` (artifact_id);
 CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_service` ON `pipeline_artifact` (service_id,type,status);
 CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_history` ON `pipeline_artifact` (history_id);
+CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_change` ON `pipeline_artifact` (change_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_deployment_uk_deployment_id` ON `pipeline_deployment` (deployment_id);
 CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_service_stage` ON `pipeline_deployment` (service_id,stage);
 CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_artifact` ON `pipeline_deployment` (artifact_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `audit_log_uk_audit_event_id` ON `audit_log` (event_id);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_create_time` ON `audit_log` (create_time);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_actor` ON `audit_log` (actor_id,create_time);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_category_action` ON `audit_log` (category,action);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_outcome` ON `audit_log` (outcome);
+CREATE INDEX IF NOT EXISTS `user_password_history_idx_pwd_history_user_time` ON `user_password_history` (user_id,create_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `password_reset_request_uk_request_id` ON `password_reset_request` (request_id);
+CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_user_id` ON `password_reset_request` (user_id);
+CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_status` ON `password_reset_request` (status);

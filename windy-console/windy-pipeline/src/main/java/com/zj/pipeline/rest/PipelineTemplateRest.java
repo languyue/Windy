@@ -1,5 +1,8 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -34,6 +37,7 @@ import java.util.List;
  */
 @RequestMapping("/v1/devops/pipeline")
 @RestController
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.template", targetType = "PIPELINE_TEMPLATE")
 public class PipelineTemplateRest {
 
   private final PipelineTemplateService templateService;
@@ -80,6 +84,7 @@ public class PipelineTemplateRest {
   @ResponseBody
   @DeleteMapping("/template/{templateId}")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteTemplate(
       @NotNull @PathVariable("templateId") String templateId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.deleteTemplate(templateId));
@@ -123,6 +128,7 @@ public class PipelineTemplateRest {
   @ResponseBody
   @DeleteMapping("/system/service-pipeline/{serviceId}/{stage}")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> removeServicePipeline(
       @NotNull @PathVariable("serviceId") String serviceId,
       @NotNull @PathVariable("stage") String stage) {

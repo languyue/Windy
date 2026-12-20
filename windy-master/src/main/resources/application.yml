@@ -56,6 +56,10 @@ windy:
       default-rate: 1.0
     max-metrics-per-event: 20
     max-attrs-per-event: 20
+  artifact:
+    local:
+      # 未配置maven仓库时开发阶段构建制品的内置存储目录
+      path: ${user.home}/.windy/artifacts
   master:
     version: @project.version@
   clean:

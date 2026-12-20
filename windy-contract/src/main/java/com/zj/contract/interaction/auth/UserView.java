@@ -33,4 +33,39 @@ public class UserView {
   private Long createTime;
 
   private Long updateTime;
+
+  /**
+   * 最后登录时间戳（毫秒）
+   */
+  private Long lastLoginTime;
+
+  /**
+   * 最后登录IP
+   */
+  private String lastLoginIp;
+
+  /**
+   * 账号当前是否处于登录失败锁定状态
+   */
+  private Boolean locked;
+
+  /**
+   * 锁定截止时间戳（毫秒），未锁定为空
+   */
+  private Long lockedUntil;
+
+  /**
+   * 密码最后修改时间戳（毫秒）
+   */
+  private Long passwordUpdateTime;
+
+  /**
+   * 密码是否已过期需要修改
+   */
+  private Boolean passwordExpired;
+
+  /**
+   * 是否已启用两步验证
+   */
+  private Boolean mfaEnabled;
 }

@@ -2,6 +2,7 @@ package com.zj.arch;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import com.zj.domain.repository.marker.ConfigCommandRepository;
@@ -70,6 +71,8 @@ public class ArchitectureGuardTest {
       "com.zj.contract.interaction.relation.IRelationTargetReader",
       "com.zj.common.id.UniqueIdService",
       "com.zj.common.concurrent.WindyThreadPool",
+      "com.zj.common.audit.AuditOperation",
+      "com.zj.common.audit.AuditCategory",
       "com.zj.remote.invoker.BaseEurekaAdapter",
       "com.zj.remote.discover.InstanceMonitor",
       "com.zj.remote.monitor.collector.PoolMetricsCollector",
@@ -107,6 +110,16 @@ public class ArchitectureGuardTest {
         new LinkedHashSet<>(Arrays.asList("auth", "demand", "feature", "pipeline")));
     ALLOWED_CROSS_DOMAIN.put("metric", new LinkedHashSet<>(Arrays.asList("demand")));
   }
+
+  private static final String AUDIT_OPERATION_ANNOTATION = "com.zj.common.audit.AuditOperation";
+
+  private static final String AUDIT_IGNORE_ANNOTATION = "com.zj.common.audit.AuditIgnore";
+
+  private static final List<String> WRITE_MAPPING_ANNOTATIONS = Arrays.asList(
+      "org.springframework.web.bind.annotation.PostMapping",
+      "org.springframework.web.bind.annotation.PutMapping",
+      "org.springframework.web.bind.annotation.DeleteMapping",
+      "org.springframework.web.bind.annotation.PatchMapping");
 
   private static JavaClasses importedClasses;
 
@@ -345,6 +358,58 @@ public class ArchitectureGuardTest {
             "com.zj.pipeline..", "com.zj.service..", "com.zj.metrics..", "com.zj.starter..")
         .because("windy-common 只保留公共工具与运行时支撑，必须独立于 windy-contract 与业务模块");
     rule.check(importedClasses);
+  }
+
+  /**
+   * 业务控制器的写接口必须纳入操作审计：类级 @AuditOperation 覆盖类内写请求，
+   * 或逐个写方法声明 @AuditOperation/@AuditIgnore；只读控制器不强制
+   */
+  @Test
+  void businessWriteRestControllersMustDeclareAuditOperation() {
+    List<String> unaudited = new ArrayList<>();
+    for (JavaClass javaClass : importedClasses) {
+      if (!isBusinessRestController(javaClass)) {
+        continue;
+      }
+      List<JavaMethod> writeMethods = javaClass.getMethods().stream()
+          .filter(method -> method.getOwner().equals(javaClass))
+          .filter(ArchitectureGuardTest::isWriteMapping)
+          .collect(Collectors.toList());
+      if (writeMethods.isEmpty() || javaClass.isAnnotatedWith(AUDIT_OPERATION_ANNOTATION)) {
+        continue;
+      }
+      for (JavaMethod method : writeMethods) {
+        if (!isAnnotatedWith(method, AUDIT_OPERATION_ANNOTATION)
+            && !isAnnotatedWith(method, AUDIT_IGNORE_ANNOTATION)) {
+          unaudited.add(javaClass.getName() + "#" + method.getName());
+        }
+      }
+    }
+    assertTrue(unaudited.isEmpty(), "以下业务写接口未声明操作审计: " + unaudited);
+  }
+
+  private static boolean isBusinessRestController(JavaClass javaClass) {
+    if (!javaClass.isAnnotatedWith(
+        "org.springframework.web.bind.annotation.RestController")) {
+      return false;
+    }
+    String packageName = javaClass.getPackageName();
+    return packageName.startsWith("com.zj.demand.rest")
+        || packageName.startsWith("com.zj.feature.rest")
+        || packageName.startsWith("com.zj.pipeline.rest")
+        || packageName.startsWith("com.zj.service.rest");
+  }
+
+  private static boolean isWriteMapping(JavaMethod method) {
+    return method.getAnnotations().stream()
+        .map(annotation -> annotation.getRawType().getName())
+        .anyMatch(WRITE_MAPPING_ANNOTATIONS::contains);
+  }
+
+  private static boolean isAnnotatedWith(JavaMethod method, String annotationName) {
+    return method.getAnnotations().stream()
+        .map(annotation -> annotation.getRawType().getName())
+        .anyMatch(annotationName::equals);
   }
 
   private static Path findRepositoryRoot() {

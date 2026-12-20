@@ -57,6 +57,11 @@ public class PipelineHistory {
   private Integer pipelineStatus;
 
   /**
+   * 执行人
+   * */
+  private String executor;
+
+  /**
    * 运行分支的提交ID
    * */
   private String commitId;
@@ -112,7 +117,7 @@ public class PipelineHistory {
   private Long duration;
 
   /**
-   * 触发来源 1手动 2代码提交 3定时 4重跑
+   * 触发来源 1手动 2代码提交 3定时 4重跑 5回滚
    * */
   private Integer triggerType;
 

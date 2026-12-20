@@ -1,5 +1,6 @@
 package com.zj.auth.handler;
 
+import com.zj.auth.entity.AuthPaths;
 import com.zj.auth.entity.Constants;
 import com.zj.auth.entity.UserSession;
 import com.zj.auth.service.PermissionService;
@@ -14,9 +15,7 @@ import com.zj.contract.model.rpc.ResponseMeta;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
 import java.util.Objects;
 import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
@@ -47,14 +46,6 @@ public class AuthenticationTokenFilter extends OncePerRequestFilter {
 
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
-    /**
-     * 需要重置密码时仍然放行的接口
-     */
-    private static final List<String> PASSWORD_RESET_ALLOWED = Arrays.asList(
-        Constants.USER_DETAIL_URL,
-        Constants.USER_LOGOUT_URL,
-        Constants.USER_PASSWORD_URL_PATTERN);
-
     private final TokenDispatcher tokenDispatcher;
 
     private final PermissionService permissionService;
@@ -84,8 +75,8 @@ public class AuthenticationTokenFilter extends OncePerRequestFilter {
 
         String requestUri = request.getRequestURI();
         if (!permissionService.isInWhiteList(requestUri) && Objects.isNull(userSession)) {
-            writeResponse(response, HttpStatus.FORBIDDEN.value(), ErrorCode.USER_TOKEN_INVALID.getCode(),
-                ErrorCode.USER_TOKEN_INVALID.getMessage());
+            writeResponse(response, ErrorCode.USER_TOKEN_INVALID.getHttpStatus(),
+                ErrorCode.USER_TOKEN_INVALID.getCode(), ErrorCode.USER_TOKEN_INVALID.getMessage());
             return;
         }
 
@@ -122,7 +113,7 @@ public class AuthenticationTokenFilter extends OncePerRequestFilter {
     }
 
     private boolean isPasswordResetAllowed(String requestUri) {
-        return PASSWORD_RESET_ALLOWED.stream()
+        return AuthPaths.PASSWORD_RESET_ALLOWED.stream()
             .anyMatch(allowedUri -> PATH_MATCHER.match(allowedUri, requestUri));
     }
 

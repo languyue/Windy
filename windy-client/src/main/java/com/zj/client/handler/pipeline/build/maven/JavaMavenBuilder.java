@@ -1,6 +1,5 @@
 package com.zj.client.handler.pipeline.build.maven;
 
-import com.google.common.base.Preconditions;
 import com.zj.client.config.GlobalEnvConfig;
 import com.zj.client.handler.pipeline.build.CodeBuildContext;
 import com.zj.client.handler.pipeline.build.IBuildNotifyListener;
@@ -104,11 +103,7 @@ public class JavaMavenBuilder implements ICodeBuilder {
       throw new ExecuteException("pom file not found: " + context.getBuildFile());
     }
 
-    String mavenHome = Optional.ofNullable(context.getBuildPath()).filter(StringUtils::isNoneBlank)
-        .orElseGet(globalEnvConfig::getMavenPath);
-    Preconditions.checkNotNull(mavenHome, "maven path can not find , consider to fix it");
-
-    String executable = resolveMavenExecutable(mavenHome);
+    String executable = MavenExecutableResolver.resolve(globalEnvConfig, context.getBuildPath());
     List<String> command = buildMavenCommand(executable, context, slot);
     notifyListener.notifyMessage("执行构建命令: " + String.join(" ", command));
 
@@ -135,27 +130,6 @@ public class JavaMavenBuilder implements ICodeBuilder {
     return result.getExitCode();
   }
 
-  private String resolveMavenExecutable(String mavenHome) {
-    String configured = globalEnvConfig.getBuildMavenExecutable();
-    if (StringUtils.isNotBlank(configured)) {
-      File configuredFile = new File(configured);
-      if (configuredFile.isAbsolute() && configuredFile.exists()) {
-        return configuredFile.getAbsolutePath();
-      }
-      File underMavenHome = new File(mavenHome, configured);
-      if (underMavenHome.exists()) {
-        return underMavenHome.getAbsolutePath();
-      }
-      // 允许直接配置 PATH 中的命令，如 mvnd
-      return configured;
-    }
-    File homeDir = new File(mavenHome);
-    if (homeDir.isFile()) {
-      return homeDir.getAbsolutePath();
-    }
-    return new File(new File(homeDir, "bin"), "mvn").getAbsolutePath();
-  }
-
   private List<String> buildMavenCommand(String executable, CodeBuildContext context, int slot) {
     List<String> command = new ArrayList<>();
     command.add(executable);
@@ -180,7 +154,7 @@ public class JavaMavenBuilder implements ICodeBuilder {
   /**
    * 将jar文件拷贝到部署目录
    */
-  private void copyJar2DeployDir(CodeBuildContext context) throws IOException {
+  private File copyJar2DeployDir(CodeBuildContext context) throws IOException {
     File pomFile = new File(context.getBuildFile());
     File jarFile = MavenArtifactLocator.locate(pomFile, context.getVersion());
 
@@ -195,6 +169,7 @@ public class JavaMavenBuilder implements ICodeBuilder {
     File dockerDirFile = new File(dockerDir);
     createSHFileIfNeed(jarFile.getName(), dockerDir, dockerDirFile);
     FileUtils.copyToDirectory(jarFile, dockerDirFile);
+    return jarFile;
   }
 
   private void createSHFileIfNeed(String jarName, String destDir, File dir) throws IOException {

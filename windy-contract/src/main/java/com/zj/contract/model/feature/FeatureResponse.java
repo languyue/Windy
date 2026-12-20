@@ -39,6 +39,11 @@ public class FeatureResponse {
     private Integer status;
 
     /**
+     * 组件开始执行时间（毫秒时间戳）
+     */
+    private Long startTime;
+
+    /**
      * 用例执行花费时间
      */
     private Long spendTime;
@@ -93,6 +98,11 @@ public class FeatureResponse {
         this.pointId = pointId;
         return this;
     }
+    public FeatureResponse startTime(Long startTime) {
+        this.startTime = startTime;
+        return this;
+    }
+
     public FeatureResponse spendTime(Long  spendTime){
         this.spendTime = spendTime;
         return this;

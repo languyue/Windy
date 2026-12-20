@@ -16,6 +16,7 @@ public enum PipelineTriggerType {
   CODE_PUSH(2, "代码提交触发"),
   SCHEDULE(3, "定时触发"),
   RERUN(4, "重跑"),
+  ROLLBACK(5, "回滚"),
   ;
 
   private final int type;

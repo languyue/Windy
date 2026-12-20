@@ -1,6 +1,8 @@
 package com.zj.pipeline.git.hook;
 
 import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.repository.pipeline.IBindBranchQueryRepository;
 import com.zj.domain.repository.pipeline.ISystemConfigQueryRepository;
@@ -14,10 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import javax.servlet.http.HttpServletRequest;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 
@@ -39,29 +38,33 @@ public class GitlabWebhook extends AbstractWebhook {
 
   @Override
   public GitPushResultVo analyzeData(String data, HttpServletRequest request) {
-    log.info("gitlab notify hook param={}", data);
-    if (!checkSecret(request)){
-      log.info("gitlab signature check error");
-      return null;
+    if (!checkSecret(request)) {
+      log.warn("gitlab webhook token verification failed");
+      throw new ApiException(ErrorCode.WEBHOOK_SIGNATURE_INVALID);
     }
 
     GitlabBaseEventVo gitEvent = ContractJson.read(data, GitlabBaseEventVo.class);
+    if (Objects.isNull(gitEvent) || Objects.isNull(gitEvent.getProject())) {
+      return null;
+    }
     GitlabBaseEventVo.GitProject gitProject = gitEvent.getProject();
     if (!Objects.equals(gitEvent.getEventType(), PUSH_EVENT_NAME)){
       return null;
     }
     GitlabCommitVo gitlabCommitVo = ContractJson.read(data, GitlabCommitVo.class);
+    if (Objects.isNull(gitlabCommitVo) || Objects.isNull(gitlabCommitVo.getRef())) {
+      return null;
+    }
     String branch = getBranchFromHookData(gitlabCommitVo.getRef());
-    log.info("get repository name={} url={} branch name={}", gitProject.getName(), gitProject.getGitUrl(), branch);
+    log.info("get repository name={} branch name={}", gitProject.getName(), branch);
     return GitPushResultVo.builder().repository(gitProject.getGitUrl()).eventType(gitEvent.getEventType()).branch(branch).build();
   }
 
 
   private boolean checkSecret(HttpServletRequest request) {
     GitAccessInfo gitAccess = getGitAccessInfo();
-    String gitLabToken = request.getHeader("X-Gitlab-Token");
-    log.info("secret = {} gitlab={}", gitAccess.getPushSecret(), gitLabToken);
-    return Objects.equals(gitAccess.getPushSecret(), gitLabToken);
+    String secret = Objects.isNull(gitAccess) ? null : gitAccess.getPushSecret();
+    return WebhookSignatureVerifier.verifyGitlab(request, secret);
   }
 
   @Override

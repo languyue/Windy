@@ -94,11 +94,11 @@ public class PipelineHistoryService {
    * 分页查询执行历史，并补充阶段名称与阶段完成进度
    */
   public PageSize<PipelineHistoryBO> listPipelineHistories(String pipelineId, String serviceId,
-      String branch, Integer pipelineStatus, int page, int size) {
+      String branch, Integer pipelineStatus, String artifactVersion, int page, int size) {
     PipelineBO pipeline = checkPipeline(pipelineId);
     String filterServiceId = PipelineService.isSystemPipeline(pipeline) ? serviceId : null;
     PageSize<PipelineHistoryBO> historyPage = pipelineHistoryRepository.listPipelineHistories(
-        pipelineId, filterServiceId, branch, pipelineStatus, page, size);
+        pipelineId, filterServiceId, branch, pipelineStatus, artifactVersion, page, size);
     fillStageSummary(historyPage.getData());
     return historyPage;
   }
@@ -107,12 +107,13 @@ public class PipelineHistoryService {
    * 按服务 + 阶段查询执行历史，跨该服务该阶段下的全部流水线
    */
   public PageSize<PipelineHistoryBO> listServiceStageHistories(String serviceId, String stage,
-      String branch, Integer pipelineStatus, int page, int size) {
+      String branch, Integer pipelineStatus, String artifactVersion, int page, int size) {
     if (StringUtils.isBlank(serviceId)) {
       throw new ApiException(ErrorCode.NOT_FOUND_SERVICE);
     }
     PageSize<PipelineHistoryBO> historyPage = pipelineHistoryRepository
-        .listHistoriesByServiceStage(serviceId, stage, branch, pipelineStatus, page, size);
+        .listHistoriesByServiceStage(serviceId, stage, branch, pipelineStatus, artifactVersion,
+            page, size);
     fillStageSummary(historyPage.getData());
     return historyPage;
   }
@@ -299,6 +300,47 @@ public class PipelineHistoryService {
       return ProcessStatus.SUCCESS.getType();
     }
     return ProcessStatus.RUNNING.getType();
+  }
+
+  /**
+   * 仅开发环境失败的流水线记录支持重试：由 master 重置历史并从失败节点继续执行
+   */
+  public boolean retryPipelineHistory(String historyId) {
+    if (StringUtils.isBlank(historyId)) {
+      throw new ApiException(ErrorCode.NOT_FOUND_PIPELINE);
+    }
+    PipelineHistoryBO history = pipelineHistoryRepository.getPipelineHistory(historyId);
+    if (Objects.isNull(history)) {
+      throw new ApiException(ErrorCode.NOT_FOUND_PIPELINE);
+    }
+    PipelineBO pipeline = pipelineRepository.getPipeline(history.getPipelineId());
+    if (Objects.isNull(pipeline)) {
+      throw new ApiException(ErrorCode.NOT_FOUND_PIPELINE);
+    }
+    boolean devStage = StringUtils.isBlank(history.getStage())
+        || Objects.equals(PipelineBO.STAGE_DEV, history.getStage());
+    if (!devStage || PipelineService.isSystemPipeline(pipeline)
+        || PipelineService.isGlobalStage(pipeline.getStage())) {
+      throw new ApiException(ErrorCode.PIPELINE_RETRY_STAGE_INVALID);
+    }
+    Integer status = history.getPipelineStatus();
+    if (!Objects.equals(status, ProcessStatus.FAIL.getType())
+        && !Objects.equals(status, ProcessStatus.TIMEOUT.getType())) {
+      throw new ApiException(ErrorCode.PIPELINE_STATUS_NOT_RETRYABLE);
+    }
+    String serviceId = StringUtils.isNotBlank(history.getServiceId())
+        ? history.getServiceId() : pipeline.getServiceId();
+    PipelineHistoryBO latestHistory = pipelineHistoryRepository.getLatestPipelineHistory(
+        pipeline.getPipelineId(), serviceId);
+    if (Objects.nonNull(latestHistory) && Objects.equals(latestHistory.getPipelineStatus(),
+        ProcessStatus.RUNNING.getType())) {
+      throw new ApiException(ErrorCode.PIPELINE_IS_RUNNING);
+    }
+    boolean result = masterCommand.retryPipelineHistory(historyId);
+    if (!result) {
+      throw new ApiException(ErrorCode.PIPELINE_RETRY_FAILED);
+    }
+    return true;
   }
 
   public boolean deleteByPipelineId(String pipelineId) {

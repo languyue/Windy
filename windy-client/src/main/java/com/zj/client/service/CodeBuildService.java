@@ -201,7 +201,7 @@ public class CodeBuildService {
             }
             throw new BuildFailedException(error);
         }
-        return new BuildOutcome(workspace, exitCode, null);
+        return new BuildOutcome(workspace, exitCode, null, context);
     }
 
     private BuildOutcome buildDockerImage(BuildOutcome outcome, CodeBuildParamDto codeBuildParam,
@@ -218,7 +218,8 @@ public class CodeBuildService {
         String remoteImage = callUnchecked(
                 () -> startBuildDocker(serviceName, dockerFilePath, codeBuildParam));
         updateProcessMsg(taskNode, "构建docker镜像完成 镜像地址: " + remoteImage);
-        return new BuildOutcome(outcome.getWorkspace(), outcome.getExitCode(), remoteImage);
+        return new BuildOutcome(outcome.getWorkspace(), outcome.getExitCode(), remoteImage,
+                outcome.getCodeBuildContext());
     }
 
     private void finishBuild(CodeBuildParamDto codeBuildParam, TaskNode taskNode,
@@ -248,6 +249,17 @@ public class CodeBuildService {
             Map<String, Object> context = new HashMap<>();
             context.put(WindyConstants.IMAGE_NAME, StringUtils.defaultString(outcome.getRemoteImage()));
             context.put(WindyConstants.BUILD_FILE_PATH, deployDirPath);
+            //构建节点只产出构建产物信息，归档上传由后续制品上传节点负责
+            context.put(WindyConstants.BUILD_POM_PATH, pomFile.getPath());
+            CodeBuildContext buildContext = outcome.getCodeBuildContext();
+            if (Objects.nonNull(buildContext)) {
+                context.put(WindyConstants.BUILD_REVISION,
+                        StringUtils.defaultString(buildContext.getVersion()));
+                context.put(WindyConstants.BUILD_TOOL_PATH,
+                        StringUtils.defaultString(buildContext.getBuildPath()));
+                context.put(WindyConstants.SERVICE_NAME,
+                        StringUtils.defaultString(buildContext.getServiceName()));
+            }
             saveStatus(recordId, ProcessStatus.SUCCESS, BUILD_SUCCESS_TIPS, context);
         } catch (Exception e) {
             log.error("finish build error recordId={}", recordId, e);
@@ -488,11 +500,14 @@ public class CodeBuildService {
         private final BuildWorkspace workspace;
         private final Integer exitCode;
         private final String remoteImage;
+        private final CodeBuildContext codeBuildContext;
 
-        BuildOutcome(BuildWorkspace workspace, Integer exitCode, String remoteImage) {
+        BuildOutcome(BuildWorkspace workspace, Integer exitCode, String remoteImage,
+                CodeBuildContext codeBuildContext) {
             this.workspace = workspace;
             this.exitCode = exitCode;
             this.remoteImage = remoteImage;
+            this.codeBuildContext = codeBuildContext;
         }
 
         BuildWorkspace getWorkspace() {
@@ -505,6 +520,10 @@ public class CodeBuildService {
 
         String getRemoteImage() {
             return remoteImage;
+        }
+
+        CodeBuildContext getCodeBuildContext() {
+            return codeBuildContext;
         }
     }
 

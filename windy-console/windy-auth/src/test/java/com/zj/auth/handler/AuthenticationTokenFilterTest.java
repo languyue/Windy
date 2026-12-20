@@ -50,7 +50,7 @@ public class AuthenticationTokenFilterTest {
   void anonymousNonWhiteListRequestShouldBeRejected() throws Exception {
     MockHttpServletResponse response = doFilter(null, "/v1/devops/users");
 
-    assertEquals(403, response.getStatus());
+    assertEquals(401, response.getStatus());
     assertTrue(response.getContentAsString().contains("Auth.000001"));
   }
 

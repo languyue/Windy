@@ -1,5 +1,9 @@
 package com.zj.feature.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.PageSize;
@@ -28,6 +32,7 @@ import java.util.List;
 
 @RequestMapping("/v1/devops/feature")
 @RestController
+@AuditOperation(category = AuditCategory.FEATURE, action = "feature.template", targetType = "FEATURE_TEMPLATE")
 public class FeatureTemplateRest {
 
     private final TemplateService templateService;
@@ -110,6 +115,7 @@ public class FeatureTemplateRest {
     @ResponseBody
     @DeleteMapping("/template/{templateId}")
     @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteExecuteTemplate(@PathVariable("templateId") String templateId) {
         Boolean result = templateService.deleteExecuteTemplate(templateId);
         return new ResponseMeta<>(ErrorCode.SUCCESS, result);
@@ -132,6 +138,7 @@ public class FeatureTemplateRest {
 
     @DeleteMapping(value = "/plugin/{pluginId}")
     @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deletePlugin(@PathVariable("pluginId") String pluginId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, templateService.deletePlugin(pluginId));
     }

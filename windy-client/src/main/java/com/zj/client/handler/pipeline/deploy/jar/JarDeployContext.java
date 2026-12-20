@@ -4,6 +4,8 @@ import com.zj.client.handler.pipeline.deploy.DeployModeContext;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.Map;
+
 /**
  * @author guyuelan
  * @since 2023/6/14
@@ -25,5 +27,10 @@ public class JarDeployContext extends DeployModeContext {
   private String remotePath;
 
   private Integer servicePort;
+
+  /**
+   * 部署注入的环境变量（启动脚本 export）
+   */
+  private Map<String, String> envVars;
 
 }

@@ -1,5 +1,9 @@
 package com.zj.feature.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -21,6 +25,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/v1/devops/feature")
+@AuditOperation(category = AuditCategory.FEATURE, action = "feature.task-record", targetType = "TASK_RECORD")
 public class TaskRecordRest {
     private final TaskRecordService taskRecordService;
 
@@ -74,12 +79,14 @@ public class TaskRecordRest {
 
     @DeleteMapping("/task/record/{recordId}")
     @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteTaskRecord(@PathVariable("recordId") String recordId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, taskRecordService.deleteTaskRecord(recordId));
     }
 
     @PutMapping("/task/stop/{recordId}")
     @RequiresPermission(PermissionPoint.FEATURE_EXECUTE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> stopTaskRecord(
             @PathVariable("recordId") String recordId) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS,

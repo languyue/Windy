@@ -1,5 +1,6 @@
 package com.zj.auth.config;
 
+import com.zj.auth.entity.AuthPaths;
 import com.zj.auth.entity.Constants;
 import com.zj.auth.handler.AuthenticationTokenFilter;
 import com.zj.auth.handler.LogoutSuccessHandlerImpl;
@@ -24,26 +25,27 @@ public class AuthSecurityConfig extends WebSecurityConfigurerAdapter {
     private final AuthenticationTokenFilter authenticationTokenFilter;
     private final LogoutSuccessHandlerImpl logoutSuccessHandler;
     private final UserAccessDecisionManager accessDecisionManager;
+    private final UserAccessDeniedHandler accessDeniedHandler;
 
     public AuthSecurityConfig(LogoutSuccessHandlerImpl logoutSuccessHandler,
                               UserAccessDecisionManager accessDecisionManager,
-                              AuthenticationTokenFilter authenticationTokenFilter) {
+                              AuthenticationTokenFilter authenticationTokenFilter,
+                              UserAccessDeniedHandler accessDeniedHandler) {
         this.logoutSuccessHandler = logoutSuccessHandler;
         this.accessDecisionManager = accessDecisionManager;
         this.authenticationTokenFilter = authenticationTokenFilter;
+        this.accessDeniedHandler = accessDeniedHandler;
     }
 
     @Override
     protected void configure(HttpSecurity httpSecurity) throws Exception {
         httpSecurity.csrf().disable()
                 .exceptionHandling()
-                .accessDeniedHandler(new UserAccessDeniedHandler())
+                .accessDeniedHandler(accessDeniedHandler)
                 .authenticationEntryPoint(new UserNotLoginHandler()).and()
                 .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS).and()
                 .authorizeRequests()
-                .antMatchers(Constants.USER_LOGIN_URL).permitAll()
-                .antMatchers(Constants.SSO_API_PREFIX + "/**").permitAll()
-                .antMatchers("/css/**", "/js/**", "/images/**", "/webjars/**", "/static/**").permitAll()
+                .antMatchers(AuthPaths.WHITE_LIST.toArray(new String[0])).permitAll()
                 .anyRequest().authenticated()
                 .withObjectPostProcessor(new ObjectPostProcessor<FilterSecurityInterceptor>() {
                     @Override

@@ -22,4 +22,11 @@ public interface IDispatchLogQueryRepository {
   */
   DispatchLogBO getDispatchLog(String logId);
 
+  /**
+  * 按来源记录ID获取最近一次派发日志
+  * @param sourceRecordId 来源记录ID，流水线为历史ID
+  * @return 日志信息
+  */
+  DispatchLogBO getDispatchLogBySourceRecordId(String sourceRecordId);
+
 }

@@ -61,6 +61,11 @@ public class PipelineHistoryBO {
   private Integer pipelineStatus;
 
   /**
+   * 执行人
+   * */
+  private String executor;
+
+  /**
    * 运行分支的提交ID
    * */
   private String commitId;

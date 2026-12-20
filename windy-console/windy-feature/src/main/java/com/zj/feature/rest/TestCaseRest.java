@@ -1,5 +1,9 @@
 package com.zj.feature.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.ResponseMeta;
@@ -29,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/v1/devops/feature")
+@AuditOperation(category = AuditCategory.FEATURE, action = "feature.test-case", targetType = "TEST_CASE")
 public class TestCaseRest {
 
   private final TestCaseService testCaseService;
@@ -71,6 +76,7 @@ public class TestCaseRest {
 
   @PostMapping("/cases/{caseId}/batch")
   @RequiresPermission(PermissionPoint.FEATURE_EXECUTE)
+  @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> startBatchFeatureTask(@PathVariable("caseId") String caseId,
                                                     @Validated @RequestBody BatchExecuteFeature batchExecute) {
     return new ResponseMeta(ErrorCode.SUCCESS, testCaseService.executeFeature(caseId, batchExecute));
@@ -92,6 +98,7 @@ public class TestCaseRest {
 
   @DeleteMapping("/case/{caseId}")
   @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+  @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteTestCase(@PathVariable("caseId") String caseId) {
     Boolean result = testCaseService.deleteTestCase(caseId);
     return new ResponseMeta<>(ErrorCode.SUCCESS, result);
@@ -120,6 +127,7 @@ public class TestCaseRest {
 
   @DeleteMapping("/case/config/{configId}")
   @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+  @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteCaseConfig(@PathVariable("configId") String configId) {
     Boolean result = testCaseConfigService.deleteCaseConfig(configId);
     return new ResponseMeta<>(ErrorCode.SUCCESS, result);

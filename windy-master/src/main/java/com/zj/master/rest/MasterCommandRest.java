@@ -50,6 +50,11 @@ public class MasterCommandRest {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deletePipelineHistory(pipelineId));
   }
 
+  @PostMapping("/history/{historyId}/retry")
+  public ResponseMeta<Boolean> retryPipelineHistory(@PathVariable("historyId") String historyId) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.retryPipelineHistory(historyId));
+  }
+
   @PostMapping("/node-record")
   public ResponseMeta<Boolean> deleteNodeRecords(@RequestBody List<String> nodeIds) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteNodeRecords(nodeIds));
@@ -63,5 +68,16 @@ public class MasterCommandRest {
   @DeleteMapping("/feature-history/{historyId}")
   public ResponseMeta<Boolean> deleteFeatureHistory(@PathVariable("historyId") String historyId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteFeatureHistory(historyId));
+  }
+
+  @PostMapping("/feature-histories")
+  public ResponseMeta<Boolean> deleteFeatureHistories(@RequestBody List<String> historyIds) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteFeatureHistories(historyIds));
+  }
+
+  @PostMapping("/environment/{envId}/ports/release")
+  public ResponseMeta<Boolean> releaseEnvironmentPorts(@PathVariable("envId") String envId) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS,
+        masterCommandService.releaseEnvironmentPorts(envId));
   }
 }

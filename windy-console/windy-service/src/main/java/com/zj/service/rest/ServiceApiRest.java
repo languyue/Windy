@@ -1,5 +1,9 @@
 package com.zj.service.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditIgnore;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.ResponseMeta;
@@ -32,6 +36,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/v1/devops")
+@AuditOperation(category = AuditCategory.SERVICE, action = "service.api", targetType = "SERVICE_API")
 public class ServiceApiRest {
 
   private final ApiService apiService;
@@ -60,6 +65,7 @@ public class ServiceApiRest {
 
   @PostMapping("/service/resource/templates")
   @RequiresPermission(PermissionPoint.SERVICE_READ)
+  @AuditIgnore
   public ResponseMeta<List<ExecuteTemplateDto>> apiGenerateTemplate(@RequestBody GenerateTemplate generateTemplate) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, apiService.apiGenerateTemplate(generateTemplate));
   }
@@ -72,12 +78,14 @@ public class ServiceApiRest {
 
   @DeleteMapping("/service/resources/{apiId}")
   @RequiresPermission(PermissionPoint.SERVICE_WRITE)
+  @AuditOperation(category = AuditCategory.SERVICE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteServiceApi(@PathVariable("apiId") String apiId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, apiService.deleteServiceApi(apiId));
   }
 
   @DeleteMapping("/service/resources")
   @RequiresPermission(PermissionPoint.SERVICE_WRITE)
+  @AuditOperation(category = AuditCategory.SERVICE, riskLevel = AuditRiskLevel.HIGH)
   public ResponseMeta<Boolean> batchDeleteApi(@RequestParam("apis") List<String> apis) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, apiService.batchDeleteApi(apis));
   }
@@ -102,6 +110,7 @@ public class ServiceApiRest {
 
   @PostMapping(value = "/service/api/import")
   @RequiresPermission(PermissionPoint.SERVICE_WRITE)
+  @AuditOperation(category = AuditCategory.SERVICE, riskLevel = AuditRiskLevel.HIGH)
   public ResponseMeta<ImportApiResult> importAPIFile(@RequestPart("file") MultipartFile file,
                                                      @RequestPart("type") String fileType,
                                                      @RequestPart("serviceId") String serviceId) {

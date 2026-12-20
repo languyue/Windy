@@ -19,6 +19,7 @@ public class GlobalEnvConfig {
   public static final String MERGE = "merge";
   public static final String GIT_CACHE = "git-cache";
   public static final String MAVEN_REPO = "maven-repo";
+  public static final String WINDY_DEPLOY = "windy-deploy";
 
   private static final String SHARD_PREFIX = "shard-";
 
@@ -100,6 +101,14 @@ public class GlobalEnvConfig {
 
   public String getMergeWorkspace(String service, String recordId) {
     return getMergeRoot() + File.separator + safeSegment(service) + File.separator + safeSegment(recordId);
+  }
+
+  /**
+   * 制品部署工作目录按执行历史与制品隔离，避免并发部署或重试互相覆盖
+   */
+  public String getArtifactDeployWorkspace(String historyId, String artifactId) {
+    return getWorkspace() + File.separator + WINDY_DEPLOY + File.separator + safeSegment(historyId)
+        + File.separator + safeSegment(artifactId);
   }
 
   public String getMavenRepositoryRoot() {

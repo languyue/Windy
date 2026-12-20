@@ -12,6 +12,7 @@ import com.zj.infrastructure.entity.po.pipeline.CodeChange;
 import com.zj.infrastructure.mapper.pipeline.CodeChangeMapper;
 import com.zj.domain.repository.pipeline.ICodeChangeCommandRepository;
 import java.util.List;
+import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -79,6 +80,14 @@ public class CodeChangeRepository extends ServiceImpl<CodeChangeMapper, CodeChan
             Wrappers.lambdaQuery(CodeChange.class).eq(CodeChange::getRelationId, relationId)
                     .eq(CodeChange::getRelationType, relationType));
     return OrikaUtil.convertList(codeChanges, CodeChangeBO.class);
+  }
+
+  @Override
+  public CodeChangeBO getByServiceAndBranch(String serviceId, String changeBranch) {
+    CodeChange codeChange = getOne(Wrappers.lambdaQuery(CodeChange.class)
+        .eq(CodeChange::getServiceId, serviceId)
+        .eq(CodeChange::getChangeBranch, changeBranch), false);
+    return Objects.isNull(codeChange) ? null : OrikaUtil.convert(codeChange, CodeChangeBO.class);
   }
 
   @Override

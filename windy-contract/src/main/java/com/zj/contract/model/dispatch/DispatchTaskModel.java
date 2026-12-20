@@ -71,6 +71,11 @@ public class DispatchTaskModel {
    */
   private String serviceId;
 
+  /**
+   * 本次执行使用的不可变制品ID，预发/生产阶段流水线必传
+   */
+  private String artifactId;
+
   public DispatchTaskModel() {
   }
 

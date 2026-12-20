@@ -54,10 +54,30 @@ public interface IMasterCommand {
     boolean deleteFeatureHistory(String historyId);
 
     /**
+     * 批量删除用例执行历史
+     */
+    boolean deleteFeatureHistories(List<String> historyIds);
+
+    /**
      * 告知 master 插件可用性发生了变化（启用/删除），
      * 由 master 将“立即拉取一次插件”的指令扇出给所有在线 client。
      *
      * @return master 是否受理，不代表所有 client 已刷新完成
      */
     boolean notifyPluginChanged();
+
+    /**
+     * 重试失败的流水线执行：从失败节点开始按原流水线顺序继续执行
+     *
+     * @return master 是否受理本次重试
+     */
+    boolean retryPipelineHistory(String historyId);
+
+    /**
+     * 释放环境占用的运行态端口（环境归档或物理删除时调用）
+     *
+     * @param envId 环境ID
+     * @return master 是否受理
+     */
+    boolean releaseEnvironmentPorts(String envId);
 }

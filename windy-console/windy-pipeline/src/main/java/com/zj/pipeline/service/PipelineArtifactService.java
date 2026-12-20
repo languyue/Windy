@@ -57,6 +57,14 @@ public class PipelineArtifactService {
   }
 
   /**
+   * 部署历史分页：按部署时间倒序，stage 为空返回全部阶段
+   */
+  public PageSize<PipelineDeploymentBO> listDeploymentHistories(String serviceId, String stage,
+      int page, int size) {
+    return deploymentRepository.pageDeployments(serviceId, stage, page, size);
+  }
+
+  /**
    * 服务各阶段当前生效的部署：只取状态为已部署的记录，每个阶段返回最近一条
    */
   public List<PipelineDeploymentBO> getCurrentDeployments(String serviceId, String stage) {

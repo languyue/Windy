@@ -1,8 +1,8 @@
 package com.zj.auth.service;
 
-import com.google.common.cache.CacheBuilder;
-import com.google.common.cache.CacheLoader;
-import com.google.common.cache.LoadingCache;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.zj.auth.cache.CacheClient;
+import com.zj.auth.entity.AuthPaths;
 import com.zj.auth.entity.Constants;
 import com.zj.auth.entity.UserSession;
 import com.zj.common.permission.PermissionPoint;
@@ -10,11 +10,11 @@ import com.zj.domain.entity.bo.auth.ResourceBO;
 import com.zj.domain.repository.auth.IResourceQueryRepository;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Service;
@@ -23,84 +23,55 @@ import org.springframework.util.AntPathMatcher;
 @Service
 public class PermissionService {
 
-    LoadingCache<String, List<ResourceBO>> cacheLoader = CacheBuilder.newBuilder()
-            .expireAfterWrite(1, TimeUnit.HOURS)
-            .build(new CacheLoader<String, List<ResourceBO>>() {
-                @Override
-                public List<ResourceBO> load(String userId) {
-                    return resourceRepository.getResourceByUserId(userId);
-                }
-            });
-
-    private final List<String> whiteList = new ArrayList<>();
-
     /**
-     * 登录后即可访问的个人接口，不参与资源鉴权
+     * 权限缓存全局版本号：任何权限变更只需递增版本，所有节点的旧缓存键自动失效
      */
-    private final List<String> personalApiList = new ArrayList<>();
+    private static final String VERSION_KEY = "perm:version";
 
-    /**
-     * 凭证管理接口，只能由 Web 会话访问；API Token 不得修改密码或管理 token，
-     * 避免受限 token 自我增殖为全权 token。
-     */
-    private final List<String> webSessionOnlyApiList = new ArrayList<>();
+    private static final String RESOURCE_KEY_PREFIX = "perm:res:";
+
+    private static final long RESOURCE_CACHE_TTL_SECONDS = 3600;
+
+    private static final TypeReference<List<ResourceBO>> RESOURCE_LIST_TYPE =
+        new TypeReference<List<ResourceBO>>() {
+        };
 
     private final AntPathMatcher antPathMatcher = new AntPathMatcher();
 
     private final IResourceQueryRepository resourceRepository;
 
-    public PermissionService(IResourceQueryRepository resourceRepository) {
+    private final CacheClient cacheClient;
+
+    public PermissionService(IResourceQueryRepository resourceRepository, CacheClient cacheClient) {
         this.resourceRepository = resourceRepository;
-        whiteList.add(Constants.USER_LOGIN_URL);
-        whiteList.add(Constants.USER_LOGOUT_URL);
-        whiteList.add("/");
-        whiteList.add("/logo.svg");
-        whiteList.add("/login");
-        whiteList.add("/v1/devops/system/version");
-        whiteList.add("/v1/devops/pipeline/web/hook");
-        whiteList.add(Constants.SSO_API_PREFIX + "/**");
-        whiteList.add("/css/**");
-        whiteList.add("/js/**");
-        whiteList.add("/img/**");
-        whiteList.add("/fonts/**");
-        whiteList.add("/media/**");
-        whiteList.add( "/static/**");
-        personalApiList.add(Constants.USER_DETAIL_URL);
-        personalApiList.add(Constants.USER_LOGOUT_URL);
-        personalApiList.add(Constants.USER_PASSWORD_URL_PATTERN);
-        personalApiList.add(Constants.USER_MENU_URL);
-        personalApiList.add(Constants.USER_QUERY_URL);
-        personalApiList.add(Constants.USER_RESOURCES_URL);
-        personalApiList.add(Constants.GROUP_USER_TREE_URL);
-        personalApiList.add(Constants.API_TOKEN_API_PREFIX + "/**");
-        webSessionOnlyApiList.add(Constants.USER_PASSWORD_URL_PATTERN);
-        webSessionOnlyApiList.add(Constants.API_TOKEN_API_PREFIX + "/**");
+        this.cacheClient = cacheClient;
     }
 
     public void removeUserCache(String userId) {
-        cacheLoader.invalidate(userId);
+        cacheClient.increment(VERSION_KEY, 1);
     }
 
     public void removeAllAuthCache() {
-        cacheLoader.invalidateAll();
+        cacheClient.increment(VERSION_KEY, 1);
     }
 
     public boolean isInWhiteList(String uri) {
-        return whiteList.stream().anyMatch(whiteUri -> antPathMatcher.match(whiteUri, uri));
+        return AuthPaths.WHITE_LIST.stream().anyMatch(whiteUri -> antPathMatcher.match(whiteUri, uri));
     }
 
     /**
      * 个人接口只要求登录态，不再校验资源权限
      */
     public boolean isPersonalApi(String uri) {
-        return personalApiList.stream().anyMatch(personalUri -> antPathMatcher.match(personalUri, uri));
+        return AuthPaths.PERSONAL_APIS.stream()
+            .anyMatch(personalUri -> antPathMatcher.match(personalUri, uri));
     }
 
     /**
-     * 凭证管理接口仅允许 Web 会话访问
+     * 凭证与会话管理接口仅允许 Web 会话访问
      */
     public boolean isWebSessionOnlyApi(String uri) {
-        return webSessionOnlyApiList.stream()
+        return AuthPaths.WEB_SESSION_ONLY_APIS.stream()
             .anyMatch(sessionOnlyUri -> antPathMatcher.match(sessionOnlyUri, uri));
     }
 
@@ -157,7 +128,26 @@ public class PermissionService {
         source.forEach(resource -> resources.putIfAbsent(resource.getResourceId(), resource));
     }
 
-    private List<ResourceBO> getResourcesFromCache(String userId) {
-        return cacheLoader.getUnchecked(userId);
+    private List<ResourceBO> getResourcesFromCache(String id) {
+        String cacheKey = RESOURCE_KEY_PREFIX + getVersion() + ":" + id;
+        List<ResourceBO> cached = cacheClient.get(cacheKey, RESOURCE_LIST_TYPE);
+        if (Objects.nonNull(cached)) {
+            return cached;
+        }
+        List<ResourceBO> resources = resourceRepository.getResourceByUserId(id);
+        if (Objects.isNull(resources)) {
+            resources = Collections.emptyList();
+        }
+        cacheClient.set(cacheKey, resources, RESOURCE_CACHE_TTL_SECONDS);
+        return resources;
+    }
+
+    private long getVersion() {
+        try {
+            Long version = cacheClient.get(VERSION_KEY, Long.class);
+            return Objects.isNull(version) ? 0L : version;
+        } catch (Exception e) {
+            return 0L;
+        }
     }
 }

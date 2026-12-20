@@ -1,5 +1,9 @@
 package com.zj.feature.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -23,6 +27,7 @@ import java.util.List;
 
 @RequestMapping("/v1/devops/feature")
 @RestController
+@AuditOperation(category = AuditCategory.FEATURE, action = "feature.execute-point", targetType = "EXECUTE_POINT")
 public class ExecutePointRest {
     private final ExecutePointService executePointService;
 
@@ -51,12 +56,14 @@ public class ExecutePointRest {
 
     @DeleteMapping("/execute/point/{executePointId}")
     @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteExecutePoint(@PathVariable("executePointId") String executePointId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, executePointService.deleteByExecutePointId(executePointId));
     }
 
     @DeleteMapping("/{featureId}/execute/points")
     @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Integer> deleteExecutePointByFeatureId(@PathVariable("featureId") String featureId) {
         return new ResponseMeta(ErrorCode.SUCCESS, executePointService.deleteByFeatureId(featureId));
     }

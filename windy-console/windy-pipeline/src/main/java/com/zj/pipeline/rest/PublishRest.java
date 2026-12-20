@@ -1,5 +1,8 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -24,6 +27,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/v1/devops/pipeline")
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.publish", targetType = "PUBLISH")
 public class PublishRest {
 
   private final PublishService publishService;
@@ -52,6 +56,7 @@ public class PublishRest {
 
   @DeleteMapping("/publish/{publishId}")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deletePublish(@PathVariable("publishId") String publishId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, publishService.deletePublish(publishId));
   }

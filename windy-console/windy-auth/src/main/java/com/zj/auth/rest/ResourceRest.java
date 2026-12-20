@@ -1,5 +1,7 @@
 package com.zj.auth.rest;
 
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.auth.entity.ResourceBind;
 import com.zj.auth.service.ResourceService;
 import com.zj.common.permission.PermissionPoint;
@@ -55,6 +57,7 @@ public class ResourceRest {
     
     @PostMapping("/resources")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "resource.create", targetType = "RESOURCE", targetName = "#p0.resourceName", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> createResource(@RequestBody ResourceBO resourceBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, resourceService.createResource(resourceBO));
     }
@@ -67,18 +70,21 @@ public class ResourceRest {
 
     @PostMapping("/resource/bind")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "resource.bind", targetType = "RESOURCE", targetId = "#p0.relationId", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> resourceBind(@RequestBody ResourceBind resourceBind) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, resourceService.resourceBind(resourceBind));
     }
 
     @PutMapping("/resources/{resourceId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "resource.update", targetType = "RESOURCE", targetId = "#p0", targetName = "#p1.resourceName", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> updateResource(@PathVariable("resourceId") String resourceId, @RequestBody ResourceBO resourceBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, resourceService.updateResource(resourceId, resourceBO));
     }
 
     @DeleteMapping("/resources/{resourceId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "resource.delete", targetType = "RESOURCE", targetId = "#p0", riskLevel = AuditRiskLevel.HIGH)
     public ResponseMeta<Boolean> deleteResource(@PathVariable("resourceId") String resourceId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, resourceService.deleteResource(resourceId));
     }

@@ -1,12 +1,15 @@
 package com.zj.pipeline.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Assert;
+import com.zj.common.enums.ExecuteType;
+import com.zj.contract.interaction.auth.IAuthService;
 import com.zj.contract.interaction.git.CommitMessage;
 import com.zj.contract.interaction.git.IGitRepositoryHandler;
 import com.zj.contract.rpc.IMasterCommand;
 import com.zj.contract.rpc.IMasterApi;
 import com.zj.common.id.UniqueIdService;
 import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.pipeline.ConfigDetail;
 import com.zj.contract.model.dispatch.PipelineDispatchResult;
 import com.zj.contract.model.dispatch.StopDispatch;
 import com.zj.contract.model.dispatch.StopDispatchResult;
@@ -18,23 +21,33 @@ import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
+import com.zj.domain.entity.bo.pipeline.PipelineArtifactBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
+import com.zj.domain.entity.bo.pipeline.PipelineDeploymentBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
+import com.zj.domain.entity.bo.pipeline.PipelineServiceBindingBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
+import com.zj.domain.entity.enums.ArtifactStatus;
 import com.zj.domain.entity.enums.PipelineType;
 import com.zj.domain.repository.pipeline.IBindBranchCommandRepository;
+import com.zj.domain.repository.pipeline.IPipelineActionQueryRepository;
+import com.zj.domain.repository.pipeline.IPipelineArtifactQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineCommandRepository;
+import com.zj.domain.repository.pipeline.IPipelineDeploymentQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineServiceBindingCommandRepository;
 import com.zj.infrastructure.repository.service.MicroServiceRepository;
 import com.zj.pipeline.entity.dto.PipelineDto;
 import com.zj.pipeline.entity.dto.PipelineExecuteDto;
+import com.zj.pipeline.entity.dto.PipelineRollbackDto;
+import com.zj.pipeline.entity.dto.PipelineRollbackResultDto;
 import com.zj.pipeline.entity.dto.PipelineStatusDto;
 import com.zj.pipeline.entity.enums.PipelineStatus;
 import com.zj.pipeline.git.RepositoryFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +80,10 @@ public class PipelineService {
     private final IMasterApi masterInvoker;
     private final IPipelineServiceBindingCommandRepository bindingRepository;
     private final RepositoryFactory repositoryFactory;
+    private final IPipelineArtifactQueryRepository artifactRepository;
+    private final IPipelineActionQueryRepository actionRepository;
+    private final IPipelineDeploymentQueryRepository deploymentRepository;
+    private final IAuthService authService;
 
     public PipelineService(PipelineNodeService pipelineNodeService,
                            PipelineStageService pipelineStageService, PipelineHistoryService pipelineHistoryService,
@@ -74,7 +91,11 @@ public class PipelineService {
                            IBindBranchCommandRepository bindBranchRepository, MicroServiceRepository microServiceRepository,
                            IMasterCommand masterCommand, IMasterApi masterInvoker,
                            IPipelineServiceBindingCommandRepository bindingRepository,
-                           RepositoryFactory repositoryFactory) {
+                           RepositoryFactory repositoryFactory,
+                           IPipelineArtifactQueryRepository artifactRepository,
+                           IPipelineActionQueryRepository actionRepository,
+                           IPipelineDeploymentQueryRepository deploymentRepository,
+                           IAuthService authService) {
         this.pipelineNodeService = pipelineNodeService;
         this.pipelineStageService = pipelineStageService;
         this.pipelineHistoryService = pipelineHistoryService;
@@ -86,6 +107,10 @@ public class PipelineService {
         this.masterInvoker = masterInvoker;
         this.bindingRepository = bindingRepository;
         this.repositoryFactory = repositoryFactory;
+        this.artifactRepository = artifactRepository;
+        this.actionRepository = actionRepository;
+        this.deploymentRepository = deploymentRepository;
+        this.authService = authService;
     }
 
     @Transactional
@@ -368,6 +393,7 @@ public class PipelineService {
 
         PipelineExecuteDto request = Objects.isNull(executeDto) ? new PipelineExecuteDto() : executeDto;
         String serviceId = resolveExecuteServiceId(pipeline, request);
+        PipelineArtifactBO artifact = validateStageRun(pipeline, request, serviceId);
         PipelineHistoryBO latestHistory = pipelineHistoryService.getLatestPipelineHistory(serviceId,
                 pipeline.getPipelineId());
         if (Objects.nonNull(latestHistory) && Objects.equals(latestHistory.getPipelineStatus(),
@@ -381,6 +407,9 @@ public class PipelineService {
         dispatchTaskModel.setSourceName(pipeline.getPipelineName());
         dispatchTaskModel.setTriggerType(PipelineTriggerType.MANUAL.getType());
         dispatchTaskModel.setServiceId(serviceId);
+        dispatchTaskModel.setArtifactId(
+                Objects.nonNull(artifact) ? artifact.getArtifactId() : null);
+        dispatchTaskModel.setUser(authService.getCurrentUserId());
         dispatchTaskModel.setBranch(request.getBranch());
         dispatchTaskModel.setParamList(request.getParamList());
         fillCommitInfo(dispatchTaskModel, serviceId, request.getBranch());
@@ -391,6 +420,111 @@ public class PipelineService {
             throw new ApiException(ErrorCode.RUN_PIPELINE_ERROR);
         }
         return dispatchResult.getHistoryId();
+    }
+
+    /**
+     * 回滚 / 重新部署到指定制品：仅预发、生产阶段支持，按绑定解析生效流水线后以 ROLLBACK 触发
+     */
+    public PipelineRollbackResultDto rollback(String serviceId, PipelineRollbackDto rollbackDto) {
+        checkService(serviceId);
+        PipelineRollbackDto request = Objects.isNull(rollbackDto) ? new PipelineRollbackDto() : rollbackDto;
+        String stage = request.getStage();
+        if (!isGlobalStage(stage)) {
+            throw new ApiException(ErrorCode.DEPLOY_STAGE_INVALID);
+        }
+        PipelineBO pipeline = resolveStagePipeline(serviceId, stage);
+        if (Objects.isNull(pipeline)) {
+            throw new ApiException(ErrorCode.SYSTEM_PIPELINE_NOT_CONFIGURED);
+        }
+        PipelineArtifactBO artifact = resolveRollbackArtifact(serviceId, stage, request);
+        PipelineHistoryBO latestHistory = pipelineHistoryService.getLatestPipelineHistory(serviceId,
+                pipeline.getPipelineId());
+        if (Objects.nonNull(latestHistory) && Objects.equals(latestHistory.getPipelineStatus(),
+                ProcessStatus.RUNNING.getType())) {
+            log.info("pipeline is running , can not rollback={}", pipeline.getPipelineId());
+            throw new ApiException(ErrorCode.PIPELINE_IS_RUNNING);
+        }
+
+        DispatchTaskModel dispatchTaskModel = new DispatchTaskModel();
+        dispatchTaskModel.setSourceIds(Collections.singletonList(pipeline.getPipelineId()));
+        dispatchTaskModel.setSourceName(pipeline.getPipelineName());
+        dispatchTaskModel.setTriggerType(PipelineTriggerType.ROLLBACK.getType());
+        dispatchTaskModel.setServiceId(serviceId);
+        dispatchTaskModel.setArtifactId(artifact.getArtifactId());
+        dispatchTaskModel.setUser(authService.getCurrentUserId());
+        dispatchTaskModel.setCommitId(artifact.getCommitId());
+        dispatchTaskModel.setCommitUser(artifact.getCommitUser());
+        dispatchTaskModel.setCommitMessage(artifact.getCommitMessage());
+        PipelineDispatchResult dispatchResult = masterInvoker.startPipelineTask(dispatchTaskModel);
+        if (!dispatchResult.accepted()) {
+            log.info("rollback pipeline error serviceId={} stage={} message={}", serviceId, stage,
+                    dispatchResult.getMessage());
+            throw new ApiException(ErrorCode.RUN_PIPELINE_ERROR);
+        }
+        PipelineRollbackResultDto result = new PipelineRollbackResultDto();
+        result.setHistoryId(dispatchResult.getHistoryId());
+        return result;
+    }
+
+    /**
+     * 解析应用某阶段生效流水线：有有效专用流水线则用专用，否则取全局系统流水线
+     */
+    private PipelineBO resolveStagePipeline(String serviceId, String stage) {
+        PipelineServiceBindingBO existBinding = bindingRepository.getBinding(serviceId, stage);
+        if (Objects.nonNull(existBinding) && StringUtils.isNotBlank(existBinding.getPipelineId())) {
+            PipelineBO dedicated = pipelineRepository.getPipeline(existBinding.getPipelineId());
+            if (isValidDedicatedStagePipeline(dedicated, serviceId, stage)) {
+                return dedicated;
+            }
+        }
+        return pipelineRepository.getSystemPipeline(stage);
+    }
+
+    private boolean isValidDedicatedStagePipeline(PipelineBO pipeline, String serviceId, String stage) {
+        if (Objects.isNull(pipeline) || isSystemPipeline(pipeline)
+                || !Objects.equals(pipeline.getServiceId(), serviceId)) {
+            return false;
+        }
+        if (StringUtils.isBlank(pipeline.getStage())) {
+            if (StringUtils.isBlank(pipeline.getTemplateId())) {
+                return Objects.equals(PipelineBO.STAGE_DEV, stage);
+            }
+            return true;
+        }
+        return Objects.equals(pipeline.getStage(), stage);
+    }
+
+    private PipelineArtifactBO resolveRollbackArtifact(String serviceId, String stage,
+            PipelineRollbackDto request) {
+        String artifactId = request.getArtifactId();
+        if (StringUtils.isNotBlank(request.getDeploymentId())) {
+            PipelineDeploymentBO deployment = deploymentRepository.getDeployment(request.getDeploymentId());
+            if (Objects.isNull(deployment) || !Objects.equals(deployment.getServiceId(), serviceId)
+                    || !Objects.equals(deployment.getStage(), stage)) {
+                throw new ApiException(ErrorCode.NOT_FOUND_DEPLOYMENT);
+            }
+            artifactId = deployment.getArtifactId();
+        }
+        if (StringUtils.isBlank(artifactId)) {
+            throw new ApiException(ErrorCode.ROLLBACK_TARGET_REQUIRED);
+        }
+        PipelineArtifactBO artifact = artifactRepository.getArtifact(artifactId);
+        if (Objects.isNull(artifact)) {
+            throw new ApiException(ErrorCode.NOT_FOUND_ARTIFACT);
+        }
+        if (!Objects.equals(artifact.getServiceId(), serviceId)) {
+            throw new ApiException(ErrorCode.ARTIFACT_NOT_BELONG_SERVICE);
+        }
+        if (!Objects.equals(artifact.getStatus(), ArtifactStatus.AVAILABLE.getType())) {
+            throw new ApiException(ErrorCode.ARTIFACT_NOT_AVAILABLE);
+        }
+        String targetArtifactId = artifactId;
+        boolean deployed = deploymentRepository.listDeployments(serviceId, stage, null).stream()
+                .anyMatch(item -> Objects.equals(item.getArtifactId(), targetArtifactId));
+        if (!deployed) {
+            throw new ApiException(ErrorCode.ROLLBACK_ARTIFACT_NOT_DEPLOYED);
+        }
+        return artifact;
     }
 
     /**
@@ -416,6 +550,63 @@ public class PipelineService {
             throw new ApiException(ErrorCode.SERVICE_DEDICATED_PIPELINE_EXIST);
         }
         return serviceId;
+    }
+
+    /**
+     * 预发/生产阶段流水线（系统共享或应用专用）只能选择不可变制品运行，
+     * 禁止按分支/发布参数直发，且流水线内不允许包含构建节点
+     */
+    private PipelineArtifactBO validateStageRun(PipelineBO pipeline, PipelineExecuteDto request,
+            String serviceId) {
+        if (!isSystemPipeline(pipeline) && !isGlobalStage(pipeline.getStage())) {
+            return null;
+        }
+        if (StringUtils.isBlank(request.getArtifactId())) {
+            throw new ApiException(ErrorCode.ARTIFACT_REQUIRED);
+        }
+        if (StringUtils.isNotBlank(request.getBranch()) || hasPublishParam(request.getParamList())) {
+            throw new ApiException(ErrorCode.SYSTEM_PIPELINE_BRANCH_NOT_ALLOWED);
+        }
+        checkNoBuildNode(pipeline.getPipelineId());
+        PipelineArtifactBO artifact = artifactRepository.getArtifact(request.getArtifactId());
+        if (Objects.isNull(artifact)) {
+            throw new ApiException(ErrorCode.NOT_FOUND_ARTIFACT);
+        }
+        if (!Objects.equals(artifact.getServiceId(), serviceId)) {
+            throw new ApiException(ErrorCode.ARTIFACT_NOT_BELONG_SERVICE);
+        }
+        if (!Objects.equals(artifact.getStatus(), ArtifactStatus.AVAILABLE.getType())) {
+            throw new ApiException(ErrorCode.ARTIFACT_NOT_AVAILABLE);
+        }
+        return artifact;
+    }
+
+    private boolean hasPublishParam(Map<String, Object> paramList) {
+        if (MapUtils.isEmpty(paramList)) {
+            return false;
+        }
+        return isNotBlankValue(paramList.get("tagName")) || isNotBlankValue(
+                paramList.get("version"));
+    }
+
+    private boolean isNotBlankValue(Object value) {
+        return Objects.nonNull(value) && StringUtils.isNotBlank(String.valueOf(value));
+    }
+
+    private void checkNoBuildNode(String pipelineId) {
+        List<PipelineNodeBO> nodes = pipelineNodeService.getPipelineNodes(pipelineId);
+        if (CollectionUtils.isEmpty(nodes)) {
+            return;
+        }
+        boolean hasBuild = nodes.stream().map(PipelineNodeBO::getConfigDetail)
+                .filter(Objects::nonNull).map(ConfigDetail::getActionId)
+                .filter(StringUtils::isNotBlank).map(actionRepository::getAction)
+                .filter(Objects::nonNull).anyMatch(action -> Objects.equals(
+                        ExecuteType.BUILD.name(), action.getExecuteType())
+                        || Objects.equals(ExecuteType.ARTIFACT.name(), action.getExecuteType()));
+        if (hasBuild) {
+            throw new ApiException(ErrorCode.BUILD_NODE_NOT_ALLOWED_IN_STAGE);
+        }
     }
 
     /**

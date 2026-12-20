@@ -15,6 +15,7 @@ public enum PermissionPoint {
 
     AUTH_READ("auth:read", "用户角色-查看", 10),
     AUTH_WRITE("auth:write", "用户角色-管理", 11),
+    AUDIT_READ("audit:read", "系统审计-查看", 12),
 
     DEMAND_READ("demand:read", "需求工作项-查看", 20),
     DEMAND_WRITE("demand:write", "需求工作项-管理", 21),

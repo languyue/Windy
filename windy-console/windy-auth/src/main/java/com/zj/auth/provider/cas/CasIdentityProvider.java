@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -37,8 +38,6 @@ public class CasIdentityProvider implements IdentityProvider {
     private final SsoProperties ssoProperties;
 
     private final UserBindingService userBindingService;
-
-    private final RestTemplate restTemplate = new RestTemplate();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -94,7 +93,7 @@ public class CasIdentityProvider implements IdentityProvider {
             .queryParam("format", "JSON")
             .build()
             .toUriString();
-        String body = restTemplate.getForObject(validateUrl, String.class);
+        String body = createRestTemplate(provider).getForObject(validateUrl, String.class);
         if (StringUtils.isBlank(body)) {
             throw new ApiException(ErrorCode.SSO_AUTHENTICATE_ERROR);
         }
@@ -141,6 +140,13 @@ public class CasIdentityProvider implements IdentityProvider {
         }
         String user = new String(matcher.group(1).getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
         return new CasUser(user, user);
+    }
+
+    private RestTemplate createRestTemplate(SsoProviderConfig provider) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Math.max(provider.getConnectTimeoutMs(), 100));
+        factory.setReadTimeout(Math.max(provider.getReadTimeoutMs(), 100));
+        return new RestTemplate(factory);
     }
 
     private String getParam(LoginRequest request, String key) {

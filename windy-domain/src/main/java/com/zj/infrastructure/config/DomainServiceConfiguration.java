@@ -3,6 +3,7 @@ package com.zj.infrastructure.config;
 import com.zj.domain.repository.demand.IBusinessStatusQueryRepository;
 import com.zj.domain.service.demand.BusinessStatusDomainService;
 import com.zj.domain.service.demand.StatusTransitionDomainService;
+import com.zj.domain.service.service.EnvironmentDomainService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -22,5 +23,10 @@ public class DomainServiceConfiguration {
     public StatusTransitionDomainService statusTransitionDomainService(
             IBusinessStatusQueryRepository businessStatusRepository) {
         return new StatusTransitionDomainService(businessStatusRepository);
+    }
+
+    @Bean
+    public EnvironmentDomainService environmentDomainService() {
+        return new EnvironmentDomainService();
     }
 }

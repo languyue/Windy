@@ -1,5 +1,9 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -23,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/v1/devops/pipeline")
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.action", targetType = "PIPELINE_ACTION")
 public class PipelineActionRest {
 
   private final PipelineActionService service;
@@ -51,6 +56,7 @@ public class PipelineActionRest {
 
   @DeleteMapping("/action/{actionId}")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteAction(@PathVariable("actionId") String actionId) {
     return new ResponseMeta<Boolean>(ErrorCode.SUCCESS,service.deleteAction(actionId));
   }

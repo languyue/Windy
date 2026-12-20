@@ -18,11 +18,12 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 public class UserNotLoginHandler implements AuthenticationEntryPoint {
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) throws IOException, ServletException {
-        response.setStatus(HttpStatus.FORBIDDEN.value());
+        response.setStatus(HttpStatus.UNAUTHORIZED.value());
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(Constants.JSON_MEDIA_TYPE);
         PrintWriter writer = response.getWriter();
         ResponseMeta responseMeta = new ResponseMeta(ErrorCode.USER_TOKEN_INVALID);
         writer.print(WireJson.write(responseMeta));
+        writer.flush();
     }
 }

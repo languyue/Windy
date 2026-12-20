@@ -1,1 +1,21 @@
-<!DOCTYPE html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.svg"><title>Windy</title><link href="/css/app.36334bcc.css" rel="preload" as="style"><link href="/css/chunk-vendors.87f8e122.css" rel="preload" as="style"><link href="/js/app.315ecc99.js" rel="preload" as="script"><link href="/js/chunk-vendors.9eefc35d.js" rel="preload" as="script"><link href="/css/chunk-vendors.87f8e122.css" rel="stylesheet"><link href="/css/app.36334bcc.css" rel="stylesheet"></head><body><noscript><strong>We're sorry but Windy doesn't work properly without JavaScript enabled. Please enable it to continue.</strong></noscript><div id="app"></div><script src="/js/chunk-vendors.9eefc35d.js"></script><script src="/js/app.315ecc99.js"></script></body></html>
+<!DOCTYPE html><html lang=""><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.svg"><title>Windy</title><script>// 样式生效前先应用持久化的界面主题，并把首屏底色刷成主题底色。
+      // 否则 CSS 加载完成前浏览器会先画一帧白底，深色主题下就像页面“闪一下”。
+      ;(function () {
+        // 与 src/styles/tokens.less 中各主题的 --wd-bg 保持一致
+        var BOOT_BG = {
+          'deep-blue': '#0a101c',
+          obsidian: '#0d0b08',
+          moonlight: '#1a1816',
+          'intellij-light': '#f6f8fa',
+          'mono-light': '#f5f5f6',
+          'paper-light': '#faf5e9',
+          'dawn-light': '#faf4ed',
+        }
+        var theme = 'deep-blue'
+        try {
+          theme = localStorage.getItem('wd-theme') || theme
+        } catch (e) {}
+        var root = document.documentElement
+        root.setAttribute('data-theme', theme)
+        root.style.backgroundColor = BOOT_BG[theme] || BOOT_BG['deep-blue']
+      })()</script><link href="/css/app.5ccc5556.css" rel="preload" as="style"><link href="/css/chunk-vendors.7923e9f7.css" rel="preload" as="style"><link href="/js/app.fb387828.js" rel="preload" as="script"><link href="/js/chunk-vendors.89bb7e5c.js" rel="preload" as="script"><link href="/css/chunk-vendors.7923e9f7.css" rel="stylesheet"><link href="/css/app.5ccc5556.css" rel="stylesheet"></head><body><noscript><strong>We're sorry but Windy doesn't work properly without JavaScript enabled. Please enable it to continue.</strong></noscript><div id="app"></div><script src="/js/chunk-vendors.89bb7e5c.js"></script><script src="/js/app.fb387828.js"></script></body></html>

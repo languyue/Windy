@@ -1,5 +1,9 @@
 package com.zj.feature.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.ResponseMeta;
@@ -25,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/v1/devops/feature")
+@AuditOperation(category = AuditCategory.FEATURE, action = "feature.task", targetType = "TASK")
 public class TaskInfoRest {
 
   private final TaskInfoService taskInfoService;
@@ -64,6 +69,7 @@ public class TaskInfoRest {
 
   @DeleteMapping("/task/{taskId}")
   @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+  @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteTask(@PathVariable("taskId") String taskId) {
     Boolean result = taskInfoService.deleteTask(taskId);
     return new ResponseMeta<>(ErrorCode.SUCCESS, result);
@@ -78,6 +84,7 @@ public class TaskInfoRest {
 
   @PostMapping("/task/{taskId}")
   @RequiresPermission(PermissionPoint.FEATURE_EXECUTE)
+  @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> startTask(@PathVariable("taskId") String taskId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, taskInfoService.startTask(taskId));
   }

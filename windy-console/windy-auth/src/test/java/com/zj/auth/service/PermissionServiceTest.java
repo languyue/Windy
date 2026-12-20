@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import com.zj.auth.cache.MemoryCacheClient;
 import com.zj.auth.entity.Constants;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.domain.entity.bo.auth.ResourceBO;
@@ -24,7 +25,8 @@ public class PermissionServiceTest {
 
   @BeforeEach
   void setUp() {
-    permissionService = new PermissionService(mock(IResourceQueryRepository.class));
+    permissionService = new PermissionService(mock(IResourceQueryRepository.class),
+        new MemoryCacheClient(1000));
   }
 
   @Test

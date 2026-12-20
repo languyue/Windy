@@ -1,5 +1,8 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.common.digest.DigestEvent;
 import com.zj.common.digest.Module;
 import com.zj.common.permission.PermissionPoint;
@@ -32,6 +35,7 @@ import java.util.List;
  */
 @RequestMapping("/v1/devops/pipeline")
 @RestController
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.pipeline", targetType = "PIPELINE")
 public class PipelineRest {
 
     private final PipelineService pipelineService;
@@ -88,6 +92,7 @@ public class PipelineRest {
     @ResponseBody
     @DeleteMapping("/{service}/{pipelineId}")
     @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+    @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p1")
     public ResponseMeta<Boolean> deletePipeline(@PathVariable("service") String service,
                                                 @PathVariable("pipelineId") String pipelineId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, pipelineService.deletePipeline(service, pipelineId));
@@ -97,6 +102,7 @@ public class PipelineRest {
     @PostMapping("/{pipelineId}")
     @RequiresPermission(PermissionPoint.PIPELINE_EXECUTE)
     @DigestEvent(module = Module.PIPELINE, event = "pipeline.execute.trigger")
+    @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<String> execute(@PathVariable("pipelineId") String pipelineId,
                                         @RequestBody(required = false) PipelineExecuteDto executeDto) {
         return new ResponseMeta<String>(ErrorCode.SUCCESS, pipelineService.execute(pipelineId, executeDto));
@@ -105,6 +111,7 @@ public class PipelineRest {
     @ResponseBody
     @PutMapping("/{historyId}/pause")
     @RequiresPermission(PermissionPoint.PIPELINE_EXECUTE)
+    @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> pause(@PathVariable("historyId") String historyId) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, pipelineService.pause(historyId));
     }

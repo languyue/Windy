@@ -23,4 +23,10 @@ public interface IPipelineNodeQueryRepository {
   */
   List<PipelineNodeBO> getPipelineNodes(String pipelineId);
 
+  /**
+  * 获取所有流水线节点
+  * @return 节点列表
+  */
+  List<PipelineNodeBO> getAllNodes();
+
 }

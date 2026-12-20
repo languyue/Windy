@@ -56,4 +56,44 @@ public class User {
      * 修改时间
      */
     private Long updateTime;
+
+    /**
+     * 密码最后修改时间
+     */
+    private Long passwordUpdateTime;
+
+    /**
+     * 最后登录时间
+     */
+    private Long lastLoginTime;
+
+    /**
+     * 最后登录IP
+     */
+    private String lastLoginIp;
+
+    /**
+     * 账号锁定截止时间
+     */
+    private Long lockUntil;
+
+    /**
+     * 临时密码过期时间
+     */
+    private Long passwordExpireTime;
+
+    /**
+     * 是否启用MFA 1 是 0 否
+     */
+    private Integer mfaEnabled;
+
+    /**
+     * MFA TOTP 密钥
+     */
+    private String mfaSecret;
+
+    /**
+     * MFA 最近使用的时间步
+     */
+    private Long mfaLastUsedStep;
 }

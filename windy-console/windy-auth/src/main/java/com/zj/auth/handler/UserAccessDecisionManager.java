@@ -27,14 +27,15 @@ public class UserAccessDecisionManager implements AccessDecisionManager {
     @Override
     public void decide(Authentication authentication, Object object, Collection<ConfigAttribute> configAttributes) throws AccessDeniedException, InsufficientAuthenticationException {
         FilterInvocation fi = (FilterInvocation) object;
-        if (Objects.isNull(authentication.getPrincipal())) {
+        if (Objects.isNull(authentication) || Objects.isNull(authentication.getPrincipal())) {
+            // 白名单匿名请求的占位凭证，交由 permitAll 放行
             return;
+        }
+        if (!(authentication.getPrincipal() instanceof UserSession)) {
+            throw new InsufficientAuthenticationException(ErrorCode.USER_TOKEN_INVALID.getMessage());
         }
 
         UserSession userSession = (UserSession) authentication.getPrincipal();
-        if (Objects.isNull(userSession)) {
-            throw new InsufficientAuthenticationException(ErrorCode.USER_TOKEN_INVALID.getMessage());
-        }
 
         HttpServletRequest request = fi.getRequest();
         boolean authCheck = authorizationService.isAuthorized(request.getRequestURI(), request.getMethod(),
@@ -46,7 +47,7 @@ public class UserAccessDecisionManager implements AccessDecisionManager {
 
     @Override
     public boolean supports(ConfigAttribute configAttribute) {
-        return false;
+        return true;
     }
 
     @Override

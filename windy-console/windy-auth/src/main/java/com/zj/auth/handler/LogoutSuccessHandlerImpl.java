@@ -1,6 +1,11 @@
 package com.zj.auth.handler;
 
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditEvent;
+import com.zj.common.audit.AuditOutcome;
+import com.zj.common.audit.AuditRiskLevel;
+import com.zj.auth.audit.AuditService;
 import com.zj.auth.entity.Constants;
 import com.zj.auth.entity.UserSession;
 import com.zj.auth.token.TokenService;
@@ -29,15 +34,29 @@ public class LogoutSuccessHandlerImpl implements LogoutSuccessHandler {
 
     private final TokenService tokenService;
 
-    public LogoutSuccessHandlerImpl(TokenService tokenService) {
+    private final AuditService auditService;
+
+    public LogoutSuccessHandlerImpl(TokenService tokenService, AuditService auditService) {
         this.tokenService = tokenService;
+        this.auditService = auditService;
     }
 
     @Override
     public void onLogoutSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
         UserSession session = tokenService.resolveWebSession(request);
         if (Objects.nonNull(session)) {
-            tokenService.revokeWebSession(session.getUserId());
+            tokenService.revokeSession(session.getUserId(), session.getSessionId());
+            auditService.record(new AuditEvent()
+                .setCategory(AuditCategory.AUTH)
+                .setAction("auth.logout")
+                .setOutcome(AuditOutcome.SUCCESS)
+                .setRiskLevel(AuditRiskLevel.LOW)
+                .setActorId(session.getUserId())
+                .setActorName(session.getUsername())
+                .setActorType("USER")
+                .setTargetType("SESSION")
+                .setTargetId(session.getSessionId())
+                .setTargetName(session.getUsername()));
         }
         response.setStatus(HttpStatus.OK.value());
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

@@ -53,6 +53,7 @@ public class ScriptExecuteStrategy extends BaseExecuteStrategy {
                 featureExecuteContext.toMap().size());
         FeatureResponse response;
         ExecutorUnit executorUnit = executePoint.getExecutorUnit();
+        long startTime = System.currentTimeMillis();
         try {
             // 执行 JavaScript 代码
             String script = executorUnit.getService();
@@ -67,7 +68,8 @@ public class ScriptExecuteStrategy extends BaseExecuteStrategy {
             executeDetail.setResBody(result);
             executeDetail.setStatus(true);
             response = FeatureResponse.builder().name(executorUnit.getName()).pointId(executePoint.getPointId())
-                    .executeDetailVo(executeDetail).build();
+                    .executeDetailVo(executeDetail).startTime(startTime).build();
+            response.setStatus(response.getExecuteStatus());
 
             //如果配置了全局覆盖则将返回变量添加context中
             ScriptConfig scriptConfig = JSON.parseObject(executorUnit.getMethod(), ScriptConfig.class);
@@ -83,7 +85,8 @@ public class ScriptExecuteStrategy extends BaseExecuteStrategy {
             executeDetail.setErrorMessage(e.toString());
             executeDetail.setStatus(false);
             response = FeatureResponse.builder().name(executorUnit.getName()).pointId(executePoint.getPointId())
-                    .executeDetailVo(executeDetail).build();
+                    .executeDetailVo(executeDetail).startTime(startTime).build();
+            response.setStatus(response.getExecuteStatus());
         }
         return Collections.singletonList(response);
     }

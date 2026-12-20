@@ -1,6 +1,7 @@
 package com.zj.pipeline.service;
 
 import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.common.enums.ExecuteType;
 import com.zj.common.id.UniqueIdService;
 import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.support.exception.ErrorCode;
@@ -9,10 +10,12 @@ import com.zj.contract.model.pipeline.ConfigDetail;
 import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.pipeline.PipelineServiceBindingBO;
+import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.pipeline.PipelineTemplateBO;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
 import com.zj.domain.entity.enums.PipelineType;
+import com.zj.domain.repository.pipeline.IPipelineActionQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineServiceBindingCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineStageQueryRepository;
@@ -80,6 +83,7 @@ public class PipelineTemplateService {
   private final IPipelineServiceBindingCommandRepository bindingRepository;
   private final IMicroServiceQueryRepository serviceRepository;
   private final IPipelineQueryRepository pipelineRepository;
+  private final IPipelineActionQueryRepository actionRepository;
   private final IPipelineStageQueryRepository pipelineStageRepository;
   private final PipelineService pipelineService;
   private final UniqueIdService uniqueIdService;
@@ -89,6 +93,7 @@ public class PipelineTemplateService {
                                  IPipelineServiceBindingCommandRepository bindingRepository,
                                  IMicroServiceQueryRepository serviceRepository,
                                  IPipelineQueryRepository pipelineRepository,
+                                 IPipelineActionQueryRepository actionRepository,
                                  IPipelineStageQueryRepository pipelineStageRepository,
                                  PipelineService pipelineService, UniqueIdService uniqueIdService,
                                  IAuthService authService) {
@@ -96,6 +101,7 @@ public class PipelineTemplateService {
     this.bindingRepository = bindingRepository;
     this.serviceRepository = serviceRepository;
     this.pipelineRepository = pipelineRepository;
+    this.actionRepository = actionRepository;
     this.pipelineStageRepository = pipelineStageRepository;
     this.pipelineService = pipelineService;
     this.uniqueIdService = uniqueIdService;
@@ -118,10 +124,12 @@ public class PipelineTemplateService {
   }
 
   public String createTemplate(PipelineTemplateDto templateDto) {
+    String stage = normalizeTemplateStage(templateDto.getStage());
+    checkNoBuildNode(stage, templateDto.getStageList());
     PipelineTemplateBO template = new PipelineTemplateBO();
     template.setTemplateId(uniqueIdService.getUniqueId());
     template.setTemplateName(templateDto.getTemplateName());
-    template.setStage(normalizeTemplateStage(templateDto.getStage()));
+    template.setStage(stage);
     template.setDescription(templateDto.getDescription());
     template.setStageList(normalizeStages(template.getTemplateId(), templateDto.getStageList()));
     Optional.ofNullable(authService.getUserDetail()).ifPresent(userDetail -> {
@@ -139,8 +147,10 @@ public class PipelineTemplateService {
       throw new ApiException(ErrorCode.NOT_FOUND_TEMPLATE);
     }
     PipelineTemplateBO existTemplate = getTemplate(templateDto.getTemplateId());
+    String stage = normalizeTemplateStage(templateDto.getStage());
+    checkNoBuildNode(stage, templateDto.getStageList());
     existTemplate.setTemplateName(templateDto.getTemplateName());
-    existTemplate.setStage(normalizeTemplateStage(templateDto.getStage()));
+    existTemplate.setStage(stage);
     existTemplate.setDescription(templateDto.getDescription());
     existTemplate.setStageList(normalizeStages(existTemplate.getTemplateId(),
         templateDto.getStageList()));
@@ -202,6 +212,7 @@ public class PipelineTemplateService {
     if (!Objects.equals(template.getStage(), applyDto.getStage())) {
       throw new ApiException(ErrorCode.TEMPLATE_STAGE_MISMATCH);
     }
+    checkNoBuildNode(applyDto.getStage(), template.getStageList());
 
     PipelineApplyResultDto result = new PipelineApplyResultDto();
     if (StringUtils.isBlank(applyDto.getServiceId())) {
@@ -458,6 +469,32 @@ public class PipelineTemplateService {
       return pipelineName;
     }
     return template.getTemplateName() + "-" + stage;
+  }
+
+  /**
+   * 预发/生产阶段不允许包含构建/制品上传节点，防止绕过前端提交含 BUILD/ARTIFACT 节点的模版
+   */
+  private void checkNoBuildNode(String stage, List<PipelineStageBO> stageList) {
+    if (!GLOBAL_STAGES.contains(stage) || CollectionUtils.isEmpty(stageList)) {
+      return;
+    }
+    boolean hasBuild = stageList.stream()
+        .filter(Objects::nonNull)
+        .map(PipelineStageBO::getNodes)
+        .filter(Objects::nonNull)
+        .flatMap(List::stream)
+        .filter(Objects::nonNull)
+        .map(PipelineNodeBO::getConfigDetail)
+        .filter(Objects::nonNull)
+        .map(ConfigDetail::getActionId)
+        .filter(StringUtils::isNotBlank)
+        .map(actionRepository::getAction)
+        .filter(Objects::nonNull)
+        .anyMatch(action -> Objects.equals(ExecuteType.BUILD.name(), action.getExecuteType())
+            || Objects.equals(ExecuteType.ARTIFACT.name(), action.getExecuteType()));
+    if (hasBuild) {
+      throw new ApiException(ErrorCode.BUILD_NODE_NOT_ALLOWED_IN_STAGE);
+    }
   }
 
   private String normalizeTemplateStage(String stage) {

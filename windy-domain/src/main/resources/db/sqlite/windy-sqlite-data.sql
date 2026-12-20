@@ -57,6 +57,14 @@ INSERT OR IGNORE INTO `execute_template` (`id`, `template_id`, `template_type`, 
 (11,'71a26960299f49c3aa26b687ea2fbdyy',7,NULL,'','异步线程','','异步执行',NULL,NULL,NULL,NULL,NULL,1670927202853,1670927202853),
 (1926166724202328065,'81c6894170554959800ae5a9e69015f8',1,'${host}/hello','GET','hello接口','d738e2841bc041a38cab9d3179dd0434','hello接口',NULL,'[{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String"}]',2,'{}',NULL,1748068908137,1748068908137),
 (1926166724202328066,'1488e0c2186545f49350b2b93ee3f493',1,'${host}/message','POST','message接口','d738e2841bc041a38cab9d3179dd0434','message测试接口',NULL,'[{"description":"用户名称","initData":{},"paramKey":"name","position":"Body","type":"String"},{"description":"request domain address","initData":{"data":"${host}"},"paramKey":"host","position":"Path","type":"String"}]',2,'{}',NULL,1748068908138,1748068908138);
+INSERT OR IGNORE INTO `node_bind` (`id`, `node_id`, `node_name`, `user_id`, `description`, `create_time`, `update_time`) VALUES
+(1,'07db7de5f7df4b7fa570ef9b14af24e9','代码构建','admin','代码构建',1692540580625,1692540580625),
+(2,'a13bf21127284a348ae151e78bbecc0c','执行等待','admin','执行等待',1692540629263,1692540629263),
+(3,'3dcd3dc023234abc8892001426d1d3ec','部署','admin','代码部署',1692540643877,1692540643877),
+(4,'ce78243933964da78c09c9122c043053','用例任务','admin','用例任务测试',1692540667088,1692540667088),
+(5,'5851a43339974fa6b9100c7509502a21','人工卡点','admin','人工卡点',1692540686733,1692540686733),
+(6,'3884dbd25e974a508554bf575648fa92','合并代码','admin','合并代码',1692540711592,1692540711592),
+(7,'7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68','制品上传','admin','将构建产物上传为制品',1766112000000,1766112000000);
 INSERT OR IGNORE INTO `pipeline` (`id`, `pipeline_id`, `pipeline_name`, `service_id`, `pipeline_type`, `config`, `execute_type`, `pipeline_status`, `template_id`, `template_name`, `scope`, `stage`, `create_time`, `update_time`) VALUES
 (1926164053487538178,'e9750851db224383b49a0952d8bf1245','演示开发流水线','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,'service',NULL,1748068271385,1748068271385),
 (1926191554507173890,'4dd645438ba6496590be022af87e662b','演示流水线关联自动测试','d738e2841bc041a38cab9d3179dd0434',3,NULL,1,1,NULL,NULL,'service',NULL,1748074828156,1748074828156);
@@ -66,7 +74,8 @@ INSERT OR IGNORE INTO `pipeline_action` (`id`, `action_id`, `action_name`, `node
 (3,'24a60706af63443e9721b8653b67fb3a','环境部署','3dcd3dc023234abc8892001426d1d3ec',NULL,'[{"description":"环境Id","name":"envId","type":"select","value":""}]',NULL,'[]','当前节点支持将构建好的代码部署到指定的环境，这里说的环境是在系统的环境管理中添加，流水线部署的环境可在流水线中自定义配置。','DEPLOY',1692540178899,1692540178899,NULL,NULL,NULL),
 (4,'08fd64be475c49c89daf872a540fe99e','功能测试','ce78243933964da78c09c9122c043053',NULL,'[{"description":"选择任务","name":"taskId","type":"select","value":""}]',NULL,'[{"compareKey":"percent","description":"执行成功率","operator":">=","showCompare":true,"value":"90","valueType":"Integer"}]','当前节点用于服务功能测试，具体的功能用例在Windy系统的“用例管理”功能中实现。测试任务在流水线中配置选择，成功率是指测试任务的成功百分比只有在测试任务达到设置值之后当前节点运行才算成功。','TEST',1692540382487,1692540382487,NULL,NULL,NULL),
 (5,'89de9bdb09a647d2b43c8c386e12d413','审批','5851a43339974fa6b9100c7509502a21',NULL,'[{"description":"审批最大等待时长(秒)","name":"maxWait","value":"604800"}]',NULL,'[]','这个节点用于线上发布功能，针对线上代码共在相关功能测试完成之后，由审核人员确认是否发布，这个功能是可选项。','APPROVAL',1692540478118,1692540478118,NULL,NULL,NULL),
-(6,'34dabe9de45543fdafd3031875c4d4ca','合入主干','3884dbd25e974a508554bf575648fa92',NULL,'[{"description":"是否删除分支","name":"deleteBranch","value":"false"}]',NULL,'[]','当前节点用于线上发布，线上发布流水线功能测试和审批都完成就可以将对应的分支合并到master节点中。','MERGE',1692540555777,1692540555777,NULL,NULL,NULL);
+(6,'34dabe9de45543fdafd3031875c4d4ca','合入主干','3884dbd25e974a508554bf575648fa92',NULL,'[{"description":"是否删除分支","name":"deleteBranch","value":"false"}]',NULL,'[]','当前节点用于线上发布，线上发布流水线功能测试和审批都完成就可以将对应的分支合并到master节点中。','MERGE',1692540555777,1692540555777,NULL,NULL,NULL),
+(7,'5f8e2a1c9d3b4e6f8a1c3e5d7b9f2a4c','制品上传','7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68',NULL,'[]',NULL,'[]','将构建节点产生的构建产物直接上传为制品，需位于构建节点之后','ARTIFACT',1766112000000,1766112000000,NULL,NULL,NULL);
 INSERT OR IGNORE INTO `pipeline_node` (`id`, `node_id`, `stage_id`, `pipeline_id`, `node_name`, `type`, `config`, `create_time`, `update_time`, `sort_order`) VALUES
 (1926164053739196417,'f618079d09de45b6b38158007a58ec6a','b62e3c5459aa44e899d548b93ba3f853','e9750851db224383b49a0952d8bf1245','代码构建',1,'{"actionId":"62a0f23ab666417e9a7116d4e78a70a4","compareInfo":[{"compareKey":"status","description":"构建状态","operator":"=","showCompare":false,"value":"1","valueType":"Integer"}],"paramList":{"pomPath":"pom.xml"}}',1748068271479,1748068271479,3),
 (1926191554700111873,'b2171631b61f44aca0c59f46662fb5f4','f1dfecc3dd5444abb72b59773be1b9de','4dd645438ba6496590be022af87e662b','代码构建',1,'{"actionId":"62a0f23ab666417e9a7116d4e78a70a4","compareInfo":[{"compareKey":"status","description":"构建状态","operator":"=","showCompare":false,"value":"1","valueType":"Integer"}],"paramList":{"pomPath":"pom.xml"}}',1748074828216,1748074828216,3),
@@ -103,7 +112,9 @@ INSERT OR IGNORE INTO `resource` (`id`, `resource_id`, `resource_name`, `parent_
 (20,'2143e3e0ea3b4ca8a1363705e76afbbd','流水线管理-菜单',NULL,NULL,'m10017',0,NULL,1729490066505,1729490066505,'GET',2),
 (21,'de6fc3b200e146b298afcff2c3e37da5','测试管理-菜单',NULL,NULL,'m10018',0,NULL,1729490084762,1729490084762,'GET',2),
 (22,'2604a737963942f6aef116217f7f2e89','系统管理-菜单',NULL,NULL,'m10019',0,NULL,1729490107995,1729490107995,'GET',2),
-(23,'7686bfb566964a2b93b1c076f825cca6','发布审批-按钮',NULL,0,'m10020',0,NULL,1729747055432,1734490153951,'GET',2);
+(23,'7686bfb566964a2b93b1c076f825cca6','发布审批-按钮',NULL,0,'m10020',0,NULL,1729747055432,1734490153951,'GET',2),
+(24,'9b8f6be42458c130ce6ecc6691305a3e','系统审计-菜单',NULL,NULL,'m10021',0,NULL,1766112000000,1766112000000,'GET',2),
+(25,'perm:df76e87fe9ac561770cf9d3146cb6034','系统审计-查看',NULL,12,'audit:read',1,NULL,1766112000000,1766112000000,'*',1);
 INSERT OR IGNORE INTO `role` (`id`, `role_id`, `role_name`, `description`, `sort`, `status`, `create_time`, `update_time`) VALUES
 (1,'5422e309eb7545279a3378ui706112602','API接口权限','默认情况下用户不允许访问所有API接口，所以默认情况下组织角色需要绑定当前API权限，否则用户无法正常使用',NULL,1,1733742273566,1734489201027),
 (2,'5422e309eb7545279a33787706112601','工作台菜单角色','查看和管理需求、缺陷、工作项、迭代，所有人员都使用',NULL,1,1729483007049,1734490101062),
@@ -126,6 +137,7 @@ INSERT OR IGNORE INTO `role_resource` (`resource_id`, `role_id`) VALUES
 ('602a55cc3cad46119ecf1cc2b3711e1d','7ba4833884d54607b2af7267ef09984e'),
 ('661134052c5940bfa7352631d111a2b0','98322792c9f84e199b75d34ab0b4a92e'),
 ('7686bfb566964a2b93b1c076f825cca6','6f1b9ec0df86416186b8c0bf2732b8f0'),
+('9b8f6be42458c130ce6ecc6691305a3e','fa16a5f788784e25a280fb6adadfc831'),
 ('a2d2cb4268b9464e927ee5dde0f5f6a1','ea7de5d96d2e4e4992b98baef75d4238'),
 ('afcda114c6a74bd0af2d4689bc3e291c','fa16a5f788784e25a280fb6adadfc831'),
 ('b154bfe0d1794d45995b43f64736ebeb','ea7de5d96d2e4e4992b98baef75d4238'),
@@ -134,11 +146,12 @@ INSERT OR IGNORE INTO `role_resource` (`resource_id`, `role_id`) VALUES
 ('dd93e97155474881acfdcd85e1e82a1d','fa16a5f788784e25a280fb6adadfc831'),
 ('ddf1ebba0d8d47adb854316a6fd734da','7ba4833884d54607b2af7267ef09984e'),
 ('de6fc3b200e146b298afcff2c3e37da5','7ba4833884d54607b2af7267ef09984e'),
-('f56084e422ad47bd9ec6db947d0103b8','fa16a5f788784e25a280fb6adadfc831');
+('f56084e422ad47bd9ec6db947d0103b8','fa16a5f788784e25a280fb6adadfc831'),
+('perm:df76e87fe9ac561770cf9d3146cb6034','fa16a5f788784e25a280fb6adadfc831');
 INSERT OR IGNORE INTO `system_config` (`id`, `config_id`, `config_name`, `parent_id`, `type`, `config_detail`, `sort`, `create_time`, `update_time`) VALUES
 (1,'b973c0dd53844fc5b241acf79d44e798','default_pipeline',NULL,1,'{"configDetail":"[{\"id\":\"0\",\"name\":\"开始\",\"status\":\"success\",\"root\":true,\"group\":\"0\",\"disable\":true,\"next\":[{\"index\":1,\"weight\":0}]},{\"id\":\"1\",\"name\":\"结束\",\"disable\":true,\"status\":\"success\",\"group\":\"1\",\"root\":true}]"}',1,1692543958895,1692543958895);
-INSERT OR IGNORE INTO `user` (`id`, `user_id`, `user_name`, `nick_name`, `password`, `salt`, `password_reset_required`, `status`, `create_time`, `update_time`, `group_id`) VALUES
-(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8');
+INSERT OR IGNORE INTO `user` (`id`, `user_id`, `user_name`, `nick_name`, `password`, `salt`, `password_reset_required`, `status`, `create_time`, `update_time`, `group_id`, `password_update_time`, `last_login_time`, `last_login_ip`, `lock_until`, `password_expire_time`, `mfa_enabled`, `mfa_secret`, `mfa_last_used_step`) VALUES
+(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8',1734488863245,NULL,NULL,NULL,NULL,0,NULL,NULL);
 INSERT OR IGNORE INTO `user_role` (`user_id`, `role_id`) VALUES
 ('6af9723bf78445b1a2c2948bc04d97c8','5422e309eb7545279a33787706112601'),
 ('6af9723bf78445b1a2c2948bc04d97c8','5422e309eb7545279a3378ui706112602'),

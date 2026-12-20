@@ -16,4 +16,12 @@ public interface IExecuteStrategy {
   List<TemplateType> getType();
 
   List<FeatureResponse> execute(ExecutePointVo executePoint, FeatureExecuteContext featureExecuteContext);
+
+  /**
+   * 执行执行点，支持异步执行点执行完成后回调最终状态
+   */
+  default List<FeatureResponse> execute(ExecutePointVo executePoint, FeatureExecuteContext featureExecuteContext,
+      IAsyncExecuteListener asyncExecuteListener) {
+    return execute(executePoint, featureExecuteContext);
+  }
 }

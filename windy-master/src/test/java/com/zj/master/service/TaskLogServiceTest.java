@@ -251,6 +251,11 @@ public class TaskLogServiceTest {
     public DispatchLogBO getDispatchLog(String logId) {
       return null;
     }
+
+    @Override
+    public DispatchLogBO getDispatchLogBySourceRecordId(String sourceRecordId) {
+      return null;
+    }
   }
 
   private static class StatusUpdate {

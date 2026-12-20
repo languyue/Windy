@@ -27,8 +27,8 @@ OUT_DIR = os.path.join(ROOT, "windy-domain", "src", "main", "resources", "db", "
 SCHEMA_OUT = os.path.join(OUT_DIR, "windy-sqlite-schema.sql")
 DATA_OUT = os.path.join(OUT_DIR, "windy-sqlite-data.sql")
 
-EXPECTED_TABLES = 58
-EXPECTED_INDEXES = 110
+EXPECTED_TABLES = 67
+EXPECTED_INDEXES = 134
 
 # 开箱可用需要的种子：账号、组织、菜单、角色、权限关联、默认流水线图、状态字典、构建工具、用例模板，
 # 以及内置算子与两条演示流水线（pipeline/pipeline_stage/pipeline_node/pipeline_action）。
@@ -45,6 +45,7 @@ SEED_TABLES = [
     "build_tool",
     "execute_template",
     "execute_point",
+    "node_bind",
     "pipeline",
     "pipeline_stage",
     "pipeline_node",
@@ -403,18 +404,19 @@ def self_check(schema_sql, data_sql):
             "windy_group": 1,
             "user": 1,
             "role": 7,
-            "resource": 22,
-            "role_resource": 22,
+            "resource": 24,
+            "role_resource": 24,
             "user_role": 8,
             "system_config": 1,
             "business_status": 34,
             "build_tool": 2,
             "execute_template": 13,
             "execute_point": 3,
+            "node_bind": 7,
             "pipeline": 2,
             "pipeline_stage": 8,
             "pipeline_node": 4,
-            "pipeline_action": 6,
+            "pipeline_action": 7,
         }
         for table, expected in expected_rows.items():
             actual = connection.execute("SELECT count(*) FROM `%s`" % table).fetchone()[0]

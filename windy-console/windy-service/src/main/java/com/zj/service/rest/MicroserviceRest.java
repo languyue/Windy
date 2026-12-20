@@ -1,5 +1,8 @@
 package com.zj.service.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.PageSize;
@@ -32,6 +35,7 @@ import java.util.List;
 
 @RequestMapping("/v1/devops")
 @RestController
+@AuditOperation(category = AuditCategory.SERVICE, action = "service.microservice", targetType = "MICROSERVICE")
 public class MicroserviceRest {
 
     private final MicroserviceService microservice;
@@ -116,6 +120,7 @@ public class MicroserviceRest {
     @ResponseBody
     @DeleteMapping("/service/{serviceId}")
     @RequiresPermission(PermissionPoint.SERVICE_WRITE)
+    @AuditOperation(category = AuditCategory.SERVICE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteService(@PathVariable("serviceId") String serviceId) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, microservice.deleteService(serviceId));
     }
@@ -128,6 +133,7 @@ public class MicroserviceRest {
     @ResponseBody
     @PostMapping("/system/builds")
     @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+    @AuditOperation(category = AuditCategory.SYSTEM, action = "system.build-tool.create", targetType = "BUILD_TOOL", targetName = "#p0")
     public ResponseMeta<Boolean> createBuildTool(@Validated(Create.class) @RequestBody SystemBuildDto systemBuildDto) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, microservice.createBuildTool(systemBuildDto));
     }
@@ -135,6 +141,7 @@ public class MicroserviceRest {
     @ResponseBody
     @PutMapping("/system/build")
     @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+    @AuditOperation(category = AuditCategory.SYSTEM, action = "system.build-tool.update", targetType = "BUILD_TOOL", targetName = "#p0")
     public ResponseMeta<Boolean> updateBuildTool(@Validated(Update.class) @RequestBody SystemBuildDto systemBuildDto) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, microservice.updateBuildTool(systemBuildDto));
     }
@@ -142,6 +149,7 @@ public class MicroserviceRest {
     @ResponseBody
     @DeleteMapping("/system/builds/{toolId}")
     @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+    @AuditOperation(category = AuditCategory.SYSTEM, action = "system.build-tool.delete", targetType = "BUILD_TOOL", targetId = "#p0", riskLevel = AuditRiskLevel.HIGH)
     public ResponseMeta<Boolean> deleteBuildTool(@PathVariable("toolId") String toolId) {
         return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, microservice.deleteBuildTool(toolId));
     }

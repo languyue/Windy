@@ -37,7 +37,7 @@ public final class SqliteDataSourceFactory {
      * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
      * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 14;
+    private static final int SCHEMA_VERSION = 21;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -170,6 +170,117 @@ public final class SqliteDataSourceFactory {
         if (fromVersion < 14) {
             dropFeatureInfoTestStep(connection);
         }
+        if (fromVersion < 15) {
+            addColumnIfMissing(connection, "pipeline_artifact", "change_id", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_artifact", "change_name", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_artifact", "relation_type", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_artifact", "relation_id", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_artifact", "relation_name", "TEXT DEFAULT NULL");
+        }
+        if (fromVersion < 16) {
+            seedArtifactUploadAction(connection);
+        }
+        if (fromVersion < 17) {
+            addColumnIfMissing(connection, "user", "password_update_time", "INTEGER DEFAULT NULL");
+        }
+        if (fromVersion < 18) {
+            seedAuditMenuResource(connection);
+        }
+        if (fromVersion < 19) {
+            addColumnIfMissing(connection, "user", "last_login_time", "INTEGER DEFAULT NULL");
+            addColumnIfMissing(connection, "user", "last_login_ip", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "user", "lock_until", "INTEGER DEFAULT NULL");
+            addColumnIfMissing(connection, "user", "password_expire_time", "INTEGER DEFAULT NULL");
+            addColumnIfMissing(connection, "user", "mfa_enabled", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(connection, "user", "mfa_secret", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "user", "mfa_last_used_step", "INTEGER DEFAULT NULL");
+        }
+        if (fromVersion < 20) {
+            addColumnIfMissing(connection, "password_reset_request", "handle_by_name",
+                "TEXT DEFAULT NULL");
+            backfillResetRequestHandleByName(connection);
+        }
+        if (fromVersion < 21) {
+            dropLegacyEnvironmentTable(connection);
+        }
+    }
+
+    /**
+     * 环境管理模型重构：旧 environment 表结构与新模型不兼容，物理删除后由建表脚本按新结构重建；
+     * 环境成员/变量/应用/部署记录/续期日志/端口等新表由建表脚本的 IF NOT EXISTS 自动补齐。
+     */
+    private static void dropLegacyEnvironmentTable(Connection connection) throws SQLException {
+        if (!hasTable(connection, "environment")) {
+            return;
+        }
+        execute(connection, "DROP TABLE `environment`");
+        log.info("migrate sqlite schema: drop legacy environment table");
+    }
+
+    /**
+     * 存量找回申请按处理人 ID 回填处理人昵称，避免历史记录处理人一栏为空。
+     */
+    private static void backfillResetRequestHandleByName(Connection connection) throws SQLException {
+        if (!hasTable(connection, "password_reset_request") || !hasTable(connection, "user")) {
+            return;
+        }
+        execute(connection, "UPDATE `password_reset_request` SET `handle_by_name` = ("
+            + "SELECT COALESCE(NULLIF(`user`.`nick_name`, ''), `user`.`user_name`) "
+            + "FROM `user` WHERE `user`.`user_id` = `password_reset_request`.`handle_by`) "
+            + "WHERE `handle_by_name` IS NULL AND `handle_by` IS NOT NULL "
+            + "AND EXISTS (SELECT 1 FROM `user` "
+            + "WHERE `user`.`user_id` = `password_reset_request`.`handle_by`)");
+        log.info("migrate sqlite schema: backfill password_reset_request.handle_by_name");
+    }
+
+    /**
+     * 存量库补种「系统审计」菜单与权限点授权：SQLite 种子脚本只在 user 表为空时导入，
+     * 已有库需要通过版本迁移补齐；菜单资源授予系统管理菜单角色，审计查看权限点
+     * 资源由 PermissionPointResourceSyncer 启动时创建并同步，这里预先建立角色绑定。
+     */
+    private static void seedAuditMenuResource(Connection connection) throws SQLException {
+        if (!hasTable(connection, "resource")) {
+            return;
+        }
+        execute(connection, "INSERT OR IGNORE INTO `resource` (`resource_id`, `resource_name`, "
+            + "`parent_id`, `sort_order`, `content`, `visible`, `icon`, `create_time`, `update_time`, "
+            + "`operate`, `resource_type`) VALUES "
+            + "('9b8f6be42458c130ce6ecc6691305a3e', '系统审计-菜单', NULL, NULL, 'm10021', 0, NULL, "
+            + "1766112000000, 1766112000000, 'GET', 2), "
+            + "('perm:df76e87fe9ac561770cf9d3146cb6034', '系统审计-查看', NULL, 12, 'audit:read', 1, "
+            + "NULL, 1766112000000, 1766112000000, '*', 1)");
+        if (hasTable(connection, "role_resource")) {
+            execute(connection, "INSERT OR IGNORE INTO `role_resource` (`resource_id`, `role_id`) VALUES "
+                + "('9b8f6be42458c130ce6ecc6691305a3e', 'fa16a5f788784e25a280fb6adadfc831'), "
+                + "('perm:df76e87fe9ac561770cf9d3146cb6034', 'fa16a5f788784e25a280fb6adadfc831')");
+        }
+        log.info("migrate sqlite schema: seed audit menu resource");
+    }
+
+    /**
+     * 存量库补种节点类型与「制品上传」执行器：SQLite 种子脚本只在 user 表为空时导入，
+     * 已有库需要通过版本迁移补齐；INSERT OR IGNORE 保证重复执行安全。
+     */
+    private static void seedArtifactUploadAction(Connection connection) throws SQLException {
+        if (hasTable(connection, "node_bind")) {
+            execute(connection, "INSERT OR IGNORE INTO `node_bind` (`id`, `node_id`, `node_name`, "
+                + "`user_id`, `description`, `create_time`, `update_time`) VALUES "
+                + "(1, '07db7de5f7df4b7fa570ef9b14af24e9', '代码构建', 'admin', '代码构建', 1692540580625, 1692540580625), "
+                + "(2, 'a13bf21127284a348ae151e78bbecc0c', '执行等待', 'admin', '执行等待', 1692540629263, 1692540629263), "
+                + "(3, '3dcd3dc023234abc8892001426d1d3ec', '部署', 'admin', '代码部署', 1692540643877, 1692540643877), "
+                + "(4, 'ce78243933964da78c09c9122c043053', '用例任务', 'admin', '用例任务测试', 1692540667088, 1692540667088), "
+                + "(5, '5851a43339974fa6b9100c7509502a21', '人工卡点', 'admin', '人工卡点', 1692540686733, 1692540686733), "
+                + "(6, '3884dbd25e974a508554bf575648fa92', '合并代码', 'admin', '合并代码', 1692540711592, 1692540711592), "
+                + "(7, '7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68', '制品上传', 'admin', '将构建产物上传为制品', 1766112000000, 1766112000000)");
+        }
+        if (hasTable(connection, "pipeline_action")) {
+            execute(connection, "INSERT OR IGNORE INTO `pipeline_action` (`id`, `action_id`, `action_name`, "
+                + "`node_id`, `action_url`, `param_detail`, `query_url`, `result`, `description`, `execute_type`, "
+                + "`create_time`, `update_time`, `headers`, `query_expression`, `body_type`) VALUES "
+                + "(7, '5f8e2a1c9d3b4e6f8a1c3e5d7b9f2a4c', '制品上传', '7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68', NULL, "
+                + "'[]', NULL, '[]', '将构建节点产生的构建产物直接上传为制品，需位于构建节点之后', 'ARTIFACT', "
+                + "1766112000000, 1766112000000, NULL, NULL, NULL)");
+        }
     }
 
     /**
@@ -232,11 +343,20 @@ public final class SqliteDataSourceFactory {
 
     private static void addColumnIfMissing(Connection connection, String table, String column,
         String definition) throws SQLException {
-        if (hasColumn(connection, table, column)) {
+        if (!hasTable(connection, table) || hasColumn(connection, table, column)) {
             return;
         }
         execute(connection, String.format("ALTER TABLE `%s` ADD COLUMN `%s` %s", table, column, definition));
         log.info("migrate sqlite schema: add column {}.{}", table, column);
+    }
+
+    private static boolean hasTable(Connection connection, String table) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery(
+                 "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='" + table + "'")) {
+            resultSet.next();
+            return resultSet.getInt(1) > 0;
+        }
     }
 
     private static boolean hasColumn(Connection connection, String table, String column)

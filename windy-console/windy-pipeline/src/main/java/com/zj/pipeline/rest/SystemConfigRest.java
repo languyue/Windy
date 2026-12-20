@@ -1,5 +1,8 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -10,6 +13,7 @@ import com.zj.domain.entity.bo.pipeline.SystemConfigBO;
 import com.zj.domain.entity.vo.DefaultPipelineVo;
 import com.zj.domain.entity.vo.ImageRepositoryVo;
 import com.zj.domain.entity.vo.GenerateMavenConfigDto;
+import com.zj.pipeline.entity.dto.MavenConfigProbeResult;
 import com.zj.pipeline.service.SystemConfigService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +29,7 @@ import java.util.List;
 
 @RequestMapping("/v1/devops/pipeline")
 @RestController
+@AuditOperation(category = AuditCategory.SYSTEM, action = "system.config", targetType = "SYSTEM_CONFIG")
 public class SystemConfigRest {
 
   private final SystemConfigService systemConfigService;
@@ -57,6 +62,7 @@ public class SystemConfigRest {
   @ResponseBody
   @DeleteMapping("/system/config/{configId}")
   @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+  @AuditOperation(category = AuditCategory.SYSTEM, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteSystemConfig(@PathVariable("configId") String configId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.deleteSystemConfig(configId));
   }
@@ -78,6 +84,7 @@ public class SystemConfigRest {
   @ResponseBody
   @PostMapping("/system/git/push/secret")
   @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+  @AuditOperation(category = AuditCategory.SYSTEM, riskLevel = AuditRiskLevel.HIGH)
   public ResponseMeta<String> createPushSecret() {
     return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.createPushSecret());
   }
@@ -85,6 +92,7 @@ public class SystemConfigRest {
   @ResponseBody
   @PutMapping("/system/config/git")
   @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+  @AuditOperation(category = AuditCategory.SYSTEM, riskLevel = AuditRiskLevel.HIGH)
   public ResponseMeta<Boolean> updateGit(@RequestBody GitAccessInfo config) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.updateGitConfig(config));
   }
@@ -101,6 +109,14 @@ public class SystemConfigRest {
   @RequiresPermission(PermissionPoint.SYSTEM_READ)
   public ResponseMeta<GenerateMavenConfigDto> getMavenConfig() {
     return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.getMavenConfig());
+  }
+
+  @ResponseBody
+  @PostMapping("/system/config/maven/probe")
+  @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+  public ResponseMeta<MavenConfigProbeResult> probeMavenConfig(
+      @RequestBody GenerateMavenConfigDto mavenConfig) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.probeMavenConfig(mavenConfig));
   }
 
   @ResponseBody
@@ -128,6 +144,7 @@ public class SystemConfigRest {
   @ResponseBody
   @PutMapping("/system/config/repository")
   @RequiresPermission(PermissionPoint.SYSTEM_WRITE)
+  @AuditOperation(category = AuditCategory.SYSTEM, riskLevel = AuditRiskLevel.HIGH)
   public ResponseMeta<Boolean> updateRepository(@RequestBody ImageRepositoryVo repository) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, systemConfigService.updateRepository(repository));
   }

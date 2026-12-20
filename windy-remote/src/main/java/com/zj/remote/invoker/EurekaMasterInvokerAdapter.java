@@ -9,6 +9,7 @@ import com.zj.contract.model.dispatch.GenerateDispatchResult;
 import com.zj.contract.model.dispatch.PipelineDispatchResult;
 import com.zj.contract.model.dispatch.StopDispatch;
 import com.zj.contract.model.dispatch.StopDispatchResult;
+import com.zj.contract.model.rpc.LocalArtifactUploadResult;
 import com.zj.contract.model.rpc.MasterCollectDto;
 import com.zj.contract.model.rpc.NodeRecordStatus;
 import com.zj.contract.model.rpc.PluginCatalog;
@@ -17,14 +18,21 @@ import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.contract.model.rpc.ResponseStatusModel;
 import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.remote.discover.DiscoverService;
+import com.zj.remote.trace.TidInterceptor;
 import com.zj.contract.interaction.discover.ServiceInstance;
 import lombok.extern.slf4j.Slf4j;
+import okhttp3.HttpUrl;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
 import okhttp3.Response;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -68,7 +76,15 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
     public static final String GET_PLUGIN_LIST = "http://WindyMaster/v1/devops/master/plugins";
     public static final String GET_PLUGIN_CONTENT = "http://WindyMaster/v1/devops/master/plugins/%s";
     public static final String GET_FEATURE_TASK_STATUS = "http://WindyMaster/v1/devops/master/task/%s/status";
+    private static final String UPLOAD_LOCAL_ARTIFACT = "http://%s/v1/devops/artifact/local/upload";
+    private static final ParameterizedTypeReference<ResponseMeta<LocalArtifactUploadResult>> META_LOCAL_ARTIFACT_UPLOAD =
+            new ParameterizedTypeReference<ResponseMeta<LocalArtifactUploadResult>>() {};
     private final DiscoverService discoverService;
+    private final OkHttpClient artifactUploadClient = new OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(300, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .build();
 
     public EurekaMasterInvokerAdapter(RestTemplate restTemplate, DiscoverService discoverService) {
         super(restTemplate);
@@ -148,6 +164,68 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
         String url = String.format(GET_PLUGIN_CONTENT, pluginName);
         ResponseMeta<PluginInfo> responseMeta = get(url, META_PLUGIN_CONTENT);
         return Optional.ofNullable(responseMeta).map(ResponseMeta::getData).orElse(null);
+    }
+
+    @Override
+    public LocalArtifactUploadResult uploadLocalArtifact(String serviceName, String fileName,
+            String digest, File artifactFile) {
+        if (Objects.isNull(artifactFile) || !artifactFile.isFile()) {
+            log.warn("upload local artifact failed, file not found path={}",
+                    Objects.isNull(artifactFile) ? null : artifactFile.getAbsolutePath());
+            return null;
+        }
+        List<ServiceInstance> serviceInstances = discoverService.getServiceInstances(DiscoverService.WINDY_MASTER);
+        if (Objects.isNull(serviceInstances) || serviceInstances.isEmpty()) {
+            log.warn("upload local artifact failed, no master instance available");
+            return null;
+        }
+        for (ServiceInstance serviceInstance : serviceInstances) {
+            LocalArtifactUploadResult result = uploadLocalArtifactToMaster(serviceInstance,
+                    serviceName, fileName, digest, artifactFile);
+            if (Objects.nonNull(result) && StringUtils.hasText(result.getRepoUrl())) {
+                return result;
+            }
+        }
+        return null;
+    }
+
+    private LocalArtifactUploadResult uploadLocalArtifactToMaster(ServiceInstance serviceInstance,
+            String serviceName, String fileName, String digest, File artifactFile) {
+        HttpUrl baseUrl = HttpUrl.parse(String.format(UPLOAD_LOCAL_ARTIFACT, serviceInstance.getHost()));
+        if (Objects.isNull(baseUrl)) {
+            return null;
+        }
+        HttpUrl uploadUrl = baseUrl.newBuilder()
+                .addQueryParameter("serviceName", StringUtils.hasText(serviceName) ? serviceName : "")
+                .addQueryParameter("fileName", fileName)
+                .addQueryParameter("digest", StringUtils.hasText(digest) ? digest : "")
+                .build();
+        log.info("start upload local artifact master={} fileName={} size={}",
+                serviceInstance.getHost(), fileName, artifactFile.length());
+        Request request = new Request.Builder().url(uploadUrl)
+                .header(TidInterceptor.HTTP_HEADER_TRACE_ID, currentTraceId())
+                .post(RequestBody.create(MediaType.get("application/octet-stream"), artifactFile))
+                .build();
+        Response response = null;
+        try {
+            response = artifactUploadClient.newCall(request).execute();
+            if (!response.isSuccessful()) {
+                log.warn("upload local artifact failed master={} code={} fileName={}",
+                        serviceInstance.getHost(), response.code(), fileName);
+                return null;
+            }
+            ResponseMeta<LocalArtifactUploadResult> responseMeta =
+                    readEntity(response, META_LOCAL_ARTIFACT_UPLOAD);
+            return Optional.ofNullable(responseMeta).map(ResponseMeta::getData).orElse(null);
+        } catch (Exception e) {
+            log.error("upload local artifact error master={} fileName={}",
+                    serviceInstance.getHost(), fileName, e);
+            return null;
+        } finally {
+            if (Objects.nonNull(response)) {
+                response.close();
+            }
+        }
     }
 
     @Override

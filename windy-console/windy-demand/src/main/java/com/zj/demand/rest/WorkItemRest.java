@@ -1,5 +1,9 @@
 package com.zj.demand.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -29,6 +33,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/v1/devops")
+@AuditOperation(category = AuditCategory.WORKITEM, action = "workitem.item", targetType = "WORKITEM")
 public class WorkItemRest {
 
     private final WorkItemService workItemService;
@@ -58,12 +63,14 @@ public class WorkItemRest {
 
     @PutMapping("/work-items/batch/status")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @AuditOperation(category = AuditCategory.WORKITEM, riskLevel = AuditRiskLevel.HIGH)
     public ResponseMeta<Boolean> batchUpdateStatus(@RequestBody BatchWorkItemStatusDto statusDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workItemService.batchUpdateStatus(statusDto));
     }
 
     @PostMapping("/work-items/batch/delete")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @AuditOperation(category = AuditCategory.WORKITEM, riskLevel = AuditRiskLevel.HIGH)
     public ResponseMeta<Boolean> batchDelete(@RequestBody BatchWorkItemDeleteDto deleteDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workItemService.batchDelete(deleteDto));
     }

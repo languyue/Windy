@@ -3,10 +3,13 @@ package com.zj.contract.rpc;
 import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.contract.model.dispatch.DispatchTaskModel;
 import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.model.rpc.LocalArtifactUploadResult;
 import com.zj.contract.model.rpc.NodeRecordStatus;
 import com.zj.contract.model.rpc.PluginCatalog;
 import com.zj.contract.model.rpc.PluginInfo;
 import com.zj.contract.model.rpc.ResponseStatusModel;
+
+import java.io.File;
 
 /**
  * client 在执行过程中回调 master 的入口。
@@ -60,4 +63,19 @@ public interface IMasterCallback {
      * @return 返回插件内容，插件不存在时返回null
      */
     PluginInfo getPluginContent(String pluginName);
+
+    /**
+     * 上传构建产物到 master 内置制品库。
+     *
+     * <p>未配置 maven 仓库时，client 构建完成后走该通道归档制品，
+     * 返回的 repoUrl 写入执行上下文并随节点结果上报给 master 落库。</p>
+     *
+     * @param serviceName  服务名
+     * @param fileName     制品文件名
+     * @param digest       制品SHA-256摘要，格式 sha256:hex
+     * @param artifactFile 制品文件
+     * @return 上传结果，master 不可达或上传失败时返回 null
+     */
+    LocalArtifactUploadResult uploadLocalArtifact(String serviceName, String fileName, String digest,
+        File artifactFile);
 }

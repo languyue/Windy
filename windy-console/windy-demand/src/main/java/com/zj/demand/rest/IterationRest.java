@@ -1,5 +1,9 @@
 package com.zj.demand.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.ResponseMeta;
@@ -27,6 +31,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/v1/devops")
+@AuditOperation(category = AuditCategory.WORKITEM, action = "workitem.iteration", targetType = "ITERATION")
 public class IterationRest {
     private final IterationService iterationService;
 
@@ -61,6 +66,7 @@ public class IterationRest {
 
     @DeleteMapping("/iterations/{iterationId}")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @AuditOperation(category = AuditCategory.WORKITEM, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteIteration(@PathVariable("iterationId") String iterationId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, iterationService.deleteIteration(iterationId));
     }

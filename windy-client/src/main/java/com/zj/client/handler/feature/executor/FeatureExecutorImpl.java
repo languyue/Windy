@@ -3,6 +3,7 @@ package com.zj.client.handler.feature.executor;
 import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.contract.event.payload.ExecuteRecordPayload;
 import com.zj.contract.event.payload.FeatureHistoryPayload;
+import com.zj.client.handler.feature.executor.invoker.IAsyncExecuteListener;
 import com.zj.client.handler.feature.executor.invoker.strategy.ExecuteStrategyFactory;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.contract.model.feature.exec.FeatureExecuteParam;
@@ -26,14 +27,15 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -70,29 +72,79 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                     .sorted(Comparator.comparing(ExecutePointVo::getSortOrder)).collect(Collectors.toList());
 
             AtomicInteger status = new AtomicInteger(ProcessStatus.SUCCESS.getType());
+            AtomicInteger asyncFailStatus = new AtomicInteger(0);
+            AtomicInteger pendingAsyncCount = new AtomicInteger(0);
+            AtomicBoolean mainFlowDone = new AtomicBoolean(false);
+            AtomicBoolean resultSubmitted = new AtomicBoolean(false);
             FeatureExecuteContext featureExecuteContext = new FeatureExecuteContext();
             featureExecuteContext.bindMap(featureParam.getExecuteContext());
             featureExecuteContext.setHistoryId(historyId);
-            Map<String, Object> globalContext = new HashMap<>();
+            Map<String, Object> globalContext = new ConcurrentHashMap<>();
             CountDownLatch countDownLatch = null;
+
+            //5 用例最终结果待主流程结束且异步分支完成后统一上报一次，避免异步分支提前将用例状态更新为成功
+            Runnable submitFeatureResult = () -> {
+                if (!mainFlowDone.get()) {
+                    return;
+                }
+                int mainStatus = status.get();
+                int asyncFail = asyncFailStatus.get();
+                ProcessStatus mainProcessStatus = ProcessStatus.exchange(mainStatus);
+                boolean mainFail = Objects.nonNull(mainProcessStatus) && mainProcessStatus.isFailStatus();
+                //主流程失败直接上报失败；主流程成功时需要等所有异步分支执行完成
+                if (!mainFail && asyncFail == 0 && pendingAsyncCount.get() > 0) {
+                    return;
+                }
+                int finalStatus = mainFail ? mainStatus
+                        : (asyncFail == 0 ? ProcessStatus.SUCCESS.getType() : asyncFail);
+                if (!resultSubmitted.compareAndSet(false, true)) {
+                    return;
+                }
+
+                featureHistory.setExecuteStatus(finalStatus);
+                TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(featureParam.getTaskRecordId())
+                        .notifyType(NotifyType.UPDATE_FEATURE_HISTORY)
+                        .masterIP(featureParam.getMasterIp())
+                        .logId(featureParam.getLogId())
+                        .status(ProcessStatus.exchange(finalStatus))
+                        .context(globalContext)
+                        .params(featureHistory);
+                resultEventNotify.submit(resultEvent);
+            };
+
+            //异步执行点完成回调：汇总异步分支状态并释放等待计数
+            IAsyncExecuteListener asyncExecuteListener = asyncStatus -> {
+                ProcessStatus processStatus = ProcessStatus.exchange(asyncStatus);
+                if (Objects.nonNull(processStatus) && processStatus.isFailStatus()) {
+                    asyncFailStatus.compareAndSet(0, asyncStatus);
+                }
+                pendingAsyncCount.decrementAndGet();
+                submitFeatureResult.run();
+            };
             for (ExecutePointVo executePoint : executePoints) {
                 waitIFExistAsyncPoint(countDownLatch);
                 ExecuteRecordPayload executeRecord = new ExecuteRecordPayload();
                 String recordId = uniqueIdService.getUniqueId();
                 executeRecord.setExecuteRecordId(recordId);
                 executeRecord.setHistoryId(historyId);
+                long pointStartTime = System.currentTimeMillis();
+                boolean asyncPoint = Objects.equals(executePoint.getExecuteType(), TemplateType.THREAD.getType());
+                IAsyncExecuteListener pointAsyncListener = null;
                 try {
                     //2 使用策略类执行用例
                     featureExecuteContext.setRecordId(recordId);
                     featureExecuteContext.setLogId(featureParam.getLogId());
 
                     //如果是异步执行模版就需要添加countDown，保证后续任务是串行执行
-                    if (Objects.equals(executePoint.getExecuteType(), TemplateType.THREAD.getType())) {
+                    if (asyncPoint) {
                         countDownLatch = new CountDownLatch(1);
                         featureExecuteContext.setCountDownLatch(countDownLatch);
-                        status.set(ProcessStatus.RUNNING.getType());
+                        pendingAsyncCount.incrementAndGet();
+                        pointAsyncListener = onceAsyncExecuteListener(asyncExecuteListener);
                     }
-                    List<FeatureResponse> responses = executeStrategyFactory.execute(executePoint, featureExecuteContext);
+                    List<FeatureResponse> responses = asyncPoint
+                            ? executeStrategyFactory.execute(executePoint, featureExecuteContext, pointAsyncListener)
+                            : executeStrategyFactory.execute(executePoint, featureExecuteContext);
                     executeRecord.setStatus(judgeRecordStatus(responses));
                     executeRecord.setRecordResult(responses);
 
@@ -104,9 +156,13 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                     globalContext.putAll(pointGlobalContext);
                 } catch (Exception e) {
                     log.error("execute error", e);
-                    FeatureResponse featureResponse = createFailResponse(executePoint, e);
+                    FeatureResponse featureResponse = createFailResponse(executePoint, e, pointStartTime);
                     executeRecord.setStatus(ProcessStatus.FAIL.getType());
                     executeRecord.setRecordResult(Collections.singletonList(featureResponse));
+                    if (Objects.nonNull(pointAsyncListener)) {
+                        //异步执行点未成功投递时补偿完成回调，避免用例结果一直等待异步分支
+                        pointAsyncListener.onAsyncExecuteComplete(ProcessStatus.FAIL.getType());
+                    }
                 } finally {
                     //3 保存执行点记录
                     saveRecord(featureParam, executePoint, executeRecord);
@@ -125,16 +181,9 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
                 }
             }
 
-            //4 更新整个用例执行结果
-            featureHistory.setExecuteStatus(status.get());
-            TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(featureParam.getTaskRecordId())
-                    .notifyType(NotifyType.UPDATE_FEATURE_HISTORY)
-                    .masterIP(featureParam.getMasterIp())
-                    .logId(featureParam.getLogId())
-                    .status(ProcessStatus.exchange(status.get()))
-                    .context(globalContext)
-                    .params(featureHistory);
-            resultEventNotify.submit(resultEvent);
+            //4 主流程结束，尝试上报用例最终结果（存在未完成异步分支时延迟到异步完成回调再上报）
+            mainFlowDone.set(true);
+            submitFeatureResult.run();
         }, externalIoPool);
     }
 
@@ -168,6 +217,18 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
     }
 
     /**
+     * 保证异步执行点完成回调只触发一次，避免投递失败的补偿回调与异步线程回调重复计数
+     */
+    private IAsyncExecuteListener onceAsyncExecuteListener(IAsyncExecuteListener delegate) {
+        AtomicBoolean completed = new AtomicBoolean(false);
+        return status -> {
+            if (completed.compareAndSet(false, true)) {
+                delegate.onAsyncExecuteComplete(status);
+            }
+        };
+    }
+
+    /**
      * 上个任务是异步任务的需要等上个任务执行之后再开始下一个避免异步任务错误后续任务的处理的结果
      */
     private void waitIFExistAsyncPoint(CountDownLatch countDownLatch) {
@@ -182,6 +243,9 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
     }
 
     public static Integer judgeRecordStatus(List<FeatureResponse> responses) {
+        if (CollectionUtils.isEmpty(responses)) {
+            return ProcessStatus.FAIL.getType();
+        }
         boolean processing = responses.stream().anyMatch(FeatureResponse::isProcessing);
         if (processing) {
             return ProcessStatus.RUNNING.getType();
@@ -221,12 +285,16 @@ public class FeatureExecutorImpl implements IFeatureExecutor {
         return featureHistory;
     }
 
-    private FeatureResponse createFailResponse(ExecutePointVo executePoint, Exception e) {
+    private FeatureResponse createFailResponse(ExecutePointVo executePoint, Exception e, long startTime) {
         ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
         executeDetailVo.setErrorMessage(ExceptionUtils.getSimplifyError(e));
         executeDetailVo.setStatus(false);
         FeatureResponse featureResponse = new FeatureResponse();
         featureResponse.setPointId(executePoint.getPointId());
+        if (Objects.nonNull(executePoint.getExecutorUnit())) {
+            featureResponse.setName(executePoint.getExecutorUnit().getName());
+        }
+        featureResponse.setStartTime(startTime);
         featureResponse.setExecuteDetailVo(executeDetailVo);
         return featureResponse;
     }

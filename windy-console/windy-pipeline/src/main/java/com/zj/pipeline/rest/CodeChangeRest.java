@@ -1,5 +1,9 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.model.rpc.PageSize;
@@ -32,6 +36,7 @@ import java.util.List;
 
 @RequestMapping("/v1/devops/pipeline")
 @RestController
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.code-change", targetType = "CODE_CHANGE")
 public class CodeChangeRest {
 
   private final CodeChangeService codeChangeService;
@@ -84,6 +89,7 @@ public class CodeChangeRest {
   @ResponseBody
   @DeleteMapping("/{serviceId}/change/{codeChangeId}")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p1")
   public ResponseMeta<CodeChangeResult> deleteCodeChange(@NotNull @PathVariable("serviceId") String serviceId,
                                                 @NotNull @PathVariable("codeChangeId") String codeChangeId) {
     return new ResponseMeta<CodeChangeResult>(ErrorCode.SUCCESS, codeChangeService.deleteCodeChange(serviceId, codeChangeId));

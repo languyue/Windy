@@ -1,5 +1,7 @@
 package com.zj.auth.rest;
 
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.auth.entity.RoleBind;
 import com.zj.auth.service.RoleService;
 import com.zj.common.permission.PermissionPoint;
@@ -45,24 +47,28 @@ public class RoleRest {
 
     @PostMapping("/role/bind")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "role.bind", targetType = "ROLE", targetId = "#p0.relationId", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> bindRole(@RequestBody RoleBind roleBind) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.bindRole(roleBind));
     }
 
     @PostMapping("/roles")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "role.create", targetType = "ROLE", targetName = "#p0.roleName", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> createRole(@RequestBody RoleBO roleBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.createRole(roleBO));
     }
 
     @PutMapping("/roles/{roleId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "role.update", targetType = "ROLE", targetId = "#p0", targetName = "#p1.roleName", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> updateRole(@PathVariable("roleId") String roleId, @RequestBody RoleBO roleBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.updateRole(roleId, roleBO));
     }
 
     @DeleteMapping("/roles/{roleId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "role.delete", targetType = "ROLE", targetId = "#p0", riskLevel = AuditRiskLevel.HIGH)
     public ResponseMeta<Boolean> deleteRole(@PathVariable("roleId") String roleId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, roleService.deleteRole(roleId));
     }

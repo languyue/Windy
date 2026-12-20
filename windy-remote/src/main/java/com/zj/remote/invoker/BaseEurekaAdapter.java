@@ -88,7 +88,7 @@ public class BaseEurekaAdapter {
      * 透传 null 会让下游重新生成新的 traceId 导致链路断开，这里兜底生成并写入当前线程，
      * 由调用方或线程池包装负责清理
      */
-    private String currentTraceId() {
+    protected String currentTraceId() {
         String traceId = TraceUtils.getTraceId();
         if (StringUtils.isBlank(traceId)) {
             TraceUtils.initTrace();

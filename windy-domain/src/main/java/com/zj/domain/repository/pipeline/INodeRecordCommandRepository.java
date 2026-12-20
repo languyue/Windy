@@ -49,6 +49,14 @@ public interface INodeRecordCommandRepository extends INodeRecordQueryRepository
   boolean deleteRecordByHistoryId(String historyId);
 
   /**
+  * 删除指定历史下指定节点的执行记录
+  * @param historyId 流水线历史ID
+  * @param nodeIds 节点ID列表
+  * @return 是否成功
+  */
+  boolean deleteRecordByHistoryAndNodeIds(String historyId, List<String> nodeIds);
+
+  /**
   * 删除流水线节点执行记录
   * @param nodeIds 节点ID列表
   * @return 是否成功

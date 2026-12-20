@@ -14,17 +14,22 @@ import com.zj.common.id.UniqueIdService;
 import com.zj.common.utils.TraceUtils;
 import com.zj.contract.model.dispatch.DispatchTaskModel;
 import com.zj.contract.model.dispatch.PipelineDispatchResult;
+import com.zj.contract.model.pipeline.PipelineConfig;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.entity.bo.log.SubDispatchLogBO;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
+import com.zj.domain.entity.bo.pipeline.PipelineArtifactBO;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
+import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.domain.repository.pipeline.IBindBranchQueryRepository;
+import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineActionQueryRepository;
+import com.zj.domain.repository.pipeline.IPipelineArtifactQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
@@ -42,6 +47,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashMap;
@@ -49,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -68,13 +75,17 @@ public class PipelineDispatch implements IDispatchExecutor {
   private final ISubDispatchLogCommandRepository subDispatchLogRepository;
   private final IDispatchLogCommandRepository dispatchLogRepository;
   private final IBindBranchQueryRepository bindBranchRepository;
+  private final IPipelineArtifactQueryRepository artifactRepository;
+  private final INodeRecordCommandRepository nodeRecordRepository;
 
   public PipelineDispatch(IPipelineQueryRepository pipelineRepository,
                           IPipelineNodeQueryRepository pipelineNodeRepository,
                           IPipelineHistoryCommandRepository pipelineHistoryRepository,
                           IPipelineActionQueryRepository pipelineActionRepository, UniqueIdService uniqueIdService,
                           PipelineExecuteProxy pipelineExecuteProxy, ISubDispatchLogCommandRepository subDispatchLogRepository,
-                          IDispatchLogCommandRepository dispatchLogRepository, IBindBranchQueryRepository bindBranchRepository) {
+                          IDispatchLogCommandRepository dispatchLogRepository, IBindBranchQueryRepository bindBranchRepository,
+                          IPipelineArtifactQueryRepository artifactRepository,
+                          INodeRecordCommandRepository nodeRecordRepository) {
     this.pipelineRepository = pipelineRepository;
     this.pipelineNodeRepository = pipelineNodeRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -84,6 +95,8 @@ public class PipelineDispatch implements IDispatchExecutor {
     this.subDispatchLogRepository = subDispatchLogRepository;
     this.dispatchLogRepository = dispatchLogRepository;
     this.bindBranchRepository = bindBranchRepository;
+    this.artifactRepository = artifactRepository;
+    this.nodeRecordRepository = nodeRecordRepository;
   }
 
   @Override
@@ -124,14 +137,20 @@ public class PipelineDispatch implements IDispatchExecutor {
 
     String serviceId = StringUtils.isNotBlank(task.getServiceId())
         ? task.getServiceId() : pipeline.getServiceId();
+    PipelineArtifactBO artifact = resolveRunArtifact(task);
+    if (StringUtils.isNotBlank(task.getArtifactId()) && Objects.isNull(artifact)) {
+      log.info("can not find artifact artifactId={} pipelineId={}", task.getArtifactId(),
+          pipelineId);
+      return PipelineDispatchResult.rejected("制品不存在");
+    }
     String historyId = uniqueIdService.getUniqueId();
-    String runBranch = resolveRunBranch(pipeline.getPipelineId(), task.getBranch());
+    String runBranch = resolveRunBranch(pipeline.getPipelineId(), task.getBranch(), artifact);
     DigestContext digestContext = DigestContextHolder.current();
     if (Objects.nonNull(digestContext)) {
       digestContext.bizKey("historyId:" + historyId);
       digestContext.attr("branch", runBranch);
     }
-    saveHistory(pipeline, historyId, task, runBranch, serviceId);
+    saveHistory(pipeline, historyId, task, runBranch, serviceId, artifact);
     log.info("start run pipeline={} name={} historyId={} branch={} serviceId={}", pipelineId,
         task.getSourceName(), historyId, runBranch, serviceId);
 
@@ -183,7 +202,7 @@ public class PipelineDispatch implements IDispatchExecutor {
   }
 
   private void saveHistory(PipelineBO pipeline, String historyId, DispatchTaskModel task,
-      String branch, String serviceId) {
+      String branch, String serviceId, PipelineArtifactBO artifact) {
     PipelineHistoryBO pipelineHistory = new PipelineHistoryBO();
     pipelineHistory.setHistoryId(historyId);
     pipelineHistory.setPipelineId(pipeline.getPipelineId());
@@ -192,7 +211,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineHistory.setStage(pipeline.getStage());
     pipelineHistory.setServiceId(serviceId);
     pipelineHistory.setPipelineStatus(ProcessStatus.RUNNING.getType());
-    pipelineHistory.setPipelineConfig(null);
+    pipelineHistory.setPipelineConfig(buildRunConfig(task));
     long currentTime = System.currentTimeMillis();
     pipelineHistory.setCreateTime(currentTime);
     pipelineHistory.setUpdateTime(currentTime);
@@ -202,6 +221,18 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineHistory.setTriggerType(Objects.isNull(task) || Objects.isNull(task.getTriggerType())
         ? PipelineTriggerType.MANUAL.getType() : task.getTriggerType());
     if (Objects.nonNull(task)) {
+      pipelineHistory.setExecutor(StringUtils.isNotBlank(task.getUser()) ? task.getUser() : null);
+    }
+    if (Objects.nonNull(artifact)) {
+      //制品运行的提交信息与分支都以制品快照为准，保证历史可追溯
+      pipelineHistory.setArtifactId(artifact.getArtifactId());
+      pipelineHistory.setArtifactVersion(artifact.getVersion());
+      pipelineHistory.setArtifactType(artifact.getType());
+      pipelineHistory.setArtifactDigest(artifact.getDigest());
+      pipelineHistory.setCommitId(artifact.getCommitId());
+      pipelineHistory.setCommitUser(artifact.getCommitUser());
+      pipelineHistory.setCommitMessage(artifact.getCommitMessage());
+    } else if (Objects.nonNull(task)) {
       pipelineHistory.setCommitId(task.getCommitId());
       pipelineHistory.setCommitUser(task.getCommitUser());
       pipelineHistory.setCommitMessage(task.getCommitMessage());
@@ -209,7 +240,31 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineHistoryRepository.createPipelineHistory(pipelineHistory);
   }
 
-  private String resolveRunBranch(String pipelineId, String specifiedBranch) {
+  /**
+   * 记录本次运行参数的快照，失败重试时按原取值继续执行，避免运行参数丢失
+   */
+  private PipelineConfig buildRunConfig(DispatchTaskModel task) {
+    if (Objects.isNull(task) || MapUtils.isEmpty(task.getParamList())) {
+      return null;
+    }
+    PipelineConfig pipelineConfig = new PipelineConfig();
+    pipelineConfig.setParamList(new HashMap<>(task.getParamList()));
+    return pipelineConfig;
+  }
+
+  private PipelineArtifactBO resolveRunArtifact(DispatchTaskModel task) {
+    if (StringUtils.isBlank(task.getArtifactId())) {
+      return null;
+    }
+    return artifactRepository.getArtifact(task.getArtifactId());
+  }
+
+  private String resolveRunBranch(String pipelineId, String specifiedBranch,
+      PipelineArtifactBO artifact) {
+    if (Objects.nonNull(artifact)) {
+      //制品运行的 branch 来自制品快照，历史 branch 为 NOT NULL，空值写空串
+      return StringUtils.defaultString(artifact.getBranch());
+    }
     if (StringUtils.isNotBlank(specifiedBranch)) {
       return specifiedBranch;
     }
@@ -261,6 +316,124 @@ public class PipelineDispatch implements IDispatchExecutor {
     return taskNode;
   }
 
+  /**
+   * 重试失败的流水线：保留已成功节点，从失败节点开始按原顺序继续执行未成功的节点
+   */
+  public boolean retry(String historyId) {
+    if (StringUtils.isBlank(historyId)) {
+      return false;
+    }
+    PipelineHistoryBO history = pipelineHistoryRepository.getPipelineHistory(historyId);
+    if (Objects.isNull(history)) {
+      log.info("retry pipeline history not found historyId={}", historyId);
+      return false;
+    }
+    if (!isRetryableStatus(history.getPipelineStatus())) {
+      log.info("pipeline history status not retryable historyId={} status={}", historyId,
+          history.getPipelineStatus());
+      return false;
+    }
+    PipelineBO pipeline = pipelineRepository.getPipeline(history.getPipelineId());
+    if (Objects.isNull(pipeline)) {
+      log.info("retry pipeline not found pipelineId={} historyId={}", history.getPipelineId(),
+          historyId);
+      return false;
+    }
+    List<PipelineNodeBO> pipelineNodes = pipelineNodeRepository.getPipelineNodes(
+        pipeline.getPipelineId());
+    if (CollectionUtils.isEmpty(pipelineNodes)) {
+      log.info("retry pipeline has no nodes pipelineId={} historyId={}", pipeline.getPipelineId(),
+          historyId);
+      return false;
+    }
+    DispatchLogBO dispatchLog = dispatchLogRepository.getDispatchLogBySourceRecordId(historyId);
+    if (Objects.isNull(dispatchLog)) {
+      log.info("retry pipeline has no dispatch log historyId={}", historyId);
+      return false;
+    }
+
+    //已成功（含忽略失败）的节点保持不动，失败节点与后续未执行节点重新执行
+    Map<String, NodeRecordBO> recordMap = nodeRecordRepository.getRecordsByHistoryId(historyId)
+        .stream().filter(record -> StringUtils.isNotBlank(record.getNodeId()))
+        .collect(Collectors.toMap(NodeRecordBO::getNodeId, record -> record,
+            (oldValue, newValue) -> newValue));
+    List<PipelineNodeBO> retryNodes = pipelineNodes.stream().filter(node -> {
+      NodeRecordBO record = recordMap.get(node.getNodeId());
+      return Objects.isNull(record) || !isSuccessStatus(record.getStatus());
+    }).sorted(Comparator.comparing(PipelineNodeBO::getSortOrder)).collect(Collectors.toList());
+    if (CollectionUtils.isEmpty(retryNodes)) {
+      log.info("retry pipeline has no node need run historyId={}", historyId);
+      return false;
+    }
+
+    String serviceId = StringUtils.isNotBlank(history.getServiceId())
+        ? history.getServiceId() : pipeline.getServiceId();
+    PipelineConfig runConfig = history.getPipelineConfig();
+    Map<String, Object> runParamList = Objects.isNull(runConfig) ? null : runConfig.getParamList();
+    List<TaskNode> taskNodeList = retryNodes.stream()
+        .map(node -> buildTaskNode(node, historyId, serviceId, history.getBranch(), runParamList))
+        .filter(Objects::nonNull).collect(Collectors.toList());
+    if (CollectionUtils.isEmpty(taskNodeList)) {
+      log.info("retry pipeline has no executable node historyId={}", historyId);
+      return false;
+    }
+
+    //状态条件更新保证并发重试只有一个请求能重新打开历史
+    if (!pipelineHistoryRepository.reopenForRetry(historyId)) {
+      log.info("pipeline history already reopened historyId={}", historyId);
+      return false;
+    }
+    dispatchLogRepository.updateLogStatus(dispatchLog.getLogId(), ProcessStatus.RUNNING.getType());
+
+    List<String> retryNodeIds = retryNodes.stream().map(PipelineNodeBO::getNodeId)
+        .collect(Collectors.toList());
+    nodeRecordRepository.deleteRecordByHistoryAndNodeIds(historyId, retryNodeIds);
+
+    List<SubDispatchLogBO> subLogs = subDispatchLogRepository.getSubLogByLogId(
+        dispatchLog.getLogId());
+    Set<String> existNodeIds = subLogs.stream().map(SubDispatchLogBO::getExecuteId)
+        .collect(Collectors.toSet());
+    List<TaskNode> createLogNodes = new ArrayList<>();
+    taskNodeList.forEach(taskNode -> {
+      if (existNodeIds.contains(taskNode.getNodeId())) {
+        subDispatchLogRepository.updateLogStatus(dispatchLog.getLogId(), taskNode.getNodeId(),
+            ProcessStatus.RUNNING.getType());
+      } else {
+        createLogNodes.add(taskNode);
+      }
+    });
+    if (CollectionUtils.isNotEmpty(createLogNodes)) {
+      createSubTaskLog(createLogNodes, dispatchLog.getLogId());
+    }
+
+    PipelineTask pipelineTask = new PipelineTask();
+    pipelineTask.setPipelineId(pipeline.getPipelineId());
+    pipelineTask.setHistoryId(historyId);
+    pipelineTask.setLogId(dispatchLog.getLogId());
+    pipelineTask.addAll(taskNodeList);
+    try {
+      pipelineExecuteProxy.runTask(pipelineTask);
+    } catch (RuntimeException e) {
+      log.error("retry pipeline dispatch error historyId={}", historyId, e);
+      pipelineHistoryRepository.updateStatus(historyId, ProcessStatus.FAIL);
+      dispatchLogRepository.updateLogStatus(dispatchLog.getLogId(), ProcessStatus.FAIL.getType());
+      return false;
+    }
+    log.info("retry pipeline historyId={} pipelineId={} nodeCount={}", historyId,
+        pipeline.getPipelineId(), taskNodeList.size());
+    return true;
+  }
+
+  private boolean isRetryableStatus(Integer status) {
+    return Objects.equals(status, ProcessStatus.FAIL.getType())
+        || Objects.equals(status, ProcessStatus.TIMEOUT.getType());
+  }
+
+  private boolean isSuccessStatus(Integer status) {
+    return Objects.equals(status, ProcessStatus.SUCCESS.getType())
+        || Objects.equals(status, ProcessStatus.IGNORE_FAIL.getType());
+  }
+
   @Override
   public boolean resume(DispatchLogBO dispatchLog) {
     if (CollectionUtils.isEmpty(dispatchLog.getSourceIds())) {
@@ -288,19 +461,23 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineTask.setLogId(dispatchLog.getLogId());
     if (StringUtils.isBlank(dispatchLog.getSourceRecordId())) {
       String newHistoryId = uniqueIdService.getUniqueId();
-      saveHistory(pipeline, newHistoryId, null, resolveRunBranch(pipelineId, null),
-          pipeline.getServiceId());
+      saveHistory(pipeline, newHistoryId, null, resolveRunBranch(pipelineId, null, null),
+          pipeline.getServiceId(), null);
       dispatchLog.setSourceRecordId(newHistoryId);
     }
     String historyId = dispatchLog.getSourceRecordId();
     pipelineTask.setHistoryId(historyId);
     //重跑沿用原历史的运行分支，避免在流水线绑定变更后跑错分支
     PipelineHistoryBO resumeHistory = pipelineHistoryRepository.getPipelineHistory(historyId);
-    String resumeBranch = Objects.isNull(resumeHistory) ? resolveRunBranch(pipelineId, null)
+    String resumeBranch = Objects.isNull(resumeHistory) ? resolveRunBranch(pipelineId, null, null)
         : resumeHistory.getBranch();
     String resumeServiceId = Objects.nonNull(resumeHistory)
         && StringUtils.isNotBlank(resumeHistory.getServiceId())
         ? resumeHistory.getServiceId() : pipeline.getServiceId();
+    PipelineConfig resumeConfig = Objects.isNull(resumeHistory) ? null
+        : resumeHistory.getPipelineConfig();
+    Map<String, Object> resumeParamList = Objects.isNull(resumeConfig) ? null
+        : resumeConfig.getParamList();
 
     //过滤掉已经执行完成的任务；找不到任何子任务日志说明还没跑过节点，需要全量重跑
     List<SubDispatchLogBO> subLogs = subDispatchLogRepository.getSubLogByLogId(
@@ -314,7 +491,8 @@ public class PipelineDispatch implements IDispatchExecutor {
     //repository没有默认排序，重建时的节点顺序必须与首次调度一致
     List<TaskNode> taskNodeList = runNodes.stream()
         .sorted(Comparator.comparing(PipelineNodeBO::getSortOrder))
-        .map(node -> buildTaskNode(node, historyId, resumeServiceId, resumeBranch, null))
+        .map(node -> buildTaskNode(node, historyId, resumeServiceId, resumeBranch,
+            resumeParamList))
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
 

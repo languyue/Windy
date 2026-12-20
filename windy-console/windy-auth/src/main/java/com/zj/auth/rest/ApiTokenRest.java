@@ -1,6 +1,9 @@
 package com.zj.auth.rest;
 
 import com.zj.auth.service.ApiTokenService;
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.common.digest.DigestEvent;
 import com.zj.common.digest.Module;
 import com.zj.contract.interaction.auth.ApiTokenView;
@@ -39,6 +42,7 @@ public class ApiTokenRest {
 
     @PostMapping
     @DigestEvent(module = Module.AUTH, event = "auth.token.create")
+    @AuditOperation(category = AuditCategory.AUTH, action = "auth.token.create", targetType = "API_TOKEN", targetName = "#p0.tokenName", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<CreateApiTokenResult> createToken(
         @RequestBody CreateApiTokenRequest request) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, apiTokenService.createToken(request));
@@ -46,6 +50,7 @@ public class ApiTokenRest {
 
     @DeleteMapping("/{tokenId}")
     @DigestEvent(module = Module.AUTH, event = "auth.token.revoke")
+    @AuditOperation(category = AuditCategory.AUTH, action = "auth.token.revoke", targetType = "API_TOKEN", targetId = "#p0", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> revokeToken(@PathVariable("tokenId") String tokenId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, apiTokenService.revokeToken(tokenId));
     }

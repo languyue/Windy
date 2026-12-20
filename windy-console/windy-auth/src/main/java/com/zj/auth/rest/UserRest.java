@@ -1,13 +1,19 @@
 package com.zj.auth.rest;
 
 import com.zj.auth.entity.UpdatePassword;
+import com.zj.auth.service.PasswordResetRequestService;
+import com.zj.auth.service.ReauthService;
 import com.zj.auth.service.UserService;
 import com.zj.common.digest.DigestEvent;
 import com.zj.common.digest.Module;
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.interaction.auth.ForgotPasswordRequest;
+import com.zj.contract.interaction.auth.ForgotPasswordResult;
 import com.zj.contract.interaction.auth.LoginRequest;
 import com.zj.contract.interaction.auth.LoginResult;
+import com.zj.contract.interaction.auth.MfaLoginRequest;
+import com.zj.contract.interaction.auth.RefreshTokenRequest;
 import com.zj.contract.interaction.auth.ResetPasswordResult;
 import com.zj.contract.interaction.auth.UserView;
 import com.zj.contract.support.exception.ErrorCode;
@@ -32,8 +38,15 @@ public class UserRest {
 
     private final UserService userService;
 
-    public UserRest(UserService userService) {
+    private final PasswordResetRequestService passwordResetRequestService;
+
+    private final ReauthService reauthService;
+
+    public UserRest(UserService userService, PasswordResetRequestService passwordResetRequestService,
+        ReauthService reauthService) {
         this.userService = userService;
+        this.passwordResetRequestService = passwordResetRequestService;
+        this.reauthService = reauthService;
     }
 
     @PostMapping("/user/login")
@@ -42,21 +55,42 @@ public class UserRest {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.login(loginRequest));
     }
 
+    @PostMapping("/user/login/mfa")
+    public ResponseMeta<LoginResult> loginWithMfa(@RequestBody MfaLoginRequest request) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.loginWithMfa(request));
+    }
+
+    @PostMapping("/user/token/refresh")
+    public ResponseMeta<LoginResult> refreshToken(@RequestBody RefreshTokenRequest request) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS,
+            userService.refreshToken(request == null ? null : request.getRefreshToken()));
+    }
+
+    @PostMapping("/user/password/forgot")
+    public ResponseMeta<ForgotPasswordResult> forgotPassword(
+        @RequestBody ForgotPasswordRequest request) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS,
+            passwordResetRequestService.forgotPassword(request));
+    }
+
     @PostMapping("/users")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> createUser(@RequestBody UserBO userBO) {
+        reauthService.requireReauth();
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.createUser(userBO));
     }
 
     @PutMapping("/users/{userId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> updateUser(@PathVariable("userId") String userId, @RequestBody UserBO userBO) {
+        reauthService.requireReauth();
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.updateUser(userId, userBO));
     }
 
     @PutMapping("/users/{userId}/reset")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<ResetPasswordResult> resetPassword(@PathVariable("userId") String userId) {
+        reauthService.requireReauth();
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.resetPassword(userId));
     }
 
@@ -66,9 +100,17 @@ public class UserRest {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.updatePassword(userId, updatePassword));
     }
 
+    @PutMapping("/users/{userId}/unlock")
+    @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    public ResponseMeta<Boolean> unlockAccount(@PathVariable("userId") String userId) {
+        reauthService.requireReauth();
+        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.unlockAccount(userId));
+    }
+
     @DeleteMapping("/users/{userId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> deleteUser(@PathVariable("userId") String userId) {
+        reauthService.requireReauth();
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.deleteUser(userId));
     }
 

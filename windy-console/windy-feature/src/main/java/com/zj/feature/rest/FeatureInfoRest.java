@@ -1,5 +1,10 @@
 package com.zj.feature.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditIgnore;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -29,6 +34,7 @@ import java.util.List;
 
 @RequestMapping("/v1/devops")
 @RestController
+@AuditOperation(category = AuditCategory.FEATURE, action = "feature.info", targetType = "FEATURE")
 public class FeatureInfoRest {
 
     private final FeatureService featureService;
@@ -63,6 +69,7 @@ public class FeatureInfoRest {
 
     @DeleteMapping("/feature/{featureId}")
     @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteFeature(@PathVariable("featureId") String featureId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, featureService.deleteByFeatureId(featureId));
     }
@@ -75,6 +82,7 @@ public class FeatureInfoRest {
 
     @DeleteMapping("/delete/features")
     @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH)
     public ResponseMeta<Boolean> batchDeleteFeature(@RequestBody BatchDeleteDto batchDeleteDTO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, featureService.batchDeleteByFeatureId(batchDeleteDTO));
     }
@@ -96,12 +104,14 @@ public class FeatureInfoRest {
 
     @PostMapping("/feature/start/{featureId}")
     @RequiresPermission(PermissionPoint.FEATURE_EXECUTE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<String> startFeatureTask(@PathVariable("featureId") String featureId) {
         return new ResponseMeta(ErrorCode.SUCCESS, featureService.executeFeature(featureId));
     }
 
     @PostMapping("/feature/tag/filter")
     @RequiresPermission(PermissionPoint.FEATURE_READ)
+    @AuditIgnore
     public ResponseMeta<List<FeatureNodeDto>> getFeaturesByTag(@Valid @RequestBody TagFilterDto tagFilterDTO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, featureService.filterFeaturesByTag(tagFilterDTO));
     }

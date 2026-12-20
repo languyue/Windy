@@ -26,4 +26,17 @@ public class Constants {
     public static final String USER_QUERY_URL = "/v1/devops/user";
     public static final String USER_RESOURCES_URL = "/v1/devops/user/resources";
     public static final String GROUP_USER_TREE_URL = "/v1/devops/group/user/tree";
+    public static final String USER_SESSIONS_URL = "/v1/devops/user/sessions";
+    public static final String AUDIT_API_PREFIX = "/v1/devops/audit";
+    public static final String USER_LOGIN_MFA_URL = "/v1/devops/user/login/mfa";
+    public static final String USER_FORGOT_PASSWORD_URL = "/v1/devops/user/password/forgot";
+    public static final String USER_TOKEN_REFRESH_URL = "/v1/devops/user/token/refresh";
+    public static final String USER_MFA_API_PREFIX = "/v1/devops/user/mfa";
+    public static final String PASSWORD_RESET_REQUEST_API_PREFIX = "/v1/devops/password-reset-requests";
+    public static final String ADMIN_USER_SESSIONS_URL = "/v1/devops/users/*/sessions";
+    public static final String ADMIN_USER_SESSIONS_PATTERN = "/v1/devops/users/*/sessions/**";
+    public static final String REAUTH_PASSWORD_HEADER = "X-Reauth-Password";
+    public static final String ENVIRONMENT_API_PREFIX = "/v1/devops/environments";
+    public static final String ENVIRONMENT_DEPLOY_CALLBACK_URL = "/v1/devops/environments/deploy-callback";
+    public static final String PIPELINE_FINISHED_URL = "/v1/devops/pipeline/finished";
 }

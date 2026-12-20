@@ -28,5 +28,9 @@ public enum ExecuteType {
   /**
    * 合并代码到master
    * */
-  MERGE
+  MERGE,
+  /**
+   * 上传构建产物为制品
+   * */
+  ARTIFACT
 }

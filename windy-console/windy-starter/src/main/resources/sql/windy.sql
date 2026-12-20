@@ -356,26 +356,166 @@ CREATE TABLE `environment` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `env_id` varchar(64) NOT NULL COMMENT '环境Id',
   `env_name` varchar(50) NOT NULL COMMENT '环境名称',
-  `env_status` int(11) DEFAULT NULL COMMENT '环境状态 1 正常 2 暂停 3 已删除',
-  `env_type` int(11) NOT NULL DEFAULT '1' COMMENT '1 ssh 2 k8s 3 docker',
-  `env_params` text COMMENT '环境相关配置',
+  `env_code` varchar(64) NOT NULL COMMENT '环境编码',
+  `env_category` int(11) NOT NULL DEFAULT '1' COMMENT '环境类别 1 统一环境 2 项目环境',
+  `env_level` int(11) DEFAULT NULL COMMENT '环境级别 1 开发 2 测试 3 预发 4 生产 9 自定义',
+  `env_type` int(11) NOT NULL DEFAULT '2' COMMENT '部署类型 1 ssh 2 k8s',
+  `env_status` int(11) NOT NULL DEFAULT '2' COMMENT '环境状态 1 创建中 2 可用 3 停用 4 创建失败 5 已归档',
+  `health_status` int(11) NOT NULL DEFAULT '0' COMMENT '健康状态 0 未检测 1 正常 2 检测失败',
+  `last_check_at` bigint(20) DEFAULT NULL COMMENT '最近检测时间',
+  `last_check_msg` varchar(500) DEFAULT NULL COMMENT '最近检测信息',
+  `env_params` text COMMENT '环境连接参数',
+  `registry_list` text COMMENT '注册中心列表',
+  `baseline_env_id` varchar(64) DEFAULT NULL COMMENT '基线统一环境Id',
+  `fallback_mode` int(11) NOT NULL DEFAULT '0' COMMENT '兜底模式 0 未启用 1 K8S_SERVICE 2 REGISTRY_NAMESPACE',
+  `expire_at` bigint(20) DEFAULT NULL COMMENT '到期时间',
+  `entry_url` varchar(500) DEFAULT NULL COMMENT '项目环境入口地址',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `owner_id` varchar(64) DEFAULT NULL COMMENT '负责人Id',
+  `creator_id` varchar(64) DEFAULT NULL COMMENT '创建人Id',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_env_name` (`env_name`)
-) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4;
+  UNIQUE KEY `uk_env_id` (`env_id`),
+  UNIQUE KEY `uk_env_code` (`env_code`),
+  KEY `idx_env_category_status` (`env_category`,`env_status`),
+  KEY `idx_env_baseline` (`baseline_env_id`),
+  KEY `idx_env_owner` (`owner_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `environment`
+-- Table structure for table `environment_app`
 --
 
-LOCK TABLES `environment` WRITE;
-/*!40000 ALTER TABLE `environment` DISABLE KEYS */;
-INSERT INTO `environment` VALUES
-(1926190972312612865,'50ec1db3137d43b49fc7a1f3b447475f','本地演示环境-测试时请切换真实IP',1,1,'{\"sshIp\":\"192.168.1.7\",\"sshPort\":\"22\",\"user\":\"guyuelan\",\"password\":\"zj137899\",\"remotePath\":\"/opt/windy\"}',1748074689352,1748074721973);
-/*!40000 ALTER TABLE `environment` ENABLE KEYS */;
-UNLOCK TABLES;
+DROP TABLE IF EXISTS `environment_app`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `environment_app` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `env_id` varchar(64) NOT NULL COMMENT '环境Id',
+  `service_id` varchar(64) NOT NULL COMMENT '服务Id',
+  `service_name` varchar(100) DEFAULT NULL COMMENT '服务名称',
+  `version` varchar(100) DEFAULT NULL COMMENT '已部署版本',
+  `deploy_status` int(11) NOT NULL DEFAULT '0' COMMENT '部署状态 0 未部署 1 部署中 2 部署成功 3 部署失败',
+  `deploy_time` bigint(20) DEFAULT NULL COMMENT '最近部署时间',
+  `local_instance_count` int(11) DEFAULT '0' COMMENT '环境内实例数',
+  `fallback_instance_count` int(11) DEFAULT '0' COMMENT '兜底实例数',
+  `message` varchar(500) DEFAULT NULL COMMENT '兜底视图同步信息',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_env_service` (`env_id`,`service_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `environment_deploy_record`
+--
+
+DROP TABLE IF EXISTS `environment_deploy_record`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `environment_deploy_record` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `record_id` varchar(64) NOT NULL COMMENT '部署记录Id',
+  `env_id` varchar(64) NOT NULL COMMENT '环境Id',
+  `service_id` varchar(64) NOT NULL COMMENT '服务Id',
+  `service_name` varchar(100) DEFAULT NULL COMMENT '服务名称',
+  `version` varchar(100) DEFAULT NULL COMMENT '版本',
+  `port` int(11) DEFAULT NULL COMMENT '分配的端口',
+  `status` int(11) NOT NULL DEFAULT '0' COMMENT '部署状态 0 部署中 1 部署成功 2 部署失败',
+  `message` varchar(500) DEFAULT NULL COMMENT '部署信息',
+  `deploy_time` bigint(20) DEFAULT NULL COMMENT '部署时间',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_record_id` (`record_id`),
+  KEY `idx_env_deploy_env` (`env_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `environment_member`
+--
+
+DROP TABLE IF EXISTS `environment_member`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `environment_member` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `env_id` varchar(64) NOT NULL COMMENT '环境Id',
+  `user_id` varchar(64) NOT NULL COMMENT '成员用户Id',
+  `role` varchar(16) NOT NULL DEFAULT 'MEMBER' COMMENT '成员角色 OWNER/MEMBER',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_env_user` (`env_id`,`user_id`),
+  KEY `idx_env_member_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `environment_port`
+--
+
+DROP TABLE IF EXISTS `environment_port`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `environment_port` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `env_id` varchar(64) NOT NULL COMMENT '环境Id',
+  `service_id` varchar(64) NOT NULL COMMENT '服务Id',
+  `port` int(11) NOT NULL COMMENT '分配端口',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_env_port_service` (`env_id`,`service_id`),
+  UNIQUE KEY `uk_env_port` (`env_id`,`port`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `environment_renew_log`
+--
+
+DROP TABLE IF EXISTS `environment_renew_log`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `environment_renew_log` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `env_id` varchar(64) NOT NULL COMMENT '环境Id',
+  `old_expire_at` bigint(20) DEFAULT NULL COMMENT '原到期时间',
+  `new_expire_at` bigint(20) DEFAULT NULL COMMENT '新到期时间',
+  `reason` varchar(200) NOT NULL COMMENT '续期原因',
+  `operator_id` varchar(64) DEFAULT NULL COMMENT '操作人Id',
+  `operator_name` varchar(100) DEFAULT NULL COMMENT '操作人名称',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_env_renew_env` (`env_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `environment_variable`
+--
+
+DROP TABLE IF EXISTS `environment_variable`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `environment_variable` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `variable_id` varchar(64) NOT NULL COMMENT '变量Id',
+  `env_id` varchar(64) NOT NULL COMMENT '环境Id',
+  `var_key` varchar(100) NOT NULL COMMENT '变量名',
+  `var_value` text COMMENT '变量值',
+  `is_secret` int(11) NOT NULL DEFAULT '0' COMMENT '是否敏感 0 否 1 是',
+  `description` varchar(200) DEFAULT NULL COMMENT '变量描述',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_variable_id` (`variable_id`),
+  UNIQUE KEY `uk_env_var_key` (`env_id`,`var_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `execute_point`
@@ -852,7 +992,8 @@ INSERT INTO `node_bind` VALUES
 (3,'3dcd3dc023234abc8892001426d1d3ec','部署','admin','代码部署',1692540643877,1692540643877),
 (4,'ce78243933964da78c09c9122c043053','用例任务','admin','用例任务测试',1692540667088,1692540667088),
 (5,'5851a43339974fa6b9100c7509502a21','人工卡点','admin','人工卡点',1692540686733,1692540686733),
-(6,'3884dbd25e974a508554bf575648fa92','合并代码','admin','合并代码',1692540711592,1692540711592);
+(6,'3884dbd25e974a508554bf575648fa92','合并代码','admin','合并代码',1692540711592,1692540711592),
+(7,'7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68','制品上传','admin','将构建产物上传为制品',1766112000000,1766112000000);
 /*!40000 ALTER TABLE `node_bind` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1030,7 +1171,8 @@ INSERT INTO `pipeline_action` VALUES
 (3,'24a60706af63443e9721b8653b67fb3a','环境部署','3dcd3dc023234abc8892001426d1d3ec',NULL,'[{\"description\":\"环境Id\",\"name\":\"envId\",\"type\":\"select\",\"value\":\"\"}]',NULL,'[]','当前节点支持将构建好的代码部署到指定的环境，这里说的环境是在系统的环境管理中添加，流水线部署的环境可在流水线中自定义配置。','DEPLOY',1692540178899,1692540178899,NULL,NULL,NULL),
 (4,'08fd64be475c49c89daf872a540fe99e','功能测试','ce78243933964da78c09c9122c043053',NULL,'[{\"description\":\"选择任务\",\"name\":\"taskId\",\"type\":\"select\",\"value\":\"\"}]',NULL,'[{\"compareKey\":\"percent\",\"description\":\"执行成功率\",\"operator\":\">=\",\"showCompare\":true,\"value\":\"90\",\"valueType\":\"Integer\"}]','当前节点用于服务功能测试，具体的功能用例在Windy系统的“用例管理”功能中实现。测试任务在流水线中配置选择，成功率是指测试任务的成功百分比只有在测试任务达到设置值之后当前节点运行才算成功。','TEST',1692540382487,1692540382487,NULL,NULL,NULL),
 (5,'89de9bdb09a647d2b43c8c386e12d413','审批','5851a43339974fa6b9100c7509502a21',NULL,'[{\"description\":\"审批最大等待时长(秒)\",\"name\":\"maxWait\",\"value\":\"604800\"}]',NULL,'[]','这个节点用于线上发布功能，针对线上代码共在相关功能测试完成之后，由审核人员确认是否发布，这个功能是可选项。','APPROVAL',1692540478118,1692540478118,NULL,NULL,NULL),
-(6,'34dabe9de45543fdafd3031875c4d4ca','合入主干','3884dbd25e974a508554bf575648fa92',NULL,'[{\"description\":\"是否删除分支\",\"name\":\"deleteBranch\",\"value\":\"false\"}]',NULL,'[]','当前节点用于线上发布，线上发布流水线功能测试和审批都完成就可以将对应的分支合并到master节点中。','MERGE',1692540555777,1692540555777,NULL,NULL,NULL);
+(6,'34dabe9de45543fdafd3031875c4d4ca','合入主干','3884dbd25e974a508554bf575648fa92',NULL,'[{\"description\":\"是否删除分支\",\"name\":\"deleteBranch\",\"value\":\"false\"}]',NULL,'[]','当前节点用于线上发布，线上发布流水线功能测试和审批都完成就可以将对应的分支合并到master节点中。','MERGE',1692540555777,1692540555777,NULL,NULL,NULL),
+(7,'5f8e2a1c9d3b4e6f8a1c3e5d7b9f2a4c','制品上传','7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68',NULL,'[]',NULL,'[]','将构建节点产生的构建产物直接上传为制品，需位于构建节点之后','ARTIFACT',1766112000000,1766112000000,NULL,NULL,NULL);
 /*!40000 ALTER TABLE `pipeline_action` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1327,7 +1469,9 @@ INSERT INTO `resource` VALUES
 (20,'2143e3e0ea3b4ca8a1363705e76afbbd','流水线管理-菜单',NULL,NULL,'m10017',0,NULL,1729490066505,1729490066505,'GET',2),
 (21,'de6fc3b200e146b298afcff2c3e37da5','测试管理-菜单',NULL,NULL,'m10018',0,NULL,1729490084762,1729490084762,'GET',2),
 (22,'2604a737963942f6aef116217f7f2e89','系统管理-菜单',NULL,NULL,'m10019',0,NULL,1729490107995,1729490107995,'GET',2),
-(23,'7686bfb566964a2b93b1c076f825cca6','发布审批-按钮',NULL,0,'m10020',0,NULL,1729747055432,1734490153951,'GET',2);
+(23,'7686bfb566964a2b93b1c076f825cca6','发布审批-按钮',NULL,0,'m10020',0,NULL,1729747055432,1734490153951,'GET',2),
+(24,'9b8f6be42458c130ce6ecc6691305a3e','系统审计-菜单',NULL,NULL,'m10021',0,NULL,1766112000000,1766112000000,'GET',2),
+(25,'perm:df76e87fe9ac561770cf9d3146cb6034','系统审计-查看',NULL,12,'audit:read',1,NULL,1766112000000,1766112000000,'*',1);
 /*!40000 ALTER TABLE `resource` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1435,6 +1579,7 @@ INSERT INTO `role_resource` VALUES
 ('602a55cc3cad46119ecf1cc2b3711e1d','7ba4833884d54607b2af7267ef09984e'),
 ('661134052c5940bfa7352631d111a2b0','98322792c9f84e199b75d34ab0b4a92e'),
 ('7686bfb566964a2b93b1c076f825cca6','6f1b9ec0df86416186b8c0bf2732b8f0'),
+('9b8f6be42458c130ce6ecc6691305a3e','fa16a5f788784e25a280fb6adadfc831'),
 ('a2d2cb4268b9464e927ee5dde0f5f6a1','ea7de5d96d2e4e4992b98baef75d4238'),
 ('afcda114c6a74bd0af2d4689bc3e291c','fa16a5f788784e25a280fb6adadfc831'),
 ('b154bfe0d1794d45995b43f64736ebeb','ea7de5d96d2e4e4992b98baef75d4238'),
@@ -1443,7 +1588,8 @@ INSERT INTO `role_resource` VALUES
 ('dd93e97155474881acfdcd85e1e82a1d','fa16a5f788784e25a280fb6adadfc831'),
 ('ddf1ebba0d8d47adb854316a6fd734da','7ba4833884d54607b2af7267ef09984e'),
 ('de6fc3b200e146b298afcff2c3e37da5','7ba4833884d54607b2af7267ef09984e'),
-('f56084e422ad47bd9ec6db947d0103b8','fa16a5f788784e25a280fb6adadfc831');
+('f56084e422ad47bd9ec6db947d0103b8','fa16a5f788784e25a280fb6adadfc831'),
+('perm:df76e87fe9ac561770cf9d3146cb6034','fa16a5f788784e25a280fb6adadfc831');
 /*!40000 ALTER TABLE `role_resource` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1788,6 +1934,14 @@ CREATE TABLE `user` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
   `group_id` varchar(64) DEFAULT NULL COMMENT '群组ID',
+  `password_update_time` bigint(20) DEFAULT NULL COMMENT '密码最后修改时间',
+  `last_login_time` bigint(20) DEFAULT NULL COMMENT '最后登录时间',
+  `last_login_ip` varchar(64) DEFAULT NULL COMMENT '最后登录IP',
+  `lock_until` bigint(20) DEFAULT NULL COMMENT '账号锁定截止时间',
+  `password_expire_time` bigint(20) DEFAULT NULL COMMENT '临时密码过期时间',
+  `mfa_enabled` tinyint(4) NOT NULL DEFAULT '0' COMMENT '是否启用MFA 1 是 0 否',
+  `mfa_secret` varchar(128) DEFAULT NULL COMMENT 'MFA TOTP 密钥',
+  `mfa_last_used_step` bigint(20) DEFAULT NULL COMMENT 'MFA 最近使用的时间步',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_id` (`user_id`),
   UNIQUE KEY `uk_user_name` (`user_name`)
@@ -1801,7 +1955,7 @@ CREATE TABLE `user` (
 LOCK TABLES `user` WRITE;
 /*!40000 ALTER TABLE `user` DISABLE KEYS */;
 INSERT INTO `user` VALUES
-(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8');
+(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8',1734488863245,NULL,NULL,NULL,NULL,0,NULL,NULL);
 /*!40000 ALTER TABLE `user` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -2013,13 +2167,19 @@ CREATE TABLE `pipeline_artifact` (
   `pipeline_id` varchar(64) DEFAULT NULL COMMENT '来源流水线ID',
   `pipeline_name` varchar(128) DEFAULT NULL COMMENT '来源流水线名称',
   `history_id` varchar(64) DEFAULT NULL COMMENT '来源执行记录ID',
+  `change_id` varchar(64) DEFAULT NULL COMMENT '来源变更ID',
+  `change_name` varchar(256) DEFAULT NULL COMMENT '变更名称快照',
+  `relation_type` varchar(32) DEFAULT NULL COMMENT '关联需求类型',
+  `relation_id` varchar(64) DEFAULT NULL COMMENT '关联需求/缺陷ID',
+  `relation_name` varchar(256) DEFAULT NULL COMMENT '关联需求/缺陷名称快照',
   `status` int(2) NOT NULL DEFAULT '1' COMMENT '状态 1可用 2构建中 3构建失败 4已废弃',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_artifact_id` (`artifact_id`),
   KEY `idx_artifact_service` (`service_id`,`type`,`status`),
-  KEY `idx_artifact_history` (`history_id`)
+  KEY `idx_artifact_history` (`history_id`),
+  KEY `idx_artifact_change` (`change_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='不可变制品';
 
 --
@@ -2048,6 +2208,82 @@ CREATE TABLE `pipeline_deployment` (
   KEY `idx_deployment_service_stage` (`service_id`,`stage`),
   KEY `idx_deployment_artifact` (`artifact_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='环境部署记录';
+
+--
+-- Table structure for table `audit_log`
+-- 系统审计日志：登录、管理操作、授权变更的统一事件记录，写 owner 是 console
+--
+
+DROP TABLE IF EXISTS `audit_log`;
+CREATE TABLE `audit_log` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `event_id` varchar(64) NOT NULL COMMENT '事件唯一标识',
+  `trace_id` varchar(64) DEFAULT NULL COMMENT '链路追踪ID',
+  `category` varchar(32) NOT NULL COMMENT '事件类别 AUTH/ADMIN/AUTHORIZATION/SYSTEM',
+  `action` varchar(64) NOT NULL COMMENT '事件动作',
+  `outcome` varchar(16) NOT NULL COMMENT '结果 SUCCESS/FAILURE/DENIED',
+  `risk_level` varchar(16) NOT NULL COMMENT '风险级别 LOW/MEDIUM/HIGH',
+  `actor_id` varchar(64) DEFAULT NULL COMMENT '操作人ID',
+  `actor_name` varchar(255) DEFAULT NULL COMMENT '操作人名称',
+  `actor_type` varchar(16) DEFAULT NULL COMMENT '操作人类型 USER/API_TOKEN/ANONYMOUS/SYSTEM',
+  `client_ip` varchar(64) DEFAULT NULL COMMENT '客户端IP',
+  `user_agent` varchar(512) DEFAULT NULL COMMENT '客户端User-Agent',
+  `request_method` varchar(16) DEFAULT NULL COMMENT 'HTTP方法',
+  `request_uri` varchar(512) DEFAULT NULL COMMENT '请求URI',
+  `target_type` varchar(64) DEFAULT NULL COMMENT '操作对象类型',
+  `target_id` varchar(128) DEFAULT NULL COMMENT '操作对象ID',
+  `target_name` varchar(255) DEFAULT NULL COMMENT '操作对象名称',
+  `error_code` varchar(64) DEFAULT NULL COMMENT '错误码',
+  `error_message` varchar(1024) DEFAULT NULL COMMENT '错误信息',
+  `detail` text COMMENT '事件详情(脱敏JSON)',
+  `duration_ms` bigint(20) DEFAULT NULL COMMENT '耗时毫秒',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间戳(毫秒)',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_audit_event_id` (`event_id`),
+  KEY `idx_audit_create_time` (`create_time`),
+  KEY `idx_audit_actor` (`actor_id`,`create_time`),
+  KEY `idx_audit_category_action` (`category`,`action`),
+  KEY `idx_audit_outcome` (`outcome`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统审计日志';
+
+--
+-- Table structure for table `user_password_history`
+-- 用户历史密码摘要：禁止复用最近若干次密码，写 owner 是 console
+--
+
+DROP TABLE IF EXISTS `user_password_history`;
+CREATE TABLE `user_password_history` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `user_id` varchar(64) NOT NULL COMMENT '用户ID',
+  `password_hash` varchar(255) NOT NULL COMMENT '历史密码BCrypt摘要',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间戳(毫秒)',
+  PRIMARY KEY (`id`),
+  KEY `idx_pwd_history_user_time` (`user_id`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户历史密码';
+
+--
+-- Table structure for table `password_reset_request`
+-- 忘记密码找回申请：公开接口只登记待处理申请，管理员核实后重置临时密码
+--
+
+DROP TABLE IF EXISTS `password_reset_request`;
+CREATE TABLE `password_reset_request` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `request_id` varchar(64) NOT NULL COMMENT '申请ID',
+  `user_id` varchar(64) NOT NULL COMMENT '申请用户ID',
+  `user_name` varchar(255) NOT NULL COMMENT '申请用户名',
+  `status` tinyint(4) NOT NULL DEFAULT '0' COMMENT '处理状态 0 待处理 1 已完成 2 已取消',
+  `request_ip` varchar(64) DEFAULT NULL COMMENT '申请来源IP',
+  `handle_by` varchar(64) DEFAULT NULL COMMENT '处理人ID',
+  `handle_by_name` varchar(255) DEFAULT NULL COMMENT '处理人昵称',
+  `remark` varchar(512) DEFAULT NULL COMMENT '处理备注',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间戳(毫秒)',
+  `update_time` bigint(20) NOT NULL COMMENT '更新时间戳(毫秒)',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_request_id` (`request_id`),
+  KEY `idx_request_user_id` (`user_id`),
+  KEY `idx_request_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='忘记密码找回申请';
 
 --
 -- Dumping routines for database 'windy'

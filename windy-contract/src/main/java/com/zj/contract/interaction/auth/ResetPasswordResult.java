@@ -17,4 +17,13 @@ import lombok.NoArgsConstructor;
 public class ResetPasswordResult {
 
   private String temporaryPassword;
+
+  /**
+   * 临时密码过期时间戳（毫秒），为空表示不限期
+   */
+  private Long expireTime;
+
+  public ResetPasswordResult(String temporaryPassword) {
+    this(temporaryPassword, null);
+  }
 }

@@ -1,5 +1,9 @@
 package com.zj.demand.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.digest.DigestEvent;
 import com.zj.common.digest.Module;
 import com.zj.common.permission.PermissionPoint;
@@ -29,6 +33,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/v1/devops")
+@AuditOperation(category = AuditCategory.WORKITEM, action = "workitem.bug", targetType = "BUG")
 public class BugRest {
     private final BugService bugService;
 
@@ -90,6 +95,7 @@ public class BugRest {
 
     @DeleteMapping("/bugs/{bugId}")
     @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @AuditOperation(category = AuditCategory.WORKITEM, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteBug(@PathVariable("bugId") String bugId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, bugService.deleteBug(bugId));
     }

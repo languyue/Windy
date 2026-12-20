@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -99,6 +100,15 @@ public class NodeRecordRepository extends ServiceImpl<NodeRecordMapper, NodeReco
     update(nodeRecord,
         Wrappers.lambdaUpdate(NodeRecord.class).eq(NodeRecord::getHistoryId, historyId)
             .eq(NodeRecord::getStatus, ProcessStatus.RUNNING.getType()));
+  }
+
+  @Override
+  public boolean deleteRecordByHistoryAndNodeIds(String historyId, List<String> nodeIds) {
+    if (StringUtils.isBlank(historyId) || CollectionUtils.isEmpty(nodeIds)) {
+      return false;
+    }
+    return remove(Wrappers.lambdaQuery(NodeRecord.class).eq(NodeRecord::getHistoryId, historyId)
+        .in(NodeRecord::getNodeId, nodeIds));
   }
 
   @Override

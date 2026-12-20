@@ -1,5 +1,9 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.support.exception.ErrorCode;
@@ -26,6 +30,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/v1/devops/pipeline")
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.node", targetType = "NODE_BIND")
 public class NodeBindRest {
 
   private final NodeBindService service;
@@ -54,6 +59,7 @@ public class NodeBindRest {
 
   @DeleteMapping("/node/{nodeId}")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deleteNode(@PathVariable("nodeId") String nodeId) {
     return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, service.deleteNode(nodeId));
   }

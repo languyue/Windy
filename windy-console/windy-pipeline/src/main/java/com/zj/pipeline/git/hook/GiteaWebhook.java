@@ -1,6 +1,8 @@
 package com.zj.pipeline.git.hook;
 
 import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.repository.pipeline.IBindBranchQueryRepository;
 import com.zj.domain.repository.pipeline.ISystemConfigQueryRepository;
@@ -39,12 +41,14 @@ public class GiteaWebhook extends AbstractWebhook {
 
   @Override
   public GitPushResultVo analyzeData(String data, HttpServletRequest request) {
-    log.info("get notify hook param={}", data);
-    if(!checkSecret(request)){
-      log.info("check gitea secret error");
-      return null;
+    if (!checkSecret(data, request)) {
+      log.warn("gitea webhook secret verification failed");
+      throw new ApiException(ErrorCode.WEBHOOK_SIGNATURE_INVALID);
     }
     GiteaHookVo giteaHookVo = ContractJson.read(data, GiteaHookVo.class);
+    if (Objects.isNull(giteaHookVo) || Objects.isNull(giteaHookVo.getRepository())) {
+      return null;
+    }
     String name = giteaHookVo.getRepository().getName();
     String branch = getBranchFromHookData(giteaHookVo.getRef());
     log.info("get repository name={} branch name={}", name, branch);
@@ -52,9 +56,9 @@ public class GiteaWebhook extends AbstractWebhook {
             .eventType(GitEventType.PUSH.getType()).build();
   }
 
-  private boolean checkSecret(HttpServletRequest request) {
-    String giteaToken = request.getHeader("X-Gitea-Token");
+  private boolean checkSecret(String data, HttpServletRequest request) {
     GitAccessInfo gitAccessInfo = getGitAccessInfo();
-    return Objects.equals(giteaToken, gitAccessInfo.getPushSecret());
+    String secret = Objects.isNull(gitAccessInfo) ? null : gitAccessInfo.getPushSecret();
+    return WebhookSignatureVerifier.verifyGitea(data, request, secret);
   }
 }

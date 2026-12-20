@@ -51,6 +51,13 @@ public interface IPipelineHistoryCommandRepository extends IPipelineHistoryQuery
   boolean updateArtifact(String historyId, String artifactId, String artifactVersion,
       String artifactType, String artifactDigest);
 
+  /**
+  * 将失败/超时的流水线历史重新置为运行中，并清空结束时间与耗时
+  * @param historyId 历史ID
+  * @return 本次是否成功打开历史
+  */
+  boolean reopenForRetry(String historyId);
+
   boolean deleteByHistoryId(String historyId);
 
   boolean deleteByPipelineId(String pipelineId);

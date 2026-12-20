@@ -31,6 +31,13 @@ public class FeatureHistoryService {
     return masterCommand.deleteFeatureHistory(historyId);
   }
 
+  public boolean batchDeleteHistories(List<String> historyIds) {
+    if (historyIds == null || historyIds.isEmpty()) {
+      return true;
+    }
+    return masterCommand.deleteFeatureHistories(historyIds);
+  }
+
   public List<FeatureHistoryBO> getHistories(String taskId) {
     return featureHistoryRepository.getHistoriesByTaskRecordId(taskId);
   }

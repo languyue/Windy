@@ -52,6 +52,7 @@ public class ScriptExecuteStrategyTest {
     FeatureResponse response = strategy.execute(point(SUM_SCRIPT), context).get(0);
 
     assertNotNull(response.getExecuteDetailVo());
+    assertNotNull(response.getStartTime(), "脚本组件应记录开始执行时间");
     assertTrue(Boolean.TRUE.equals(response.getExecuteDetailVo().responseStatus()),
         "脚本应执行成功，错误=" + response.getExecuteDetailVo().getResponseDetailVo().getErrorMessage());
     assertEquals(2, ((Number) context.get("sum")).intValue());

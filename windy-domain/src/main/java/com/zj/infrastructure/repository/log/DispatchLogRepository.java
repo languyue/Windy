@@ -98,6 +98,17 @@ public class DispatchLogRepository extends ServiceImpl<DispatchLogMapper, Dispat
     return convertDispatchLogBO(dispatchLog);
   }
 
+  @Override
+  public DispatchLogBO getDispatchLogBySourceRecordId(String sourceRecordId) {
+    if (StringUtils.isBlank(sourceRecordId)) {
+      return null;
+    }
+    DispatchLog dispatchLog = getOne(Wrappers.lambdaQuery(DispatchLog.class)
+        .eq(DispatchLog::getSourceRecordId, sourceRecordId)
+        .orderByDesc(DispatchLog::getCreateTime).last("limit 1"));
+    return convertDispatchLogBO(dispatchLog);
+  }
+
   private DispatchLogBO convertDispatchLogBO(DispatchLog dispatchLog) {
     if (Objects.isNull(dispatchLog)) {
       return null;

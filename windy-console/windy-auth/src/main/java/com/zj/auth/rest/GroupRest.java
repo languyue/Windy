@@ -1,6 +1,8 @@
 package com.zj.auth.rest;
 
 
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
 import com.zj.auth.entity.GroupTree;
 import com.zj.auth.entity.GroupUserTree;
 import com.zj.auth.service.GroupService;
@@ -43,18 +45,21 @@ public class GroupRest {
 
     @PostMapping("/groups")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "group.create", targetType = "GROUP", targetName = "#p0.groupName", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> createGroup(@RequestBody GroupBO groupBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.createGroup(groupBO));
     }
 
     @PutMapping("/groups/{groupId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "group.update", targetType = "GROUP", targetId = "#p0", targetName = "#p1.groupName", riskLevel = AuditRiskLevel.MEDIUM)
     public ResponseMeta<Boolean> updateGroup(@PathVariable("groupId") String groupId, @RequestBody GroupBO groupBO) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.updateGroup(groupId, groupBO));
     }
 
     @DeleteMapping("/groups/{groupId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
+    @AuditOperation(action = "group.delete", targetType = "GROUP", targetId = "#p0", riskLevel = AuditRiskLevel.HIGH)
     public ResponseMeta<Boolean> deleteGroup(@PathVariable("groupId") String groupId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, groupService.deleteGroup(groupId));
     }

@@ -1,8 +1,11 @@
 package com.zj.infrastructure.repository.pipeline;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.zj.common.utils.OrikaUtil;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.PipelineDeploymentBO;
 import com.zj.domain.repository.pipeline.IPipelineDeploymentCommandRepository;
 import com.zj.infrastructure.entity.po.pipeline.PipelineDeployment;
@@ -42,6 +45,37 @@ public class PipelineDeploymentRepository extends
         .orderByDesc(PipelineDeployment::getDeployTime)
         .orderByDesc(PipelineDeployment::getId));
     return OrikaUtil.convertList(deployments, PipelineDeploymentBO.class);
+  }
+
+  @Override
+  public List<PipelineDeploymentBO> getDeploymentsByHistoryId(String historyId) {
+    List<PipelineDeployment> deployments = list(Wrappers.lambdaQuery(PipelineDeployment.class)
+        .eq(PipelineDeployment::getHistoryId, historyId)
+        .orderByDesc(PipelineDeployment::getDeployTime)
+        .orderByDesc(PipelineDeployment::getId));
+    return OrikaUtil.convertList(deployments, PipelineDeploymentBO.class);
+  }
+
+  @Override
+  public PipelineDeploymentBO getDeployment(String deploymentId) {
+    PipelineDeployment deployment = getOne(Wrappers.lambdaQuery(PipelineDeployment.class)
+        .eq(PipelineDeployment::getDeploymentId, deploymentId));
+    return Objects.isNull(deployment) ? null : OrikaUtil.convert(deployment, PipelineDeploymentBO.class);
+  }
+
+  @Override
+  public PageSize<PipelineDeploymentBO> pageDeployments(String serviceId, String stage, int page,
+      int size) {
+    IPage<PipelineDeployment> deploymentPage = page(new Page<>(page, size),
+        Wrappers.lambdaQuery(PipelineDeployment.class)
+            .eq(PipelineDeployment::getServiceId, serviceId)
+            .eq(StringUtils.isNotBlank(stage), PipelineDeployment::getStage, stage)
+            .orderByDesc(PipelineDeployment::getDeployTime)
+            .orderByDesc(PipelineDeployment::getId));
+    PageSize<PipelineDeploymentBO> pageSize = new PageSize<>();
+    pageSize.setTotal(deploymentPage.getTotal());
+    pageSize.setData(OrikaUtil.convertList(deploymentPage.getRecords(), PipelineDeploymentBO.class));
+    return pageSize;
   }
 
   @Override

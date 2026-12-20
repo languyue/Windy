@@ -7,6 +7,7 @@ import com.zj.domain.entity.bo.pipeline.ActionParam;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
 import com.zj.master.entity.vo.ActionDetail;
 import com.zj.contract.model.pipeline.node.ApprovalContext;
+import com.zj.contract.model.pipeline.node.ArtifactUploadContext;
 import com.zj.contract.model.pipeline.node.BuildCodeContext;
 import com.zj.contract.model.pipeline.ConfigDetail;
 import com.zj.contract.model.pipeline.node.DeployContext;
@@ -47,6 +48,7 @@ public class RequestContextBuilder {
         factoryMap.put(ExecuteType.APPROVAL.name(), RequestContextBuilder::buildApprovalContext);
         factoryMap.put(ExecuteType.BUILD.name(), RequestContextBuilder::buildCodeContext);
         factoryMap.put(ExecuteType.MERGE.name(), RequestContextBuilder::buildMergeContext);
+        factoryMap.put(ExecuteType.ARTIFACT.name(), RequestContextBuilder::buildArtifactContext);
     }
 
     public static RequestContext createContext(ActionDetail actionDetail) {
@@ -162,6 +164,10 @@ public class RequestContextBuilder {
         context.setPomPath(getString(paramList, "pomPath"));
         context.setBranches(getStringList(paramList, "branches"));
         return context;
+    }
+
+    private static RequestContext buildArtifactContext(ActionDetail actionDetail) {
+        return new ArtifactUploadContext();
     }
 
     private static RequestContext buildMergeContext(ActionDetail actionDetail) {

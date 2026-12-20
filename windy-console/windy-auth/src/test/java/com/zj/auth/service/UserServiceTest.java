@@ -12,6 +12,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.zj.auth.audit.AuditService;
+import com.zj.auth.config.SecurityProperties;
 import com.zj.auth.entity.UpdatePassword;
 import com.zj.auth.provider.IdentityProviderRegistry;
 import com.zj.auth.token.TokenService;
@@ -25,6 +27,7 @@ import com.zj.domain.entity.bo.auth.GroupBO;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.repository.auth.IGroupQueryRepository;
 import com.zj.domain.repository.auth.IUserCommandRepository;
+import com.zj.domain.repository.auth.IUserPasswordHistoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,6 +49,12 @@ public class UserServiceTest {
 
   private IGroupQueryRepository groupRepository;
 
+  private AuditService auditService;
+
+  private PasswordPolicyService passwordPolicyService;
+
+  private LoginAttemptService loginAttemptService;
+
   private UserService userService;
 
   @BeforeEach
@@ -57,8 +66,15 @@ public class UserServiceTest {
     userRepository = mock(IUserCommandRepository.class);
     groupRepository = mock(IGroupQueryRepository.class);
     UniqueIdService uniqueIdService = mock(UniqueIdService.class);
+    IUserPasswordHistoryRepository passwordHistoryRepository =
+        mock(IUserPasswordHistoryRepository.class);
+    passwordPolicyService = new PasswordPolicyService(passwordEncoder, passwordHistoryRepository,
+        new SecurityProperties());
+    auditService = mock(AuditService.class);
+    loginAttemptService = mock(LoginAttemptService.class);
     userService = new UserService(identityProviderRegistry, tokenService, passwordEncoder,
-        authService, userRepository, uniqueIdService, groupRepository);
+        authService, userRepository, uniqueIdService, groupRepository, passwordPolicyService,
+        auditService, loginAttemptService);
   }
 
   @Test
@@ -74,7 +90,7 @@ public class UserServiceTest {
     assertNotEquals("windy123", result.getTemporaryPassword());
     assertEquals("$2a$10$temporary", user.getPassword());
     assertEquals(1, user.getPasswordResetRequired());
-    verify(tokenService).revokeWebSession("u1");
+    verify(tokenService).revokeAllWebSessions("u1");
   }
 
   @Test
@@ -89,7 +105,7 @@ public class UserServiceTest {
     update.setGroupId("g1");
 
     assertTrue(userService.updateUser("u1", update));
-    verify(tokenService).revokeWebSession("u1");
+    verify(tokenService).revokeAllWebSessions("u1");
   }
 
   @Test
@@ -105,7 +121,7 @@ public class UserServiceTest {
     update.setGroupId("g1");
 
     assertTrue(userService.updateUser("u1", update));
-    verify(tokenService, never()).revokeWebSession(anyString());
+    verify(tokenService, never()).revokeAllWebSessions(anyString());
   }
 
   @Test
@@ -138,7 +154,7 @@ public class UserServiceTest {
     ApiException exception = assertThrows(ApiException.class,
         () -> userService.updatePassword("u1", updatePassword));
     assertEquals(ErrorCode.USER_PASSWORD_ILLEGAL.getCode(), exception.getCode());
-    verify(tokenService, never()).revokeWebSession(anyString());
+    verify(tokenService, never()).revokeAllWebSessions(anyString());
   }
 
   @Test
@@ -150,11 +166,48 @@ public class UserServiceTest {
 
     UpdatePassword updatePassword = new UpdatePassword();
     updatePassword.setOldPassword("old123");
-    updatePassword.setNewPassword("windy");
+    updatePassword.setNewPassword("Windy@2026");
 
     ApiException exception = assertThrows(ApiException.class,
         () -> userService.updatePassword("u1", updatePassword));
     assertEquals(ErrorCode.USER_PASSWORD_ILLEGAL.getCode(), exception.getCode());
+  }
+
+  @Test
+  void updatePasswordShouldRevokeAllSessionsAndRecordHistory() {
+    UserBO user = user("u1", "windy", "$2a$10$stored", 0);
+    when(authService.getCurrentUserId()).thenReturn("u1");
+    when(userRepository.getUserByUserId("u1")).thenReturn(user);
+    when(passwordEncoder.matches("old123", "$2a$10$stored")).thenReturn(true);
+    when(passwordEncoder.encode("NewPass@2026")).thenReturn("$2a$10$new");
+
+    UpdatePassword updatePassword = new UpdatePassword();
+    updatePassword.setOldPassword("old123");
+    updatePassword.setNewPassword("NewPass@2026");
+
+    userService.updatePassword("u1", updatePassword);
+
+    assertEquals("$2a$10$new", user.getPassword());
+    assertEquals(0, user.getPasswordResetRequired());
+    assertNotNull(user.getPasswordUpdateTime());
+    verify(tokenService).revokeAllWebSessions("u1");
+  }
+
+  @Test
+  void unlockAccountShouldClearLoginFailures() {
+    UserBO user = user("u1", "windy", "$2a$10$stored", 0);
+    when(userRepository.getUserByUserId("u1")).thenReturn(user);
+
+    assertTrue(userService.unlockAccount("u1"));
+    verify(loginAttemptService).unlock("windy");
+  }
+
+  @Test
+  void unlockUnknownAccountShouldBeRejected() {
+    ApiException exception = assertThrows(ApiException.class,
+        () -> userService.unlockAccount("missing"));
+
+    assertEquals(ErrorCode.USER_NOT_FIND.getCode(), exception.getCode());
   }
 
   private static UserBO user(String userId, String userName, String password, int resetRequired) {

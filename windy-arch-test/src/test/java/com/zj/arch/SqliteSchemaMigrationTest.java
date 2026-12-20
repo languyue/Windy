@@ -71,10 +71,230 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(14, resultSet.getInt(1));
+        assertEquals(21, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateSeedsAuditMenuResourceAndRoleBindingForLegacyDatabase() throws Exception {
+    Path database = tempDir.resolve("legacy-audit.db");
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+        Statement statement = connection.createStatement()) {
+      statement.execute("CREATE TABLE `user` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
+          + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT)");
+      statement.execute("INSERT INTO `user` VALUES "
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL)");
+      statement.execute("CREATE TABLE `resource` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `resource_id` TEXT NOT NULL DEFAULT '', "
+          + "`resource_name` TEXT NOT NULL, `parent_id` TEXT DEFAULT NULL, "
+          + "`sort_order` INTEGER DEFAULT NULL, `content` TEXT DEFAULT NULL, "
+          + "`visible` INTEGER NOT NULL DEFAULT '1', `icon` TEXT DEFAULT NULL, "
+          + "`create_time` INTEGER NOT NULL, `update_time` INTEGER NOT NULL, "
+          + "`operate` TEXT DEFAULT NULL, `resource_type` INTEGER NOT NULL DEFAULT '1')");
+      statement.execute("CREATE UNIQUE INDEX `resource_uk_resource_id` ON `resource` (`resource_id`)");
+      statement.execute("CREATE TABLE `role_resource` ("
+          + "`resource_id` TEXT NOT NULL, `role_id` TEXT NOT NULL, "
+          + "PRIMARY KEY (`resource_id`,`role_id`))");
+      statement.execute("PRAGMA user_version = 17");
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT count(*) FROM `resource` WHERE resource_id='9b8f6be42458c130ce6ecc6691305a3e'"
+              + " AND content='m10021'")) {
+        assertTrue(resultSet.next());
+        assertEquals(1, resultSet.getInt(1), "迁移后应补种系统审计菜单资源");
+      }
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT count(*) FROM `role_resource` WHERE role_id='fa16a5f788784e25a280fb6adadfc831'"
+              + " AND resource_id IN ('9b8f6be42458c130ce6ecc6691305a3e', "
+              + "'perm:df76e87fe9ac561770cf9d3146cb6034')")) {
+        assertTrue(resultSet.next());
+        assertEquals(2, resultSet.getInt(1), "迁移后应补种系统管理角色的审计菜单与权限点绑定");
+      }
+      try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
+        assertTrue(resultSet.next());
+        assertEquals(21, resultSet.getInt(1));
+      }
+      assertUserSecurityColumns(statement);
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateAddsUserSecurityColumnsAndPasswordResetRequestTable() throws Exception {
+    Path database = tempDir.resolve("legacy-v18.db");
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+        Statement statement = connection.createStatement()) {
+      statement.execute("CREATE TABLE `user` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
+          + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
+          + "`password_update_time` INTEGER)");
+      statement.execute("INSERT INTO `user` VALUES "
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,1)");
+      statement.execute("PRAGMA user_version = 18");
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      assertUserSecurityColumns(statement);
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT mfa_enabled FROM `user` WHERE user_id='u1'")) {
+        assertTrue(resultSet.next(), "迁移后应保留原 user 数据");
+        assertEquals(0, resultSet.getInt(1), "历史用户默认不启用 MFA");
+      }
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='password_reset_request'")) {
+        assertTrue(resultSet.next());
+        assertEquals(1, resultSet.getInt(1), "迁移后应存在 password_reset_request 表");
+      }
+      assertTrue(hasColumn(statement, "password_reset_request", "handle_by_name"),
+          "password_reset_request 表应包含 handle_by_name 列");
+      try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
+        assertTrue(resultSet.next());
+        assertEquals(21, resultSet.getInt(1));
+      }
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateAddsHandleByNameToLegacyPasswordResetRequest() throws Exception {
+    Path database = tempDir.resolve("legacy-v19-ticket.db");
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+        Statement statement = connection.createStatement()) {
+      statement.execute("CREATE TABLE `user` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
+          + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
+          + "`password_update_time` INTEGER, `last_login_time` INTEGER, `last_login_ip` TEXT, "
+          + "`lock_until` INTEGER, `password_expire_time` INTEGER, "
+          + "`mfa_enabled` INTEGER NOT NULL DEFAULT 0, `mfa_secret` TEXT, "
+          + "`mfa_last_used_step` INTEGER)");
+      statement.execute("INSERT INTO `user` VALUES "
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,1,NULL,NULL,NULL,NULL,0,NULL,NULL)");
+      statement.execute("CREATE TABLE `password_reset_request` ("
+          + "`id` INTEGER NOT NULL, `request_id` TEXT NOT NULL, `user_id` TEXT NOT NULL, "
+          + "`user_name` TEXT NOT NULL, `status` INTEGER NOT NULL DEFAULT '0', "
+          + "`request_ip` TEXT DEFAULT NULL, `handle_by` TEXT DEFAULT NULL, "
+          + "`remark` TEXT DEFAULT NULL, `create_time` INTEGER NOT NULL, "
+          + "`update_time` INTEGER NOT NULL, PRIMARY KEY (id))");
+      statement.execute("INSERT INTO `password_reset_request` VALUES "
+          + "(1,'r1','u1','legacy',1,'127.0.0.1','u1','已核实',1,1)");
+      statement.execute("PRAGMA user_version = 19");
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      assertTrue(hasColumn(statement, "password_reset_request", "handle_by_name"),
+          "迁移后 password_reset_request 应新增 handle_by_name 列");
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT handle_by, handle_by_name FROM `password_reset_request` WHERE request_id='r1'")) {
+        assertTrue(resultSet.next(), "迁移后应保留原 password_reset_request 数据");
+        assertEquals("u1", resultSet.getString(1));
+        assertEquals("旧用户", resultSet.getString(2), "迁移后应按处理人回填处理人昵称");
+      }
+      try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
+        assertTrue(resultSet.next());
+        assertEquals(21, resultSet.getInt(1));
+      }
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateDropsLegacyEnvironmentTableAndCreatesNewEnvironmentTables() throws Exception {
+    Path database = tempDir.resolve("legacy-v20-env.db");
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+        Statement statement = connection.createStatement()) {
+      statement.execute("CREATE TABLE `user` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
+          + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
+          + "`password_update_time` INTEGER, `last_login_time` INTEGER, `last_login_ip` TEXT, "
+          + "`lock_until` INTEGER, `password_expire_time` INTEGER, "
+          + "`mfa_enabled` INTEGER NOT NULL DEFAULT 0, `mfa_secret` TEXT, "
+          + "`mfa_last_used_step` INTEGER)");
+      statement.execute("INSERT INTO `user` VALUES "
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,1,NULL,NULL,NULL,NULL,0,NULL,NULL)");
+      statement.execute("CREATE TABLE `environment` ("
+          + "`id` INTEGER NOT NULL, `env_id` TEXT NOT NULL, `env_name` TEXT NOT NULL, "
+          + "`env_status` INTEGER DEFAULT NULL, `env_type` INTEGER NOT NULL DEFAULT '1', "
+          + "`env_params` TEXT, `create_time` INTEGER NOT NULL, `update_time` INTEGER DEFAULT NULL, "
+          + "PRIMARY KEY (id))");
+      statement.execute("CREATE UNIQUE INDEX `environment_uk_env_name` ON `environment` (env_name)");
+      statement.execute("INSERT INTO `environment` VALUES "
+          + "(1,'legacy-env','旧环境',1,1,'{}',1,1)");
+      statement.execute("PRAGMA user_version = 20");
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      assertTrue(hasColumn(statement, "environment", "env_code"),
+          "迁移后 environment 应包含 env_code 列");
+      assertTrue(hasColumn(statement, "environment", "env_category"),
+          "迁移后 environment 应包含 env_category 列");
+      assertTrue(hasColumn(statement, "environment", "fallback_mode"),
+          "迁移后 environment 应包含 fallback_mode 列");
+      try (ResultSet resultSet = statement.executeQuery("SELECT count(*) FROM `environment`")) {
+        assertTrue(resultSet.next());
+        assertEquals(0, resultSet.getInt(1), "旧 environment 数据应被清空");
+      }
+      String[] tables = {"environment_member", "environment_variable", "environment_app",
+          "environment_deploy_record", "environment_renew_log", "environment_port"};
+      for (String table : tables) {
+        try (ResultSet resultSet = statement.executeQuery(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='" + table + "'")) {
+          assertTrue(resultSet.next());
+          assertEquals(1, resultSet.getInt(1), "迁移后应存在 " + table + " 表");
+        }
+      }
+      try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
+        assertTrue(resultSet.next());
+        assertEquals(21, resultSet.getInt(1));
+      }
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  private static boolean hasColumn(Statement statement, String table, String column)
+      throws Exception {
+    try (ResultSet resultSet = statement.executeQuery("PRAGMA table_info(`" + table + "`)")) {
+      while (resultSet.next()) {
+        if (column.equalsIgnoreCase(resultSet.getString("name"))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static void assertUserSecurityColumns(Statement statement) throws Exception {
+    java.util.Set<String> columns = new java.util.HashSet<>();
+    try (ResultSet resultSet = statement.executeQuery("PRAGMA table_info(`user`)")) {
+      while (resultSet.next()) {
+        columns.add(resultSet.getString("name").toLowerCase());
+      }
+    }
+    String[] expected = {"last_login_time", "last_login_ip", "lock_until", "password_expire_time",
+        "mfa_enabled", "mfa_secret", "mfa_last_used_step"};
+    for (String column : expected) {
+      assertTrue(columns.contains(column), "迁移后 user 表应包含列 " + column);
     }
   }
 }

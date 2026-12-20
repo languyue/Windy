@@ -18,6 +18,8 @@ public class ExecutePointDto {
 
     private String description;
 
+    private String templateId;
+
     @NotNull
     private ExecutorUnit executorUnit;
 

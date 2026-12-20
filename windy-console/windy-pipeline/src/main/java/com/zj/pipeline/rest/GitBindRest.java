@@ -1,5 +1,10 @@
 package com.zj.pipeline.rest;
 
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditIgnore;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
 import com.zj.common.permission.PermissionPoint;
 import com.zj.common.permission.RequiresPermission;
 import com.zj.contract.interaction.git.CommitMessage;
@@ -31,6 +36,7 @@ import java.util.List;
 @Slf4j
 @RequestMapping("/v1/devops/pipeline")
 @RestController
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.git-bind", targetType = "GIT_BIND")
 public class GitBindRest {
 
   private final GitBindService gitBindService;
@@ -71,6 +77,7 @@ public class GitBindRest {
   @ResponseBody
   @DeleteMapping("/{pipelineId}/git/bind/{bindId}")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
   public ResponseMeta<Boolean> deletePipeline(@PathVariable("bindId") String bindId,
       @PathVariable("pipelineId") String pipelineId) {
     return new ResponseMeta<Boolean>(ErrorCode.SUCCESS, gitBindService.deleteGitBind(pipelineId,bindId));
@@ -83,6 +90,7 @@ public class GitBindRest {
   }
 
   @PostMapping("/web/hook")
+  @AuditIgnore
   public ResponseMeta<Boolean> codeWebHook(@RequestParam("platform") String platform, HttpServletRequest request) {
     return new ResponseMeta(ErrorCode.SUCCESS, gitBindService.notifyHook(platform, request));
   }
