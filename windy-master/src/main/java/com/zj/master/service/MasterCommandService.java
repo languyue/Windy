@@ -4,6 +4,7 @@ import com.zj.common.id.UniqueIdService;
 import com.zj.contract.model.rpc.command.ApproveCommand;
 import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
 import com.zj.contract.model.rpc.command.TaskRecordCommand;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.entity.bo.pipeline.ApprovalRequestBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
@@ -12,6 +13,7 @@ import com.zj.domain.repository.feature.IFeatureHistoryCommandRepository;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
 import com.zj.domain.repository.auth.IUserQueryRepository;
 import com.zj.master.dispatch.pipeline.PipelineDispatch;
+import com.zj.master.dispatch.pipeline.PipelineStageSnapshotBuilder;
 import com.zj.domain.repository.pipeline.IApprovalRequestCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
@@ -47,6 +49,7 @@ public class MasterCommandService {
   private final UniqueIdService uniqueIdService;
   private final PipelineDispatch pipelineDispatch;
   private final IEnvironmentPortCommandRepository environmentPortRepository;
+  private final PipelineStageSnapshotBuilder stageSnapshotBuilder;
 
   public MasterCommandService(INodeRecordCommandRepository nodeRecordRepository,
       IApprovalRequestCommandRepository approvalRequestRepository,
@@ -56,7 +59,8 @@ public class MasterCommandService {
       IUserQueryRepository userRepository,
       UniqueIdService uniqueIdService,
       PipelineDispatch pipelineDispatch,
-      IEnvironmentPortCommandRepository environmentPortRepository) {
+      IEnvironmentPortCommandRepository environmentPortRepository,
+      PipelineStageSnapshotBuilder stageSnapshotBuilder) {
     this.nodeRecordRepository = nodeRecordRepository;
     this.approvalRequestRepository = approvalRequestRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -66,6 +70,7 @@ public class MasterCommandService {
     this.uniqueIdService = uniqueIdService;
     this.pipelineDispatch = pipelineDispatch;
     this.environmentPortRepository = environmentPortRepository;
+    this.stageSnapshotBuilder = stageSnapshotBuilder;
   }
 
   /**
@@ -111,6 +116,7 @@ public class MasterCommandService {
     pipelineHistory.setBranch(command.getBranch());
     pipelineHistory.setPipelineConfig(command.getPipelineConfig());
     pipelineHistory.setPipelineStatus(command.getPipelineStatus());
+    pipelineHistory.setStageSnapshots(stageSnapshotBuilder.build(command.getPipelineId()));
     return pipelineHistoryRepository.createPipelineHistory(pipelineHistory) ? historyId : "";
   }
 
@@ -127,7 +133,7 @@ public class MasterCommandService {
     taskRecord.setRecordId(recordId);
     taskRecord.setTriggerId(command.getTriggerId());
     taskRecord.setType(command.getType());
-    taskRecord.setExecuteConfig(command.getTaskConfig());
+    taskRecord.setTaskConfig(ContractJson.write(command.getTaskConfig()));
     taskRecord.setTestCaseId(command.getTestCaseId());
     taskRecord.setTaskName(command.getTaskName());
     taskRecord.setStatus(command.getStatus());
@@ -187,6 +193,20 @@ public class MasterCommandService {
       return true;
     }
     return featureHistoryRepository.batchDeleteHistory(historyIds);
+  }
+
+  /**
+   * 用例删除时级联清理该用例的执行历史及执行明细，只按 featureId 精确删除，
+   * 不会影响同一条 task_record 下其他用例的历史
+   */
+  @Transactional
+  public boolean deleteFeatureHistoriesByFeatureIds(List<String> featureIds) {
+    if (CollectionUtils.isEmpty(featureIds)) {
+      return true;
+    }
+    boolean result = featureHistoryRepository.deleteByFeatureIds(featureIds);
+    log.info("delete feature histories by features featureIds={} result={}", featureIds, result);
+    return result;
   }
 
   /**

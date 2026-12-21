@@ -1,6 +1,5 @@
 package com.zj.domain.entity.bo.feature;
 
-import com.zj.contract.model.feature.exec.BatchFeatureVo;
 import lombok.Data;
 
 @Data
@@ -41,7 +40,7 @@ public class TaskRecordBO {
   /**
    * 任务配置
    * */
-  private BatchFeatureVo executeConfig;
+  private String taskConfig;
 
   /**
    * 任务执行成功率

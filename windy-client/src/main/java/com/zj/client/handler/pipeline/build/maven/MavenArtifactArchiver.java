@@ -2,6 +2,7 @@ package com.zj.client.handler.pipeline.build.maven;
 
 import com.zj.client.handler.pipeline.build.IBuildNotifyListener;
 import com.zj.client.service.BuildProcessRegistry;
+import com.zj.client.utils.MavenMetadataUtils;
 import com.zj.client.utils.ProcessExecutor;
 import com.zj.common.entity.WindyConstants;
 import com.zj.contract.model.pipeline.node.ArtifactUploadContext;
@@ -151,6 +152,17 @@ public class MavenArtifactArchiver {
       }
 
       String finalRepoUrl = StringUtils.defaultIfBlank(uploadedUrl.get(), repoUrl);
+      if (snapshot && isFixedSnapshotUrl(finalRepoUrl, fileName)) {
+        //唯一快照仓库实际存储带时间戳的文件名，固定 SNAPSHOT 地址下载会 404，需按元数据解析
+        String resolvedUrl = resolveSnapshotArtifactUrl(targetUrl, groupId, artifactId, version,
+            context);
+        if (StringUtils.isNotBlank(resolvedUrl)) {
+          finalRepoUrl = resolvedUrl;
+        } else {
+          log.warn("snapshot artifact url not resolved, keep={} serviceName={}", finalRepoUrl,
+              context.getServiceName());
+        }
+      }
       String baseUrl = stripTrailingSlash(targetUrl) + "/";
       String finalFilePath = finalRepoUrl.startsWith(baseUrl)
           ? finalRepoUrl.substring(baseUrl.length()) : relativePath;
@@ -184,12 +196,7 @@ public class MavenArtifactArchiver {
       ArtifactUploadContext context) {
     String sha1Url = repoUrl + ".sha1";
     Request.Builder builder = new Request.Builder().url(sha1Url).get();
-    if (StringUtils.isNotBlank(context.getMavenUser())) {
-      String credential = context.getMavenUser() + ":"
-          + StringUtils.defaultString(context.getMavenPassword());
-      builder.header("Authorization", "Basic " + Base64.getEncoder()
-          .encodeToString(credential.getBytes(StandardCharsets.UTF_8)));
-    }
+    applyBasicAuth(builder, context.getMavenUser(), context.getMavenPassword());
     try (Response response = repoClient.newCall(builder.build()).execute()) {
       int statusCode = response.code();
       if (statusCode == 404) {
@@ -210,6 +217,54 @@ public class MavenArtifactArchiver {
       log.warn("probe existing artifact error url={} message={}", sha1Url, e.getMessage());
       return ExistingArtifact.UNKNOWN;
     }
+  }
+
+  private boolean isFixedSnapshotUrl(String url, String fixedFileName) {
+    if (StringUtils.isBlank(url)) {
+      return true;
+    }
+    int queryIndex = url.indexOf('?');
+    String cleanPath = queryIndex >= 0 ? url.substring(0, queryIndex) : url;
+    int slashIndex = cleanPath.lastIndexOf('/');
+    String name = slashIndex >= 0 ? cleanPath.substring(slashIndex + 1) : cleanPath;
+    return StringUtils.equals(name, fixedFileName);
+  }
+
+  /**
+   * 解析唯一快照仓库中该 SNAPSHOT 版本的实际下载地址（maven-metadata.xml 中的时间戳文件名）
+   */
+  private String resolveSnapshotArtifactUrl(String targetUrl, String groupId, String artifactId,
+      String version, ArtifactUploadContext context) {
+    String directoryUrl = stripTrailingSlash(targetUrl) + "/" + groupId.replace('.', '/') + "/"
+        + artifactId + "/" + version;
+    String metadataUrl = directoryUrl + "/maven-metadata.xml";
+    Request.Builder builder = new Request.Builder().url(metadataUrl).get();
+    applyBasicAuth(builder, context.getMavenUser(), context.getMavenPassword());
+    try (Response response = repoClient.newCall(builder.build()).execute()) {
+      if (!response.isSuccessful() || Objects.isNull(response.body())) {
+        log.warn("resolve snapshot metadata failed status={} url={}", response.code(), metadataUrl);
+        return null;
+      }
+      String snapshotFileName = MavenMetadataUtils.resolveSnapshotFileName(
+          response.body().string(), artifactId, version, "jar");
+      if (StringUtils.isBlank(snapshotFileName)) {
+        log.warn("snapshot metadata has no jar version url={}", metadataUrl);
+        return null;
+      }
+      return directoryUrl + "/" + snapshotFileName;
+    } catch (IOException | IllegalArgumentException e) {
+      log.warn("resolve snapshot metadata error url={} message={}", metadataUrl, e.getMessage());
+      return null;
+    }
+  }
+
+  private void applyBasicAuth(Request.Builder builder, String user, String password) {
+    if (StringUtils.isBlank(user)) {
+      return;
+    }
+    String credential = user + ":" + StringUtils.defaultString(password);
+    builder.header("Authorization", "Basic " + Base64.getEncoder()
+        .encodeToString(credential.getBytes(StandardCharsets.UTF_8)));
   }
 
   private String parseUploadedJarUrl(String message) {

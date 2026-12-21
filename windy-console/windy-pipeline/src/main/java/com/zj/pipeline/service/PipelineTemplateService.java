@@ -48,9 +48,9 @@ import java.util.stream.Collectors;
  * <p>模版是编排快照，模版内部 stage/node 的 pipelineId 统一指向模版自身 templateId；
  * 复制/应用到服务或阶段时深拷贝并重新生成全部 stageId / nodeId。</p>
  *
- * <p>开发阶段服务可关联多个流水线模版；预发/生产阶段仅支持通过模版应用管理：
- * 不指定服务时生成全局共享的系统流水线（所有应用共用一条，只保留最新一条）；
- * 指定服务时为其生成应用专用流水线（同一应用同阶段只保留最新一条）。</p>
+ * <p>开发阶段服务可关联多个流水线模版（同一模版不可重复关联）；
+ * 预发/生产阶段每个服务每个阶段仅能初始化一条专属流水线，初始化后不可删除，
+ * 可继续增删改查节点与节点参数。</p>
  *
  * @author guyuelan
  */
@@ -163,7 +163,8 @@ public class PipelineTemplateService {
   }
 
   /**
-   * 复制开发模版到服务，生成该服务开发阶段可关联的新流水线；服务可保留多条开发流水线
+   * 基于模版复制创建服务流水线：dev 可关联多条（同一模版不可重复关联）；
+   * staging / prod 每服务每阶段仅能初始化一条，初始化后不可删除
    */
   @Transactional
   public String copyTemplate(String templateId, PipelineTemplateCopyDto copyDto) {
@@ -171,29 +172,60 @@ public class PipelineTemplateService {
       throw new ApiException(ErrorCode.TEMPLATE_STAGE_INVALID);
     }
     checkStage(copyDto.getStage(), TEMPLATE_STAGES);
-    if (!Objects.equals(PipelineBO.STAGE_DEV, copyDto.getStage())) {
-      throw new ApiException(ErrorCode.COPY_STAGE_INVALID);
-    }
     PipelineTemplateBO template = getTemplate(templateId);
-    if (!Objects.equals(PipelineBO.STAGE_DEV, template.getStage())) {
+    if (!Objects.equals(template.getStage(), copyDto.getStage())) {
       throw new ApiException(ErrorCode.TEMPLATE_STAGE_MISMATCH);
     }
     MicroserviceBO service = serviceRepository.queryServiceDetail(copyDto.getServiceId());
     if (Objects.isNull(service)) {
       throw new ApiException(ErrorCode.NOT_FOUND_SERVICE);
     }
-    if (isTemplateLinked(copyDto.getServiceId(), copyDto.getStage(), templateId)) {
-      throw new ApiException(ErrorCode.TEMPLATE_ALREADY_LINKED);
-    }
+    checkCopyStageUnique(copyDto.getServiceId(), copyDto.getStage(), templateId);
 
+    String pipelineName = resolveCopyPipelineName(copyDto.getPipelineName(), service,
+        copyDto.getStage());
     PipelineBO pipelineBO = buildServicePipeline(template, copyDto.getServiceId(),
-        copyDto.getStage(), copyDto.getPipelineName());
+        copyDto.getStage(), pipelineName);
     String pipelineId = pipelineService.createPipelineFromTemplate(pipelineBO);
     //开发流水线不再有「当前使用」，关联新流水线不重置已有开发流水线的节点参数覆盖
     templateRepository.increaseCopyCount(templateId);
     log.info("copy template templateId={} serviceId={} stage={} pipelineId={}", templateId,
         copyDto.getServiceId(), copyDto.getStage(), pipelineId);
     return pipelineId;
+  }
+
+  /**
+   * dev：同一服务同一模版不可重复关联；staging / prod：每服务每阶段仅能初始化一条流水线
+   */
+  private void checkCopyStageUnique(String serviceId, String stage, String templateId) {
+    List<PipelineBO> existing = pipelineRepository.getServiceStagePipelines(serviceId, stage);
+    if (Objects.equals(PipelineBO.STAGE_DEV, stage)) {
+      boolean linked = existing.stream()
+          .anyMatch(pipeline -> Objects.equals(templateId, pipeline.getTemplateId()));
+      if (linked) {
+        throw new ApiException(ErrorCode.TEMPLATE_ALREADY_LINKED);
+      }
+      return;
+    }
+    if (CollectionUtils.isNotEmpty(existing)) {
+      throw new ApiException(ErrorCode.STAGE_PIPELINE_EXISTS);
+    }
+  }
+
+  private String resolveCopyPipelineName(String pipelineName, MicroserviceBO service,
+      String stage) {
+    if (StringUtils.isNotBlank(pipelineName)) {
+      return pipelineName;
+    }
+    String serviceName = StringUtils.isNotBlank(service.getServiceName())
+        ? service.getServiceName() : service.getServiceId();
+    if (Objects.equals(PipelineBO.STAGE_STAGING, stage)) {
+      return serviceName + "-预发流水线";
+    }
+    if (Objects.equals(PipelineBO.STAGE_PROD, stage)) {
+      return serviceName + "-生产线流水线";
+    }
+    return null;
   }
 
   /**
@@ -414,15 +446,6 @@ public class PipelineTemplateService {
       }
     }
     return pipelineIds;
-  }
-
-  /**
-   * 同一服务同一阶段已基于该模版创建过流水线时不可重复关联
-   */
-  private boolean isTemplateLinked(String serviceId, String stage, String templateId) {
-    List<PipelineBO> existing = pipelineRepository.getServiceStagePipelines(serviceId, stage);
-    return existing.stream()
-        .anyMatch(pipeline -> Objects.equals(templateId, pipeline.getTemplateId()));
   }
 
   private boolean saveBinding(String serviceId, String stage, String pipelineId) {

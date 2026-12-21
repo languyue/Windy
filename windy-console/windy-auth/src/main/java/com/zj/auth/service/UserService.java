@@ -135,7 +135,6 @@ public class UserService {
         }
         LoginType loginType = Objects.isNull(loginRequest.getLoginType())
             ? LoginType.LOCAL : loginRequest.getLoginType();
-        boolean rememberMe = Boolean.TRUE.equals(loginRequest.getRememberMe());
         HttpServletRequest request = ClientRequestInfo.currentRequest();
         String loginIp = ClientRequestInfo.getClientIp(request);
         String userAgent = ClientRequestInfo.getUserAgent(request);
@@ -148,10 +147,10 @@ public class UserService {
             checkUserStatus(user);
             checkTemporaryPassword(user);
             if (Objects.equals(1, user.getMfaEnabled()) && Objects.nonNull(mfaService)) {
-                return createMfaChallenge(user, loginType, rememberMe, loginIp, userAgent,
+                return createMfaChallenge(user, loginType, loginIp, userAgent,
                     loginRequest.getProviderId());
             }
-            return completeLogin(user, loginType, rememberMe, loginIp, userAgent,
+            return completeLogin(user, loginType, loginIp, userAgent,
                 loginRequest.getProviderId(), false);
         } catch (CommonException e) {
             recordLoginFailure(loginRequest, loginType, loginIp, e.getCode(), e.getMsg());
@@ -203,8 +202,7 @@ public class UserService {
         } catch (Exception e) {
             log.warn("update mfa last used step failed, userId={}", user.getUserId(), e);
         }
-        return completeLogin(user, pending.getLoginType(),
-            Boolean.TRUE.equals(pending.getRememberMe()), pending.getLoginIp(),
+        return completeLogin(user, pending.getLoginType(), pending.getLoginIp(),
             pending.getUserAgent(), pending.getProviderId(), true);
     }
 
@@ -502,7 +500,7 @@ public class UserService {
     /**
      * 凭证校验与两步验证通过后创建会话、记录登录成功信息并写入审计事件
      */
-    private LoginResult completeLogin(UserBO user, LoginType loginType, boolean rememberMe,
+    private LoginResult completeLogin(UserBO user, LoginType loginType,
         String loginIp, String userAgent, String providerId, boolean mfaVerified) {
         if (passwordPolicyService.isPasswordExpired(user)) {
             user.setPasswordResetRequired(1);
@@ -510,14 +508,12 @@ public class UserService {
         }
         UserSession userSession = new UserSession(user);
         userSession.setLoginType(loginType);
-        userSession.setRememberMe(rememberMe);
         userSession.setLoginIp(loginIp);
         userSession.setUserAgent(userAgent);
         LoginResult loginResult = tokenService.createWebSessionToken(userSession);
         recordLoginSuccess(user, loginIp);
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("loginType", Objects.isNull(loginType) ? null : loginType.name());
-        detail.put("rememberMe", rememberMe);
         if (StringUtils.isNotBlank(providerId)) {
             detail.put("providerId", providerId);
         }
@@ -571,7 +567,7 @@ public class UserService {
     /**
      * 已启用两步验证时暂不签发会话，改为缓存一次性挑战并返回 mfaToken
      */
-    private LoginResult createMfaChallenge(UserBO user, LoginType loginType, boolean rememberMe,
+    private LoginResult createMfaChallenge(UserBO user, LoginType loginType,
         String loginIp, String userAgent, String providerId) {
         if (Objects.isNull(cacheClient)) {
             log.warn("cache client is unavailable for mfa challenge, userId={}", user.getUserId());
@@ -581,7 +577,6 @@ public class UserService {
         PendingMfaLogin pending = new PendingMfaLogin();
         pending.setUserId(user.getUserId());
         pending.setUserName(user.getUserName());
-        pending.setRememberMe(rememberMe);
         pending.setLoginIp(loginIp);
         pending.setUserAgent(userAgent);
         pending.setLoginType(loginType);

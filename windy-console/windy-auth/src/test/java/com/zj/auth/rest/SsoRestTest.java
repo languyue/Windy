@@ -107,7 +107,7 @@ public class SsoRestTest {
     when(identityProvider.authenticate(any())).thenReturn(normalUser());
     when(userRepository.getUserByUserId("u1")).thenReturn(normalUser());
     when(tokenService.createWebSessionToken(any())).thenReturn(
-        new LoginResult("jwt-token", 86400, TokenType.WEB_SESSION, false));
+        new LoginResult("jwt-token", 604800, TokenType.WEB_SESSION, false));
 
     ssoRest = new SsoRest(ssoProperties, identityProviderRegistry, oidcIdentityProvider,
         casIdentityProvider, tokenService, cacheClient, auditService, userRepository,

@@ -37,7 +37,7 @@ public final class SqliteDataSourceFactory {
      * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
      * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 21;
+    private static final int SCHEMA_VERSION = 23;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -202,6 +202,12 @@ public final class SqliteDataSourceFactory {
         }
         if (fromVersion < 21) {
             dropLegacyEnvironmentTable(connection);
+        }
+        if (fromVersion < 22) {
+            addColumnIfMissing(connection, "pipeline_history", "stage_snapshot", "TEXT DEFAULT NULL");
+        }
+        if (fromVersion < 23) {
+            addColumnIfMissing(connection, "service_generate", "description", "TEXT DEFAULT NULL");
         }
     }
 

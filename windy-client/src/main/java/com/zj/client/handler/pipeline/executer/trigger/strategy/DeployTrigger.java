@@ -9,6 +9,7 @@ import com.zj.client.handler.pipeline.deploy.jar.JarDeployContext;
 import com.zj.client.handler.pipeline.deploy.k8s.K8sDeployContext;
 import com.zj.client.handler.pipeline.executer.trigger.INodeTrigger;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
+import com.zj.client.utils.MavenMetadataUtils;
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.utils.GitUtils;
 import com.zj.contract.model.pipeline.DeployParams;
@@ -163,18 +164,34 @@ public class DeployTrigger implements INodeTrigger<DeployContext> {
     }
 
     private void downloadArtifact(DeployContext context, File localFile) {
-        Request.Builder builder = new Request.Builder().url(context.getArtifactRepoUrl()).get();
-        if (StringUtils.isNotBlank(context.getMavenUser())
-                && StringUtils.isNotBlank(context.getMavenPassword())) {
-            builder.header("Authorization",
-                    Credentials.basic(context.getMavenUser(), context.getMavenPassword()));
+        String url = context.getArtifactRepoUrl();
+        log.info("start download artifact url={} local={}", url, localFile.getAbsolutePath());
+        DownloadAttempt attempt = attemptDownload(context, url, localFile);
+        if (attempt.successful) {
+            return;
         }
-        log.info("start download artifact url={} local={}", context.getArtifactRepoUrl(),
-                localFile.getAbsolutePath());
+        if (attempt.statusCode == 404) {
+            //兼容历史制品记录的固定 SNAPSHOT 地址：唯一快照仓库实际存储带时间戳的文件名
+            String resolvedUrl = resolveSnapshotArtifactUrl(context, url);
+            if (StringUtils.isNotBlank(resolvedUrl) && !resolvedUrl.equals(url)) {
+                log.info("snapshot artifact url resolved from={} to={}", url, resolvedUrl);
+                DownloadAttempt retry = attemptDownload(context, resolvedUrl, localFile);
+                if (retry.successful) {
+                    return;
+                }
+                url = resolvedUrl;
+                attempt = retry;
+            }
+        }
+        throw new ExecuteException("制品下载失败, HTTP " + attempt.statusCode + ": " + url);
+    }
+
+    private DownloadAttempt attemptDownload(DeployContext context, String url, File localFile) {
+        Request.Builder builder = new Request.Builder().url(url).get();
+        applyBasicAuth(builder, context);
         try (Response response = downloadClient.newCall(builder.build()).execute()) {
             if (!response.isSuccessful()) {
-                throw new ExecuteException("制品下载失败, HTTP " + response.code() + ": "
-                        + context.getArtifactRepoUrl());
+                return DownloadAttempt.failure(response.code());
             }
             ResponseBody body = response.body();
             if (Objects.isNull(body)) {
@@ -184,6 +201,7 @@ public class DeployTrigger implements INodeTrigger<DeployContext> {
                  FileOutputStream outputStream = new FileOutputStream(localFile)) {
                 inputStream.transferTo(outputStream);
             }
+            return DownloadAttempt.success();
         } catch (ExecuteException e) {
             throw e;
         } catch (Exception e) {
@@ -191,7 +209,83 @@ public class DeployTrigger implements INodeTrigger<DeployContext> {
         }
     }
 
-    private void verifyDigest(DeployContext context, File localFile) {
+    private void applyBasicAuth(Request.Builder builder, DeployContext context) {
+        if (StringUtils.isNotBlank(context.getMavenUser())
+                && StringUtils.isNotBlank(context.getMavenPassword())) {
+            builder.header("Authorization",
+                    Credentials.basic(context.getMavenUser(), context.getMavenPassword()));
+        }
+    }
+
+    /**
+     * 从同目录 maven-metadata.xml 解析唯一快照仓库的实际 jar 文件名
+     */
+    private String resolveSnapshotArtifactUrl(DeployContext context, String artifactUrl) {
+        if (StringUtils.isBlank(artifactUrl)) {
+            return null;
+        }
+        int queryIndex = artifactUrl.indexOf('?');
+        String cleanUrl = queryIndex >= 0 ? artifactUrl.substring(0, queryIndex) : artifactUrl;
+        int slashIndex = cleanUrl.lastIndexOf('/');
+        if (slashIndex <= 0 || slashIndex >= cleanUrl.length() - 1) {
+            return null;
+        }
+        String fileName = cleanUrl.substring(slashIndex + 1);
+        if (!isSnapshotArtifactFileName(fileName)) {
+            return null;
+        }
+        int dotIndex = fileName.lastIndexOf('.');
+        String extension = dotIndex > 0 ? fileName.substring(dotIndex + 1) : "jar";
+        String directoryUrl = cleanUrl.substring(0, slashIndex);
+        String metadataUrl = directoryUrl + "/maven-metadata.xml";
+        Request.Builder builder = new Request.Builder().url(metadataUrl).get();
+        applyBasicAuth(builder, context);
+        try (Response response = downloadClient.newCall(builder.build()).execute()) {
+            ResponseBody body = response.body();
+            if (!response.isSuccessful() || Objects.isNull(body)) {
+                log.warn("resolve snapshot metadata failed status={} url={}", response.code(),
+                        metadataUrl);
+                return null;
+            }
+            String resolvedFileName = MavenMetadataUtils.resolveSnapshotFileName(body.string(), null,
+                    null, extension);
+            if (StringUtils.isBlank(resolvedFileName)) {
+                log.warn("snapshot metadata has no {} version url={}", extension, metadataUrl);
+                return null;
+            }
+            return directoryUrl + "/" + resolvedFileName;
+        } catch (Exception e) {
+            log.warn("resolve snapshot metadata error url={} message={}", metadataUrl,
+                    e.getMessage());
+            return null;
+        }
+    }
+
+    private boolean isSnapshotArtifactFileName(String fileName) {
+        int dotIndex = fileName.lastIndexOf('.');
+        String baseName = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
+        return StringUtils.endsWithIgnoreCase(baseName, "-SNAPSHOT");
+    }
+
+    private static final class DownloadAttempt {
+        private final boolean successful;
+        private final int statusCode;
+
+        private DownloadAttempt(boolean successful, int statusCode) {
+            this.successful = successful;
+            this.statusCode = statusCode;
+        }
+
+        private static DownloadAttempt success() {
+            return new DownloadAttempt(true, 200);
+        }
+
+        private static DownloadAttempt failure(int statusCode) {
+            return new DownloadAttempt(false, statusCode);
+        }
+    }
+
+  private void verifyDigest(DeployContext context, File localFile) {
         String expected = normalizeDigest(context.getArtifactDigest());
         if (StringUtils.isBlank(expected)) {
             log.warn("artifact digest is empty, skip verify artifactId={}",

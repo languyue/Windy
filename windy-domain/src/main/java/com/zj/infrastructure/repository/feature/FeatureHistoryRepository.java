@@ -9,6 +9,7 @@ import com.zj.infrastructure.entity.po.feature.FeatureHistory;
 import com.zj.infrastructure.mapper.feature.FeatureHistoryMapper;
 import com.zj.domain.repository.feature.IExecuteRecordCommandRepository;
 import com.zj.domain.repository.feature.IFeatureHistoryCommandRepository;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -24,6 +25,11 @@ import org.springframework.util.CollectionUtils;
 @Repository
 public class FeatureHistoryRepository extends
     ServiceImpl<FeatureHistoryMapper, FeatureHistory> implements IFeatureHistoryCommandRepository {
+
+  /**
+   * 单次 IN 删除的 ID 数量上限，避免历史记录很多时 SQL 参数超限
+   */
+  private static final int DELETE_BATCH_SIZE = 200;
 
   private final IExecuteRecordCommandRepository executeRecordRepository;
 
@@ -111,6 +117,41 @@ public class FeatureHistoryRepository extends
     log.info("delete testCase history  testcaseId={} history={} recode={} delete ", taskRecordId,
         result, deleteRecode);
     return result && deleteRecode;
+  }
+
+  @Override
+  public boolean deleteByFeatureIds(List<String> featureIds) {
+    if (CollectionUtils.isEmpty(featureIds)) {
+      return true;
+    }
+    List<String> historyIds = queryHistoryIdsByFeatureIds(featureIds);
+    if (CollectionUtils.isEmpty(historyIds)) {
+      return true;
+    }
+    boolean allRemoved = true;
+    for (int i = 0; i < historyIds.size(); i += DELETE_BATCH_SIZE) {
+      List<String> batchIds = historyIds.subList(i,
+          Math.min(i + DELETE_BATCH_SIZE, historyIds.size()));
+      boolean recordDeleted = executeRecordRepository.batchDeleteByHistoryId(batchIds);
+      boolean historyDeleted = remove(
+          Wrappers.lambdaQuery(FeatureHistory.class).in(FeatureHistory::getHistoryId, batchIds));
+      log.info("delete feature history batch size={} recordDeleted={} historyDeleted={}",
+          batchIds.size(), recordDeleted, historyDeleted);
+      allRemoved = allRemoved && historyDeleted;
+    }
+    return allRemoved;
+  }
+
+  private List<String> queryHistoryIdsByFeatureIds(List<String> featureIds) {
+    List<String> historyIds = new ArrayList<>();
+    for (int i = 0; i < featureIds.size(); i += DELETE_BATCH_SIZE) {
+      List<String> batchFeatureIds = featureIds.subList(i,
+          Math.min(i + DELETE_BATCH_SIZE, featureIds.size()));
+      list(Wrappers.lambdaQuery(FeatureHistory.class)
+          .in(FeatureHistory::getFeatureId, batchFeatureIds))
+          .forEach(history -> historyIds.add(history.getHistoryId()));
+    }
+    return historyIds;
   }
 
   @Override

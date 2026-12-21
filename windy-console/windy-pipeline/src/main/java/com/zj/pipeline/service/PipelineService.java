@@ -58,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -120,9 +121,16 @@ public class PipelineService {
         if (Objects.isNull(oldPipeline)) {
             throw new ApiException(ErrorCode.NOT_FOUND_PIPELINE);
         }
-        checkPipelineMutable(oldPipeline);
+        checkPipelineUpdatable(oldPipeline);
+        if (!Objects.equals(oldPipeline.getServiceId(), service)) {
+            throw new ApiException(ErrorCode.PIPELINE_NOT_BELONG_SERVICE);
+        }
 
         PipelineBO pipelineBO = OrikaUtil.convert(pipelineDto, PipelineBO.class);
+        // service_id / stage 不允许通过更新接口修改
+        pipelineBO.setPipelineId(pipelineId);
+        pipelineBO.setServiceId(null);
+        pipelineBO.setStage(null);
         boolean result = pipelineRepository.updatePipeline(pipelineBO);
         if (!result) {
             throw new ApiException(ErrorCode.UPDATE_PIPELINE_ERROR);
@@ -173,6 +181,9 @@ public class PipelineService {
             return;
         }
 
+        // 库里已存在的节点：存在则更新，不存在（编排中新增的节点）则按新节点入库
+        Set<String> existNodeIds = pipelineNodeService.getPipelineNodes(pipelineId).stream()
+                .map(PipelineNodeBO::getNodeId).collect(Collectors.toSet());
         AtomicInteger sortOrder = new AtomicInteger(0);
         stageList.forEach(stageDto -> {
             PipelineStageBO stage = pipelineStageService.getPipelineStage(stageDto.getStageId());
@@ -191,6 +202,14 @@ public class PipelineService {
             if (CollectionUtils.isNotEmpty(stageDtoNodes)) {
                 stageDtoNodes.forEach(dto -> {
                     dto.setSortOrder(sortOrder.incrementAndGet());
+                    if (!existNodeIds.contains(dto.getNodeId())) {
+                        dto.setNodeId(uniqueIdService.getUniqueId());
+                        dto.setPipelineId(pipelineId);
+                        dto.setStageId(stage.getStageId());
+                        pipelineNodeService.saveNode(dto);
+                        existNodeIds.add(dto.getNodeId());
+                        return;
+                    }
                     pipelineNodeService.updateNode(dto);
                 });
             }
@@ -241,7 +260,7 @@ public class PipelineService {
             throw new ApiException(ErrorCode.PIPELINE_NOT_BIND);
         }
 
-        checkPipelineMutable(pipeline);
+        checkPipelineDeletable(pipeline);
 
         if (!Objects.equals(pipeline.getServiceId(), serviceId)) {
             log.info("pipeline not belong service pipelineId={} serviceId={}", pipelineId, serviceId);
@@ -249,9 +268,18 @@ public class PipelineService {
         }
     }
 
-    private void checkPipelineMutable(PipelineBO pipeline) {
-        if (isSystemPipeline(pipeline) || isGlobalStage(pipeline.getStage())) {
+    private void checkPipelineUpdatable(PipelineBO pipeline) {
+        if (isSystemPipeline(pipeline)) {
             throw new ApiException(ErrorCode.SYSTEM_PIPELINE_LOCKED);
+        }
+    }
+
+    private void checkPipelineDeletable(PipelineBO pipeline) {
+        if (isSystemPipeline(pipeline)) {
+            throw new ApiException(ErrorCode.SYSTEM_PIPELINE_LOCKED);
+        }
+        if (isGlobalStage(pipeline.getStage())) {
+            throw new ApiException(ErrorCode.STAGE_PIPELINE_UNDELETABLE);
         }
     }
 
@@ -467,9 +495,14 @@ public class PipelineService {
     }
 
     /**
-     * 解析应用某阶段生效流水线：有有效专用流水线则用专用，否则取全局系统流水线
+     * 解析应用某阶段生效流水线：优先取该服务该阶段的专属流水线，兼容旧绑定与全局系统流水线
      */
     private PipelineBO resolveStagePipeline(String serviceId, String stage) {
+        List<PipelineBO> stagePipelines = pipelineRepository.getServiceStagePipelines(serviceId,
+                stage);
+        if (CollectionUtils.isNotEmpty(stagePipelines)) {
+            return stagePipelines.get(0);
+        }
         PipelineServiceBindingBO existBinding = bindingRepository.getBinding(serviceId, stage);
         if (Objects.nonNull(existBinding) && StringUtils.isNotBlank(existBinding.getPipelineId())) {
             PipelineBO dedicated = pipelineRepository.getPipeline(existBinding.getPipelineId());

@@ -38,7 +38,16 @@ public class ServiceApiRepository extends ServiceImpl<IServiceApiMapper, Service
 
     @Override
     public boolean saveBatch(List<ServiceApiBO> serviceApis) {
-        List<ServiceApi> serviceApiList = OrikaUtil.convertList(serviceApis, ServiceApi.class);
+        if (CollectionUtils.isEmpty(serviceApis)) {
+            return false;
+        }
+        long dateNow = System.currentTimeMillis();
+        List<ServiceApi> serviceApiList = serviceApis.stream().map(serviceApi -> {
+            ServiceApi api = convertServiceApi(serviceApi);
+            api.setCreateTime(dateNow);
+            api.setUpdateTime(dateNow);
+            return api;
+        }).collect(Collectors.toList());
         return saveBatch(serviceApiList);
     }
 

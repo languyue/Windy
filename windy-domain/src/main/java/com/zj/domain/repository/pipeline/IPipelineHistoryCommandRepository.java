@@ -2,6 +2,7 @@ package com.zj.domain.repository.pipeline;
 
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
+import com.zj.domain.entity.bo.pipeline.PipelineStageSnapshot;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;
 
@@ -57,6 +58,14 @@ public interface IPipelineHistoryCommandRepository extends IPipelineHistoryQuery
   * @return 本次是否成功打开历史
   */
   boolean reopenForRetry(String historyId);
+
+  /**
+  * 刷新历史记录的执行阶段拓扑快照，重试按新拓扑继续执行时同步
+  * @param historyId 历史ID
+  * @param stageSnapshots 阶段拓扑快照
+  * @return 是否成功
+  */
+  boolean updateStageSnapshot(String historyId, List<PipelineStageSnapshot> stageSnapshots);
 
   boolean deleteByHistoryId(String historyId);
 

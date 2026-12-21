@@ -18,6 +18,13 @@ public interface INodeRecordQueryRepository {
   List<NodeRecordBO> getRecordsByHistoryId(String pipelineHistoryId);
 
   /**
+  * 批量获取多条流水线历史的节点执行记录摘要，只包含进度聚合所需字段
+  * @param pipelineHistoryIds 流水线历史ID列表
+  * @return 节点记录列表
+  */
+  List<NodeRecordBO> listRecordsByHistoryIds(List<String> pipelineHistoryIds);
+
+  /**
   * 获取节点执行记录
   * @param nodeRecordId 记录ID
   * @return 节点记录

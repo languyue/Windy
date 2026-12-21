@@ -89,13 +89,12 @@ windy:
   console:
     version: @project.version@
   token:
-    expire: 86400
-    # 勾选“记住我”时的会话有效期（秒），默认 30 天
-    remember-expire: 2592000
+    # 会话绝对有效期（秒），统一 7 天；连续活跃到 7 天仍需重新登录
+    expire: 604800
     # 访问令牌（JWT）有效期（秒），默认 30 分钟；小于等于 0 表示与会话有效期等长
     access-expire: 1800
-    # 会话空闲超时（秒），默认 2 小时；小于等于 0 表示关闭空闲超时
-    idle: 7200
+    # 会话空闲超时（秒），默认 3 天；连续 3 天无访问则需重新登录，小于等于 0 表示关闭空闲超时
+    idle: 259200
     # 是否强制要求通过环境变量 TOKEN_SECRET 注入签名密钥（prod profile 下自动强制）
     require-external-secret: false
     # 密钥不再明文保存，通过环境变量 TOKEN_SECRET 注入；未配置时启动自动生成到 ~/.windy/token.secret

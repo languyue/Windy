@@ -221,6 +221,7 @@ public class ApiService {
             serviceGenerateBO.setVersion(generatePackageDto.getVersion());
             serviceGenerateBO.setGroupId(generatePackageDto.getGroupId());
             serviceGenerateBO.setPackageName(generatePackageDto.getPackageName());
+            serviceGenerateBO.setDescription(generatePackageDto.getDescription());
             generateRepository.update(serviceGenerateBO);
         }
     }

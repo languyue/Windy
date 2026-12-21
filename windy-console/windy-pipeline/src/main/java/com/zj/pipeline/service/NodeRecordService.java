@@ -63,4 +63,11 @@ public class NodeRecordService {
   public List<NodeRecordBO> getNodeRecordsByHistory(String historyId) {
     return nodeRecordRepository.getRecordsByHistoryId(historyId);
   }
+
+  /**
+   * 批量获取多条历史的节点执行记录摘要，用于列表阶段进度聚合
+   */
+  public List<NodeRecordBO> getRecordSummariesByHistories(List<String> historyIds) {
+    return nodeRecordRepository.listRecordsByHistoryIds(historyIds);
+  }
 }

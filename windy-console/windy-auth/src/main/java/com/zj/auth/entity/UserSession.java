@@ -62,11 +62,6 @@ public class UserSession implements UserDetails {
     private String userAgent;
 
     /**
-     * 是否记住登录
-     */
-    private Boolean rememberMe;
-
-    /**
      * 会话创建时间
      */
     private Long createTime;

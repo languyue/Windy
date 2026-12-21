@@ -75,6 +75,12 @@ public class MasterCommandRest {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteFeatureHistories(historyIds));
   }
 
+  @PostMapping("/feature-histories/features")
+  public ResponseMeta<Boolean> deleteFeatureHistoriesByFeatureIds(@RequestBody List<String> featureIds) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS,
+        masterCommandService.deleteFeatureHistoriesByFeatureIds(featureIds));
+  }
+
   @PostMapping("/environment/{envId}/ports/release")
   public ResponseMeta<Boolean> releaseEnvironmentPorts(@PathVariable("envId") String envId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS,

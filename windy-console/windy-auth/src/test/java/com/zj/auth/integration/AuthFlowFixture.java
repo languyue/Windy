@@ -115,10 +115,9 @@ class AuthFlowFixture {
     final Node nodeB;
 
     AuthFlowFixture() throws Exception {
-        cacheProperties.setExpire(86400);
-        cacheProperties.setRememberExpire(2592000);
+        cacheProperties.setExpire(604800);
         cacheProperties.setAccessExpire(1800);
-        cacheProperties.setIdle(7200);
+        cacheProperties.setIdle(259200);
 
         secretProvider = new SecretProvider();
         Field envSecret = SecretProvider.class.getDeclaredField("envSecret");

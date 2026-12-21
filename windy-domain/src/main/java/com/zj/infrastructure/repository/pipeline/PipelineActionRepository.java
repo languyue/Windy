@@ -42,6 +42,7 @@ public class PipelineActionRepository extends
         pipelineAction.setHeaders(ContractJson.write(actionDto.getHeaders()));
         pipelineAction.setResult(ContractJson.write(actionDto.getCompareResults()));
         pipelineAction.setParamDetail(ContractJson.write(actionDto.getParamList()));
+        pipelineAction.setQueryExpression(ContractJson.write(actionDto.getLoopExpression()));
         return save(pipelineAction);
     }
 

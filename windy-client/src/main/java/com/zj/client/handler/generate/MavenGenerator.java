@@ -128,6 +128,7 @@ public class MavenGenerator {
     generateRecordBO.setUpdateTime(System.currentTimeMillis());
     generateRecordBO.setGenerateResult(Collections.singletonList("start generate maven version"));
     generateRecordBO.setStatus(ProcessStatus.RUNNING.getType());
+    generateRecordBO.setDescription(generateDto.getDescription());
     GenerateDetail params = OrikaUtil.convert(generateDto, GenerateDetail.class);
     generateRecordBO.setGenerateParams(params);
 

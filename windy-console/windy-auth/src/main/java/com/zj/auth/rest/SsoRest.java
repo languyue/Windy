@@ -222,7 +222,6 @@ public class SsoRest {
             pending.setProviderId(provider.getProviderId());
             pending.setLoginIp(ClientRequestInfo.getClientIp(request));
             pending.setUserAgent(ClientRequestInfo.getUserAgent(request));
-            pending.setRememberMe(Boolean.FALSE);
             pending.setCreateTime(System.currentTimeMillis());
             String exchangeCode = randomToken();
             cacheClient.set(EXCHANGE_KEY_PREFIX + exchangeCode, pending,
@@ -270,7 +269,6 @@ public class SsoRest {
             userSession.setLoginType(pending.getLoginType());
             userSession.setLoginIp(pending.getLoginIp());
             userSession.setUserAgent(pending.getUserAgent());
-            userSession.setRememberMe(Boolean.TRUE.equals(pending.getRememberMe()));
             LoginResult loginResult = tokenService.createWebSessionToken(userSession);
             recordLoginSuccess(user, pending.getLoginIp());
             recordSsoSuccess(pending.getProviderId(), pending.getLoginType(), user,

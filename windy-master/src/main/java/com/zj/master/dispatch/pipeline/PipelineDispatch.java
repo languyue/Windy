@@ -77,6 +77,7 @@ public class PipelineDispatch implements IDispatchExecutor {
   private final IBindBranchQueryRepository bindBranchRepository;
   private final IPipelineArtifactQueryRepository artifactRepository;
   private final INodeRecordCommandRepository nodeRecordRepository;
+  private final PipelineStageSnapshotBuilder stageSnapshotBuilder;
 
   public PipelineDispatch(IPipelineQueryRepository pipelineRepository,
                           IPipelineNodeQueryRepository pipelineNodeRepository,
@@ -85,7 +86,8 @@ public class PipelineDispatch implements IDispatchExecutor {
                           PipelineExecuteProxy pipelineExecuteProxy, ISubDispatchLogCommandRepository subDispatchLogRepository,
                           IDispatchLogCommandRepository dispatchLogRepository, IBindBranchQueryRepository bindBranchRepository,
                           IPipelineArtifactQueryRepository artifactRepository,
-                          INodeRecordCommandRepository nodeRecordRepository) {
+                          INodeRecordCommandRepository nodeRecordRepository,
+                          PipelineStageSnapshotBuilder stageSnapshotBuilder) {
     this.pipelineRepository = pipelineRepository;
     this.pipelineNodeRepository = pipelineNodeRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -97,6 +99,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     this.bindBranchRepository = bindBranchRepository;
     this.artifactRepository = artifactRepository;
     this.nodeRecordRepository = nodeRecordRepository;
+    this.stageSnapshotBuilder = stageSnapshotBuilder;
   }
 
   @Override
@@ -212,6 +215,8 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineHistory.setServiceId(serviceId);
     pipelineHistory.setPipelineStatus(ProcessStatus.RUNNING.getType());
     pipelineHistory.setPipelineConfig(buildRunConfig(task));
+    //执行时的阶段编排快照，后续编排变更不影响该历史的进度与阶段流程展示
+    pipelineHistory.setStageSnapshots(stageSnapshotBuilder.build(pipeline.getPipelineId()));
     long currentTime = System.currentTimeMillis();
     pipelineHistory.setCreateTime(currentTime);
     pipelineHistory.setUpdateTime(currentTime);
@@ -383,6 +388,9 @@ public class PipelineDispatch implements IDispatchExecutor {
       log.info("pipeline history already reopened historyId={}", historyId);
       return false;
     }
+    //重试按当前编排继续执行，阶段快照同步刷新为本次重试的拓扑
+    pipelineHistoryRepository.updateStageSnapshot(historyId,
+        stageSnapshotBuilder.build(pipeline.getPipelineId()));
     dispatchLogRepository.updateLogStatus(dispatchLog.getLogId(), ProcessStatus.RUNNING.getType());
 
     List<String> retryNodeIds = retryNodes.stream().map(PipelineNodeBO::getNodeId)

@@ -50,6 +50,17 @@ public class FeatureTagService{
     return batchAddTag(featureId, tags);
   }
 
+  public boolean deleteByFeatureId(String featureId) {
+    return featureTagRepository.deleteByFeatureId(featureId);
+  }
+
+  public boolean deleteByFeatureIds(List<String> featureIds) {
+    if (CollectionUtils.isEmpty(featureIds)) {
+      return true;
+    }
+    return featureTagRepository.deleteByFeatureIds(featureIds);
+  }
+
   public List<String> getFeatureTags(String featureId) {
     List<FeatureTagBO> featureTags = featureTagRepository.getFeatureTags(featureId);
     if (CollectionUtils.isEmpty(featureTags)) {

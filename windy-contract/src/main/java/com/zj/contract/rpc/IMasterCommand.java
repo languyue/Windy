@@ -59,6 +59,11 @@ public interface IMasterCommand {
     boolean deleteFeatureHistories(List<String> historyIds);
 
     /**
+     * 按用例ID批量删除用例执行历史及执行明细（用例删除时级联清理）
+     */
+    boolean deleteFeatureHistoriesByFeatureIds(List<String> featureIds);
+
+    /**
      * 告知 master 插件可用性发生了变化（启用/删除），
      * 由 master 将“立即拉取一次插件”的指令扇出给所有在线 client。
      *

@@ -1,8 +1,11 @@
 package com.zj.contract.model.pipeline;
 
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import lombok.Data;
 
 @Data
+@JsonDeserialize(using = JsonDeserializer.None.class)
 public class SSHParams implements EnvAccessParams {
     /**
      * 文件运行目录

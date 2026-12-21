@@ -19,8 +19,6 @@ public class PendingMfaLogin {
 
     private String userName;
 
-    private Boolean rememberMe;
-
     private String loginIp;
 
     private String userAgent;

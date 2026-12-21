@@ -174,8 +174,8 @@ public class NodeStatusQueryLooper implements Runnable {
     RefreshContext refreshContext = node.getRefreshContext();
     List<CompareParameter> compareConfigs =
         Objects.isNull(refreshContext) ? null : refreshContext.getCompareConfig();
-    if (CollectionUtils.isEmpty(compareConfigs) || Objects.isNull(responseModel.getData())) {
-      log.info("compare info is empty or response data is null");
+    if (CollectionUtils.isEmpty(compareConfigs) || MapUtils.isEmpty(responseModel.getData())) {
+      log.info("compare info is empty or response data is empty");
       return;
     }
 
@@ -215,7 +215,17 @@ public class NodeStatusQueryLooper implements Runnable {
     CompareDefine compareDefine = new CompareDefine();
     compareDefine.setResponseValue(response.get(compareInfo.getCompareKey()));
     compareDefine.setExpectValue(compareInfo.getValue());
-    return compareOperator.compare(compareDefine);
+    try {
+      return compareOperator.compare(compareDefine);
+    } catch (Exception e) {
+      //单个断言比较异常不能打断整条终态上报，转为可读的断言失败明细
+      log.warn("compare error compareKey={} operator={}", compareInfo.getCompareKey(),
+          compareInfo.getOperator(), e);
+      CompareResult compareResult = new CompareResult();
+      compareResult.setCompareSuccess(false);
+      compareResult.setErrorMessage("compare error: " + e.getMessage());
+      return compareResult;
+    }
   }
 
   private List<String> exchangeTips(Map<String, Object> response, CompareParameter compareInfo) {

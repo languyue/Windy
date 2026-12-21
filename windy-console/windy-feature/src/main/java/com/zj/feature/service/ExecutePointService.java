@@ -53,6 +53,13 @@ public class ExecutePointService {
         return executePointRepository.deleteByFeatureId(featureId);
     }
 
+    public boolean deleteByFeatureIds(List<String> featureIds) {
+        if (CollectionUtils.isEmpty(featureIds)) {
+            return true;
+        }
+        return executePointRepository.deleteByFeatureIds(featureIds);
+    }
+
     private ExecutePointBO getExecutePointById(String executePointId) {
         return executePointRepository.getExecutePoint(executePointId);
     }

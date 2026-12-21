@@ -7,8 +7,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.zj.contract.model.rpc.PageSize;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.model.feature.exec.BatchFeatureVo;
-import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import com.zj.domain.entity.enums.TaskRecordType;
 import com.zj.infrastructure.entity.po.feature.TaskRecord;
@@ -127,17 +125,13 @@ public class TaskRecordRepository extends ServiceImpl<TaskRecordMapper, TaskReco
   }
 
   private static TaskRecord convertTaskRecord(TaskRecordBO taskRecordBO) {
-    TaskRecord taskRecord = OrikaUtil.convert(taskRecordBO, TaskRecord.class);
-    taskRecord.setTaskConfig(ContractJson.write(taskRecordBO.getExecuteConfig()));
-    return taskRecord;
+    return OrikaUtil.convert(taskRecordBO, TaskRecord.class);
   }
 
   private static TaskRecordBO convertTaskRecordBO(TaskRecord taskRecord) {
     if (Objects.isNull(taskRecord)) {
       return null;
     }
-    TaskRecordBO taskRecordBO = OrikaUtil.convert(taskRecord, TaskRecordBO.class);
-    taskRecordBO.setExecuteConfig(ContractJson.read(taskRecord.getTaskConfig(), BatchFeatureVo.class));
-    return taskRecordBO;
+    return OrikaUtil.convert(taskRecord, TaskRecordBO.class);
   }
 }

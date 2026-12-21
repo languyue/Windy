@@ -79,12 +79,10 @@ public class TokenService {
     }
 
     public LoginResult createWebSessionToken(UserSession userSession) {
-        boolean rememberMe = Boolean.TRUE.equals(userSession.getRememberMe());
-        int ttlSeconds = rememberMe ? getRememberExpireSeconds() : getExpireSeconds();
+        int ttlSeconds = getExpireSeconds();
         String sessionId = UUID.randomUUID().toString().replace("-", "");
         long now = System.currentTimeMillis();
         userSession.setSessionId(sessionId);
-        userSession.setRememberMe(rememberMe);
         if (Objects.isNull(userSession.getCreateTime())) {
             userSession.setCreateTime(now);
         }
@@ -101,7 +99,7 @@ public class TokenService {
         cacheClient.set(refreshKey(refreshToken), sessionId, ttlSeconds);
         String userSessionsKey = userSessionsKey(userSession.getUserId());
         cacheClient.addToSet(userSessionsKey, sessionId);
-        cacheClient.expire(userSessionsKey, Math.max(getExpireSeconds(), getRememberExpireSeconds()));
+        cacheClient.expire(userSessionsKey, getExpireSeconds());
         return new LoginResult(token, ttlSeconds, TokenType.WEB_SESSION,
             userSession.isPasswordResetRequired(), refreshToken, userSession.getRefreshExpireTime(),
             null, null);
@@ -346,10 +344,6 @@ public class TokenService {
 
     public int getExpireSeconds() {
         return cacheProperties.getExpireSeconds();
-    }
-
-    public int getRememberExpireSeconds() {
-        return cacheProperties.getRememberExpireSeconds();
     }
 
     public long getIdleExpireMillis() {

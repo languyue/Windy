@@ -39,6 +39,11 @@ public class GenerateParam extends BaseDispatch {
   private String artifactId;
 
   /**
+   * 版本描述
+   */
+  private String description;
+
+  /**
    * 访问maven的用户
    * */
   private String mavenUser;

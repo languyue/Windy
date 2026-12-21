@@ -35,9 +35,4 @@ public class LoginRequest {
    * 扩展认证参数，例如 CAS 的 ticket
    */
   private Map<String, String> params;
-
-  /**
-   * 是否记住登录，true 时会话有效期使用记住我时长（默认 30 天）
-   */
-  private Boolean rememberMe;
 }

@@ -2,6 +2,7 @@ package com.zj.arch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.zaxxer.hikari.HikariDataSource;
@@ -71,7 +72,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(21, resultSet.getInt(1));
+        assertEquals(23, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -121,7 +122,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(21, resultSet.getInt(1));
+        assertEquals(23, resultSet.getInt(1));
       }
       assertUserSecurityColumns(statement);
     } finally {
@@ -162,7 +163,7 @@ class SqliteSchemaMigrationTest {
           "password_reset_request 表应包含 handle_by_name 列");
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(21, resultSet.getInt(1));
+        assertEquals(23, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -208,7 +209,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(21, resultSet.getInt(1));
+        assertEquals(23, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -265,7 +266,49 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(21, resultSet.getInt(1));
+        assertEquals(23, resultSet.getInt(1));
+      }
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateAddsStageSnapshotColumnToLegacyPipelineHistory() throws Exception {
+    Path database = tempDir.resolve("legacy-v21-history.db");
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+        Statement statement = connection.createStatement()) {
+      statement.execute("CREATE TABLE `user` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
+          + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT)");
+      statement.execute("INSERT INTO `user` VALUES "
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL)");
+      statement.execute("CREATE TABLE `pipeline_history` ("
+          + "`id` INTEGER NOT NULL, `history_id` TEXT NOT NULL, `pipeline_id` TEXT NOT NULL, "
+          + "`pipeline_name` TEXT DEFAULT NULL, `branch` TEXT NOT NULL, "
+          + "`config` TEXT DEFAULT '', `pipeline_status` INTEGER NOT NULL, "
+          + "`current_stage_id` TEXT DEFAULT NULL, `create_time` INTEGER NOT NULL, "
+          + "`update_time` INTEGER DEFAULT NULL, PRIMARY KEY (id))");
+      statement.execute("INSERT INTO `pipeline_history` VALUES "
+          + "(1,'h-legacy','p1','旧流水线','main','',2,'stage-1',1,1)");
+      statement.execute("PRAGMA user_version = 21");
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      assertTrue(hasColumn(statement, "pipeline_history", "stage_snapshot"),
+          "迁移后 pipeline_history 应新增 stage_snapshot 列");
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT history_id, stage_snapshot FROM `pipeline_history` WHERE history_id='h-legacy'")) {
+        assertTrue(resultSet.next(), "迁移后应保留原 pipeline_history 数据");
+        assertEquals("h-legacy", resultSet.getString(1));
+        assertNull(resultSet.getString(2), "老历史没有阶段快照，保持为空走当前编排回退");
+      }
+      try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
+        assertTrue(resultSet.next());
+        assertEquals(23, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();

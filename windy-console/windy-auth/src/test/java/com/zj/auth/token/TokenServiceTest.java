@@ -119,14 +119,11 @@ public class TokenServiceTest {
   }
 
   @Test
-  void rememberMeShouldUseLongerExpireTime() {
-    UserSession session = new UserSession(user("u1", 0));
-    session.setRememberMe(true);
+  void defaultSessionTtlShouldBeSevenDaysAndIdleThreeDays() {
+    CacheProperties defaults = new CacheProperties();
 
-    LoginResult result = tokenService.createWebSessionToken(session);
-
-    assertEquals(2592000, result.getExpireTime(), "记住我应使用 30 天有效期");
-    assertTrue(session.getRememberMe());
+    assertEquals(604800, defaults.getExpireSeconds(), "会话绝对有效期统一为 7 天");
+    assertEquals(259200, defaults.getIdleSeconds(), "空闲超时统一为 3 天");
   }
 
   @Test

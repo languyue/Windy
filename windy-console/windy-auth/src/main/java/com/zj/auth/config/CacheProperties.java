@@ -5,28 +5,24 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Web 会话 token 配置。
  *
+ * <p>会话采用“绝对有效期 + 空闲超时”模型：连续活跃时最长保持 7 天，
+ * 连续 3 天无访问则提前失效。</p>
+ *
  * @author guyuelan
  */
 @ConfigurationProperties(prefix = "windy.token")
 public class CacheProperties {
 
-    private static final int DEFAULT_EXPIRE_SECONDS = 86400;
-
-    private static final int DEFAULT_REMEMBER_EXPIRE_SECONDS = 2592000;
+    private static final int DEFAULT_EXPIRE_SECONDS = 604800;
 
     private static final int DEFAULT_ACCESS_EXPIRE_SECONDS = 1800;
 
-    private static final int DEFAULT_IDLE_SECONDS = 7200;
+    private static final int DEFAULT_IDLE_SECONDS = 259200;
 
     /**
-     * 普通登录会话有效期（秒），默认 1 天
+     * 会话绝对有效期（秒），统一默认 7 天
      */
     private Integer expire;
-
-    /**
-     * 勾选记住我时的会话有效期（秒），默认 30 天
-     */
-    private Integer rememberExpire;
 
     /**
      * 访问令牌（JWT）有效期（秒），默认 30 分钟，小于等于 0 表示与登录会话等长
@@ -34,7 +30,7 @@ public class CacheProperties {
     private Integer accessExpire;
 
     /**
-     * 会话空闲超时（秒），默认 2 小时，小于等于 0 表示关闭空闲超时
+     * 会话空闲超时（秒），默认 3 天，小于等于 0 表示关闭空闲超时
      */
     private Integer idle;
 
@@ -44,14 +40,6 @@ public class CacheProperties {
 
     public void setExpire(Integer expire) {
         this.expire = expire;
-    }
-
-    public Integer getRememberExpire() {
-        return rememberExpire;
-    }
-
-    public void setRememberExpire(Integer rememberExpire) {
-        this.rememberExpire = rememberExpire;
     }
 
     public Integer getAccessExpire() {
@@ -72,11 +60,6 @@ public class CacheProperties {
 
     public int getExpireSeconds() {
         return expire == null || expire <= 0 ? DEFAULT_EXPIRE_SECONDS : expire;
-    }
-
-    public int getRememberExpireSeconds() {
-        return rememberExpire == null || rememberExpire <= 0
-            ? DEFAULT_REMEMBER_EXPIRE_SECONDS : rememberExpire;
     }
 
     /**

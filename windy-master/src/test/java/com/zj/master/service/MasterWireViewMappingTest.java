@@ -157,6 +157,11 @@ public class MasterWireViewMappingTest {
     }
 
     @Override
+    public List<NodeRecordBO> listRecordsByHistoryIds(List<String> pipelineHistoryIds) {
+      return Collections.emptyList();
+    }
+
+    @Override
     public NodeRecordBO getRecordById(String nodeRecordId) {
       return record;
     }

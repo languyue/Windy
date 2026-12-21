@@ -39,7 +39,5 @@ public class PendingSsoLogin {
 
     private String userAgent;
 
-    private Boolean rememberMe;
-
     private Long createTime;
 }

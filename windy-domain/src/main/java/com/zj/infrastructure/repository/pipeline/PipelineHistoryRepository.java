@@ -1,5 +1,6 @@
 package com.zj.infrastructure.repository.pipeline;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.zj.contract.support.json.ContractJson;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -15,6 +16,7 @@ import com.zj.contract.support.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
+import com.zj.domain.entity.bo.pipeline.PipelineStageSnapshot;
 import com.zj.infrastructure.entity.po.pipeline.PipelineHistory;
 import com.zj.infrastructure.mapper.pipeline.PipelineHistoryMapper;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
@@ -180,6 +182,19 @@ public class PipelineHistoryRepository extends
   }
 
   @Override
+  public boolean updateStageSnapshot(String historyId,
+      List<PipelineStageSnapshot> stageSnapshots) {
+    if (StringUtils.isBlank(historyId)) {
+      return false;
+    }
+    PipelineHistory pipelineHistory = new PipelineHistory();
+    pipelineHistory.setStageSnapshot(ContractJson.write(stageSnapshots));
+    pipelineHistory.setUpdateTime(System.currentTimeMillis());
+    return update(pipelineHistory,
+        Wrappers.lambdaUpdate(PipelineHistory.class).eq(PipelineHistory::getHistoryId, historyId));
+  }
+
+  @Override
   public boolean updateCurrentStage(String historyId, String stageId) {
     PipelineHistory pipelineHistory = new PipelineHistory();
     pipelineHistory.setCurrentStageId(stageId);
@@ -204,6 +219,10 @@ public class PipelineHistoryRepository extends
   private static PipelineHistoryBO cenvertPipelineHistoryBO(PipelineHistory pipelineHistory) {
     PipelineHistoryBO pipelineHistoryBO = OrikaUtil.convert(pipelineHistory, PipelineHistoryBO.class);
     pipelineHistoryBO.setPipelineConfig(ContractJson.read(pipelineHistory.getConfig(), PipelineConfig.class));
+    Optional.ofNullable(pipelineHistory.getStageSnapshot()).filter(StringUtils::isNotBlank)
+        .ifPresent(snapshot -> pipelineHistoryBO.setStageSnapshots(ContractJson.read(snapshot,
+            new TypeReference<List<PipelineStageSnapshot>>() {
+            })));
     return pipelineHistoryBO;
   }
 
@@ -211,6 +230,8 @@ public class PipelineHistoryRepository extends
     PipelineHistory pipelineHistory = OrikaUtil.convert(pipelineHistoryBO, PipelineHistory.class);
     Optional.ofNullable(pipelineHistoryBO.getPipelineConfig()).ifPresent(config ->
             pipelineHistory.setConfig(ContractJson.write(config)));
+    Optional.ofNullable(pipelineHistoryBO.getStageSnapshots()).ifPresent(snapshots ->
+            pipelineHistory.setStageSnapshot(ContractJson.write(snapshots)));
     return pipelineHistory;
   }
 

@@ -24,4 +24,11 @@ public interface IFeatureTagCommandRepository extends IFeatureTagQueryRepository
   */
   boolean deleteByFeatureId(String featureId);
 
+  /**
+  * 批量删除用例标签
+  * @param featureIds 用例ID列表
+  * @return 是否成功
+  */
+  boolean deleteByFeatureIds(List<String> featureIds);
+
 }

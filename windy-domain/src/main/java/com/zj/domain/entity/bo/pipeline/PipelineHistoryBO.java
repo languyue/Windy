@@ -1,6 +1,7 @@
 package com.zj.domain.entity.bo.pipeline;
 
 import com.zj.contract.model.pipeline.PipelineConfig;
+import java.util.List;
 import lombok.Data;
 import javax.validation.constraints.NotEmpty;
 
@@ -96,6 +97,11 @@ public class PipelineHistoryBO {
   private Integer stageTotal;
 
   private Integer stageDone;
+
+  /**
+   * 执行时的阶段与节点拓扑快照，历史进度按该快照聚合，不受后续编排变更影响
+   * */
+  private List<PipelineStageSnapshot> stageSnapshots;
 
   /**
    * 构建产出的制品ID

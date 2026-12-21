@@ -85,7 +85,7 @@ public class AuthFlowIntegrationTest {
         assertNotNull(login.getToken());
         assertNotNull(login.getRefreshToken());
         assertEquals(TokenType.WEB_SESSION, login.getTokenType());
-        assertEquals(86400, login.getExpireTime());
+        assertEquals(604800, login.getExpireTime());
         assertFalse(Boolean.TRUE.equals(login.getMfaRequired()));
         assertEquals("10.0.0.8", f.userRepository.getUserByUserId("u1").getLastLoginIp());
         assertNotNull(f.userRepository.getUserByUserId("u1").getLastLoginTime());

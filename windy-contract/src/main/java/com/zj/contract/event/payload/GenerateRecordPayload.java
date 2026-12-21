@@ -35,6 +35,11 @@ public class GenerateRecordPayload implements NotifyPayload {
   private String version;
 
   /**
+   * 版本描述
+   */
+  private String description;
+
+  /**
    * 执行状态
    * */
   private Integer status;

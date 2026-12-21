@@ -63,6 +63,8 @@ public class GitOperator implements IGitProcessor {
 
   private static final String GIT_SUFFIX = ".git";
   private static final String ALL_BRANCHES_REFSPEC = "+refs/heads/*:refs/heads/*";
+  private static final String REFS_HEADS = "refs/heads/";
+  private static final String REFS_REMOTES = "refs/remotes/";
 
   private final GlobalEnvConfig globalEnvConfig;
   private final Map<String, ReentrantLock> mirrorLocks = new ConcurrentHashMap<>();
@@ -272,8 +274,15 @@ public class GitOperator implements IGitProcessor {
   }
 
   private String parseBranchFromRef(String ref) {
-    int index = ref.lastIndexOf("/");
-    return ref.substring(index + 1);
+    if (ref.startsWith(REFS_HEADS)) {
+      return ref.substring(REFS_HEADS.length());
+    }
+    if (ref.startsWith(REFS_REMOTES)) {
+      //refs/remotes/origin/feature/foo 需要去掉远端名，保留完整分支名
+      int index = ref.indexOf("/", REFS_REMOTES.length());
+      return index > 0 ? ref.substring(index + 1) : ref;
+    }
+    return ref;
   }
 
   private static AbstractTreeIterator prepareTreeParser(Repository repository, ObjectId objectId)

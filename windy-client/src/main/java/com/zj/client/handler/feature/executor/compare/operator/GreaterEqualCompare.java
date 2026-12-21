@@ -6,6 +6,8 @@ import com.zj.contract.model.feature.CompareResult;
 import com.zj.common.enums.CompareType;
 import org.springframework.stereotype.Component;
 
+import java.util.Objects;
+
 @Component
 public class GreaterEqualCompare extends BaseCompare {
 
@@ -16,18 +18,18 @@ public class GreaterEqualCompare extends BaseCompare {
 
   @Override
   public CompareResult compare(CompareDefine compareDefine) {
+    Double responseValue = parseNumber(compareDefine.getResponseValue());
+    if (Objects.isNull(responseValue)) {
+      return createFailResult("response value is null");
+    }
+    Double expectValue = parseNumber(compareDefine.getExpectValue());
+    if (Objects.isNull(expectValue)) {
+      return createFailResult("expect value is not a number");
+    }
     CompareResult compareResult = createSuccessResult();
-    String responseValue = String.valueOf(compareDefine.getResponseValue());
-    try {
-      if (Long.parseLong(responseValue) < Long.parseLong(compareDefine.getExpectValue())) {
-        compareResult.setErrorType(ErrorCode.COMPARE_ERROR);
-        compareResult.setErrorMessage("response value < expect value");
-      }
-    } catch (Exception e) {
-      if (Double.parseDouble(responseValue) < Long.parseLong(compareDefine.getExpectValue())) {
-        compareResult.setErrorType(ErrorCode.COMPARE_ERROR);
-        compareResult.setErrorMessage("response value < expect value");
-      }
+    if (responseValue < expectValue) {
+      compareResult.setErrorType(ErrorCode.COMPARE_ERROR);
+      compareResult.setErrorMessage("response value < expect value");
     }
     return compareResult;
   }

@@ -82,6 +82,11 @@ public class PipelineHistory {
   private String currentStageId;
 
   /**
+   * 执行时的阶段拓扑快照 JSON
+   * */
+  private String stageSnapshot;
+
+  /**
    * 构建产出的制品ID
    * */
   private String artifactId;

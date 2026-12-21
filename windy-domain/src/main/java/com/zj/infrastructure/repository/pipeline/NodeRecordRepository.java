@@ -65,6 +65,20 @@ public class NodeRecordRepository extends ServiceImpl<NodeRecordMapper, NodeReco
   }
 
   @Override
+  public List<NodeRecordBO> listRecordsByHistoryIds(List<String> pipelineHistoryIds) {
+    if (CollectionUtils.isEmpty(pipelineHistoryIds)) {
+      return Collections.emptyList();
+    }
+    // 进度聚合只需要状态字段，不加载执行日志与上下文等大字段
+    List<NodeRecord> nodeRecords = list(
+        Wrappers.lambdaQuery(NodeRecord.class)
+            .select(NodeRecord::getHistoryId, NodeRecord::getNodeId, NodeRecord::getStatus)
+            .in(NodeRecord::getHistoryId, pipelineHistoryIds));
+    return nodeRecords.stream().map(NodeRecordRepository::convertNodeRecordBO)
+        .collect(Collectors.toList());
+  }
+
+  @Override
   public NodeRecordBO getRecordById(String nodeRecordId) {
     NodeRecord nodeRecord = getOne(
         Wrappers.lambdaQuery(NodeRecord.class).eq(NodeRecord::getRecordId, nodeRecordId));

@@ -29,6 +29,15 @@ public class QueryResponseModel {
    * */
   private volatile Map<String, Object> data;
 
+  /**
+   * 调用方可能传入 Arrays.asList / singletonList 等定长列表，
+   * 后续断言失败还要追加比较明细，必须统一转成可变的线程安全列表
+   */
+  public void setMessage(List<String> message) {
+    this.message = Collections.synchronizedList(
+        message == null ? new LinkedList<>() : new LinkedList<>(message));
+  }
+
   public void addMessage(String msg) {
     message.add(msg);
   }

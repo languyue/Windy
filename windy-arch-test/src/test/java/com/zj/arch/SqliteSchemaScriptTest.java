@@ -127,6 +127,12 @@ public class SqliteSchemaScriptTest {
       assertEquals(1, queryLong(connection,
           "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='password_reset_request'"),
           "缺少 password_reset_request 表");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('pipeline_history') WHERE name='stage_snapshot'"),
+          "pipeline_history 应包含执行阶段快照列");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('service_generate') WHERE name='description'"),
+          "service_generate 应包含版本描述列");
     } finally {
       deleteQuietly(tempDatabase);
       deleteQuietly(Paths.get(tempDatabase + "-wal"));

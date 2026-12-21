@@ -53,10 +53,12 @@ public enum ErrorCode {
   NOT_FOUND_DEPLOYMENT(404, "Pipeline.000040", "部署记录未找到"),
   ROLLBACK_ARTIFACT_NOT_DEPLOYED(400, "Pipeline.000041", "该制品未部署到当前阶段，无法回滚"),
   ROLLBACK_TARGET_REQUIRED(400, "Pipeline.000042", "回滚必须指定制品或部署记录"),
-  PIPELINE_RETRY_STAGE_INVALID(400, "Pipeline.000043", "仅开发环境失败的流水线支持重试"),
+  PIPELINE_RETRY_STAGE_INVALID(400, "Pipeline.000043", "仅开发/预发环境失败的流水线支持重试"),
   PIPELINE_STATUS_NOT_RETRYABLE(400, "Pipeline.000044", "仅失败或超时的流水线记录支持重试"),
   PIPELINE_RETRY_FAILED(500, "Pipeline.000045", "流水线重试调度失败，请稍后重试"),
   WEBHOOK_SIGNATURE_INVALID(401, "Pipeline.000046", "Webhook 签名校验失败"),
+  STAGE_PIPELINE_EXISTS(400, "Pipeline.000047", "该服务在当前阶段已初始化流水线，不可重复初始化"),
+  STAGE_PIPELINE_UNDELETABLE(400, "Pipeline.000048", "预发/生产流水线不可删除"),
   /*==================Service服务==================*/
   NOT_FIND_REPO_CONFIG(400, "Service.000001", "git访问失败，请检查Git配置是否正确"),
   REPO_NOT_EXIST(400, "Service.000002", "未发现用户可访问的仓库列表"),
@@ -90,6 +92,7 @@ public enum ErrorCode {
   FEATURE_RUN_FAILED(500, "Feature.000012", "用例执行调度失败，请稍后重试"),
   COPY_CASE_FAILED(500, "Feature.000013", "复制用例失败"),
   CASE_EXIST_FEATURE(500, "Feature.000014", "测试集下存在用例不允许删除"),
+  DELETE_FEATURE_FAILED(500, "Feature.000015", "删除用例历史数据失败，请稍后重试"),
   /*==================需求缺陷管理======================*/
   BUG_NOT_EXIST(400, "Bug.000001", "缺陷不存在"),
   BUG_HAS_BIND_BRANCH(400, "Bug.000002", "缺陷已经关联了分支无法删除"),

@@ -147,7 +147,6 @@ public class UserSessionService {
             view.setLoginIp(session.getLoginIp());
             view.setUserAgent(session.getUserAgent());
             view.setLoginType(session.getLoginType());
-            view.setRememberMe(Boolean.TRUE.equals(session.getRememberMe()));
             view.setCreateTime(session.getCreateTime());
             view.setLastAccessTime(session.getLastAccessTime());
             view.setExpireTime(session.getExpireTime());
