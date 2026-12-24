@@ -101,6 +101,22 @@ public class ThreadPoolConfig {
   }
 
   /**
+   * 二方包生成池：代码生成后要同步跑 mvn deploy（阻塞分钟级），必须与编译池隔离，
+   * 避免生成部署的长任务把流水线编译线程占满；队列满时由调用方快速失败并回写记录
+   */
+  @Bean("generatePool")
+  public WindyThreadPool getGeneratePool() {
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(2);
+    windyThreadPool.setMaxPoolSize(4);
+    windyThreadPool.setTimeout(30 * 60L);
+    windyThreadPool.setAllowCoreThreadTimeOut(true);
+    windyThreadPool.setQueueSize(20);
+    windyThreadPool.setThreadNamePrefix("generate-");
+    return windyThreadPool;
+  }
+
+  /**
    * 代码构建编译池：并发数由构建槽位上限决定，核心线程与最大线程相同，
    * 真正的并发闸门在 BuildSlotPool（占满即排队），这里只负责提供工作线程
    */

@@ -42,6 +42,8 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
             new ParameterizedTypeReference<ResponseMeta<ToolLoadResult>>() {};
     private static final ParameterizedTypeReference<ResponseMeta<ClientCollectDto>> META_CLIENT_COLLECT =
             new ParameterizedTypeReference<ResponseMeta<ClientCollectDto>>() {};
+    private static final ParameterizedTypeReference<ResponseMeta<Boolean>> META_BOOLEAN =
+            new ParameterizedTypeReference<ResponseMeta<Boolean>>() {};
 
     private final DiscoverService discoverService;
 
@@ -52,7 +54,9 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
 
     @Override
     public boolean runGenerateTask(GenerateParam generateParam) {
-        boolean result = postForSuccess(DISPATCH_GENERATE_TASK, generateParam);
+        // client 异步提交，返回体 data=false 表示任务被拒绝（如生成线程池已满），不能只看 HTTP 2xx
+        ResponseMeta<Boolean> responseMeta = post(DISPATCH_GENERATE_TASK, generateParam, META_BOOLEAN);
+        boolean result = Objects.nonNull(responseMeta) && Boolean.TRUE.equals(responseMeta.getData());
         log.info("run generate response result ={}", result);
         return result;
     }

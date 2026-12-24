@@ -48,6 +48,11 @@ public class GenerateRecordRepository extends ServiceImpl<GenerateRecordMapper, 
                 generateRecord.getRecordId()));
     }
 
+    @Override
+    public boolean delete(String recordId) {
+        return remove(Wrappers.lambdaQuery(GenerateRecord.class).eq(GenerateRecord::getRecordId, recordId));
+    }
+
     private static GenerateRecord convertGenerateRecord(GenerateRecordBO generateRecordBO) {
         GenerateRecord generateRecord = OrikaUtil.convert(generateRecordBO, GenerateRecord.class);
         Optional.ofNullable(generateRecordBO.getGenerateParams()).ifPresent(params -> generateRecord.setExecuteParams(ContractJson.write(params)));

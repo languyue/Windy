@@ -45,8 +45,7 @@ public class TaskDispatchService {
   }
 
   public boolean runGenerate(GenerateParam generate) {
-    mavenGenerator.startGenerate(generate);
-    return true;
+    return mavenGenerator.startGenerate(generate);
   }
 
   public Boolean stopDispatch(StopDispatch stopDispatch) {

@@ -20,6 +20,7 @@ public class GlobalEnvConfig {
   public static final String GIT_CACHE = "git-cache";
   public static final String MAVEN_REPO = "maven-repo";
   public static final String WINDY_DEPLOY = "windy-deploy";
+  public static final String GENERATE = "generate";
 
   private static final String SHARD_PREFIX = "shard-";
 
@@ -69,6 +70,12 @@ public class GlobalEnvConfig {
   @Value("${windy.pipeline.build.maven-executable:}")
   private String buildMavenExecutable = "";
 
+  /**
+   * 二方包生成部署超时时间（毫秒），超时后杀掉 maven 进程并上报 TIMEOUT
+   */
+  @Value("${windy.generate.deploy-timeout-millis:1800000}")
+  private long generateDeployTimeoutMillis = 1800000L;
+
   public String getWorkspace() {
     if (!isWorkspaceExist(workspace)) {
       try {
@@ -97,6 +104,14 @@ public class GlobalEnvConfig {
    */
   public String getBuildWorkspace(String service, String recordId) {
     return getBuildRoot() + File.separator + safeSegment(service) + File.separator + safeSegment(recordId);
+  }
+
+  /**
+   * 二方包生成工作区按服务与生成记录隔离，避免同服务并发生成不同版本互相覆盖
+   */
+  public String getGenerateWorkspace(String service, String recordId) {
+    return getWorkspace() + File.separator + GENERATE + File.separator + safeSegment(service)
+        + File.separator + safeSegment(recordId);
   }
 
   public String getMergeWorkspace(String service, String recordId) {
@@ -147,6 +162,10 @@ public class GlobalEnvConfig {
 
   public String getBuildMavenExecutable() {
     return buildMavenExecutable;
+  }
+
+  public long getGenerateDeployTimeoutMillis() {
+    return generateDeployTimeoutMillis;
   }
 
   private boolean isWorkspaceExist(String workspace) {

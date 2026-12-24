@@ -67,4 +67,9 @@ public class GenerateParam extends BaseDispatch {
    * 构建工具路径
    */
   private String buildPath;
+
+  /**
+   * 调度日志Id，master 下发时携带，用于回写调度日志终态
+   */
+  private String logId;
 }

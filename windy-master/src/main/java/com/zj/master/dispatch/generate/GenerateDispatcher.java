@@ -8,6 +8,7 @@ import com.zj.contract.model.dispatch.GenerateDispatchResult;
 import com.zj.contract.model.pipeline.ServiceConfig;
 import com.zj.contract.model.service.ApiParamModel;
 import com.zj.common.enums.DispatchType;
+import com.zj.common.utils.IpUtils;
 import com.zj.contract.support.enums.LogType;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
@@ -26,7 +27,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -77,6 +77,10 @@ public class GenerateDispatcher implements IDispatchExecutor {
 
     GenerateParam generateParam = OrikaUtil.convert(serviceGenerate, GenerateParam.class);
     generateParam.setDispatchType(DispatchType.GENERATE.name());
+    // 回写通知需要按触发任务的 master 节点直连，未设置时 client 只能通过广播兜底
+    generateParam.setMasterIp(IpUtils.getLocalIP());
+    //带上调度日志Id，client 回写通知时 master 才能把调度日志更新到终态
+    generateParam.setLogId(logId);
     GenerateMavenConfigDto mavenConfig = systemConfigRepository.getMavenConfig();
     generateParam.setMavenUser(mavenConfig.getUserName());
     generateParam.setMavenPwd(mavenConfig.getPassword());
@@ -104,8 +108,9 @@ public class GenerateDispatcher implements IDispatchExecutor {
       return GenerateDispatchResult.rejected("找不到服务信息");
     }
     ServiceConfig serviceConfig = service.getServiceConfig();
-    Optional.ofNullable(serviceConfig.getServiceContext()).ifPresent(context ->
-            generateParam.setBuildPath(context.getBuildVersion()));
+    if (Objects.nonNull(serviceConfig) && Objects.nonNull(serviceConfig.getServiceContext())) {
+      generateParam.setBuildPath(serviceConfig.getServiceContext().getBuildVersion());
+    }
     generateParam.setService(service.getServiceName());
 
     dispatchMetrics.recordAttempt();

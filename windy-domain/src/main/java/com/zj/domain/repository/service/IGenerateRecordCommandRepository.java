@@ -24,4 +24,11 @@ public interface IGenerateRecordCommandRepository extends IGenerateRecordQueryRe
   */
   boolean update(GenerateRecordBO generateRecordBO);
 
+  /**
+  * 删除二方包生成记录
+  * @param recordId 记录ID
+  * @return 是否成功
+  */
+  boolean delete(String recordId);
+
 }

@@ -1,9 +1,16 @@
 package ${packageName}.rest;
 
-import ${packageName}.model.*;
-import ${packageName}.service.*;
+<#if importModel!false>import ${packageName}.model.*;
+</#if>import ${packageName}.service.*;
 import org.springframework.web.bind.annotation.*;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 
 @RestController
@@ -17,8 +24,8 @@ public class ${className}Rest {
 
 <#list paramList as item>
   @RequestMapping(value = "${item.uri}", method = RequestMethod.${item.httpMethod})
-  public ${item.resultClass} ${item.methodName}(<#list item.params as param><#if param_index !=0 && param.position != "Body"> </#if><#if param.position == "Path">@PathVariable(value ="${param.name}" <#if param.required == "false">, required = ${param.required}</#if>) ${param.type} ${param.name}<#if param_has_next>,</#if></#if><#if param.position == "Query">@RequestParam(value ="${param.name}"<#if param.required == "false">, required = ${param.required}</#if>) ${param.type} ${param.name}<#if param_has_next>,</#if></#if><#if param.position == "header">@RequestHeader(value ="${param.name}"<#if param.required == "false">, required = ${param.required}</#if>) ${param.type} ${param.name}<#if param_has_next>,</#if></#if></#list><#if item.bodyClass?? && item.bodyClass != "">@RequestBody ${item.bodyClass} ${item.lowerBodyClass}</#if>) {
-    return ${className}Service.${item.methodName}(<#list item.params as param><#if param_index !=0 && param.position != "Body"> </#if><#if param.position != "Body">${param.name}<#if param_has_next>,</#if></#if></#list><#if item.bodyClass?? && item.bodyClass != "">${item.lowerBodyClass}</#if>);
+  public ${item.resultClass} ${item.methodName}(<#list item.params as param><#if param.position == "Path">@PathVariable(value = "${param.name}"<#if param.required == "false">, required = false</#if>) ${param.type} ${param.name}</#if><#if param.position == "Query">@RequestParam(value = "${param.name}"<#if param.required == "false">, required = false</#if>) ${param.type} ${param.name}</#if><#if param.position == "Header">@RequestHeader(value = "${param.name}"<#if param.required == "false">, required = false</#if>) ${param.type} ${param.name}</#if><#sep>, </#sep></#list><#if item.bodyClass?? && item.bodyClass != ""><#if item.params?? && item.params?has_content>, </#if>@RequestBody ${item.bodyClass} ${item.lowerBodyClass}</#if>) {
+    return ${className}Service.${item.methodName}(<#list item.params as param>${param.name}<#sep>, </#list><#if item.bodyClass?? && item.bodyClass != ""><#if item.params?? && item.params?has_content>, </#if>${item.lowerBodyClass}</#if>);
   }
 
 </#list>

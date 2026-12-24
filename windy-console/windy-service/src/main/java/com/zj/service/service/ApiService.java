@@ -14,6 +14,7 @@ import com.zj.common.enums.TemplateType;
 import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.support.exception.CommonException;
 import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.feature.ExecuteTemplateBO;
 import com.zj.domain.entity.bo.service.ServiceApiBO;
@@ -37,14 +38,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
+import javax.lang.model.SourceVersion;
 
 /**
  * @author guyuelan
@@ -135,6 +141,9 @@ public class ApiService {
         return dispatchResult.accepted();
     }
 
+    private static final Set<String> HTTP_METHODS = new HashSet<>(Arrays.asList(
+            "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"));
+
     /**
      * 检查构建的API是否都已经定义好类型和方法名
      */
@@ -156,45 +165,133 @@ public class ApiService {
                 throw new CommonException(ErrorCode.SERVICE_GENERATE_RESPONSE_NAME_EMPTY, serviceApi.getApiName());
             }
 
-            Optional<ApiParamModel> optional =
-                    serviceApi.getRequestParams().stream().filter(param -> Objects.equals(param.getPosition(),
-                            Position.Body.name())).findFirst();
-            if (optional.isPresent() && StringUtils.isBlank(serviceApi.getBodyClass())) {
+            checkIdentifier(serviceApi, "类名", serviceApi.getClassName());
+            checkIdentifier(serviceApi, "方法名", serviceApi.getClassMethod());
+            checkIdentifier(serviceApi, "响应类名", serviceApi.getResultClass());
+            checkHttpMethod(serviceApi);
+
+            List<ApiParamModel> requestParams = Optional.ofNullable(serviceApi.getRequestParams())
+                    .orElse(Collections.emptyList());
+            Optional<ApiParamModel> bodyParam = requestParams.stream()
+                    .filter(ApiService::isBodyPosition).findFirst();
+            if (bodyParam.isPresent() && StringUtils.isBlank(serviceApi.getBodyClass())) {
                 log.info("api request body name is empty={}", serviceApi.getApiName());
                 throw new CommonException(ErrorCode.SERVICE_GENERATE_BODY_NAME_EMPTY, serviceApi.getApiName());
             }
-
-            Optional<ApiParamModel> requestOptional =
-                    serviceApi.getRequestParams().stream().filter(param -> Objects.equals(param.getPosition(),
-                            Position.Body.name()) && StringUtils.isBlank(param.getObjectName())).findFirst();
-            if (requestOptional.isPresent()) {
-                ApiParamModel requestParam = requestOptional.get();
-                log.info("api request body param name is empty api={} param key = {}", serviceApi.getApiName(),
-                        requestParam.getParamKey());
-                throw new CommonException(ErrorCode.SERVICE_GENERATE_BODY_PARAM_NAME_EMPTY, serviceApi.getApiName());
+            if (StringUtils.isNotBlank(serviceApi.getBodyClass())) {
+                checkIdentifier(serviceApi, "请求体类名", serviceApi.getBodyClass());
             }
-
-            Optional<ApiParamModel> responseOptional =
-                    serviceApi.getResponseParams().stream().filter(param -> Objects.equals(param.getPosition(),
-                            Position.Body.name()) && StringUtils.isBlank(param.getObjectName())).findFirst();
-            if (responseOptional.isPresent()) {
-                ApiParamModel responseParam = responseOptional.get();
-                log.info("api response body param name is empty api={} param key = {}", serviceApi.getApiName(),
-                        responseParam.getParamKey());
-                throw new CommonException(ErrorCode.SERVICE_GENERATE_RESPONSE_PARAM_NAME_EMPTY,
-                        serviceApi.getApiName());
-            }
+            requestParams.forEach(param -> checkRequestParam(serviceApi, param, false));
+            Optional.ofNullable(serviceApi.getResponseParams()).orElse(Collections.emptyList())
+                    .forEach(param -> checkResponseParam(serviceApi, param, false));
         });
     }
 
+    private void checkRequestParam(ServiceApiBO serviceApi, ApiParamModel param, boolean nested) {
+        if (Objects.isNull(param)) {
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        String paramKey = param.getParamKey();
+        if (!isValidIdentifier(paramKey)) {
+            log.info("api request param name invalid api={} paramKey={}", serviceApi.getApiName(), paramKey);
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        String objectName = param.getObjectName();
+        if (StringUtils.isBlank(objectName)) {
+            if (nested || isBodyPosition(param)) {
+                log.info("api request body param name is empty api={} param key = {}", serviceApi.getApiName(),
+                        paramKey);
+                throw new CommonException(ErrorCode.SERVICE_GENERATE_BODY_PARAM_NAME_EMPTY, serviceApi.getApiName());
+            }
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        if (!isValidIdentifier(objectName)) {
+            log.info("api request param type invalid api={} paramKey={} objectName={}", serviceApi.getApiName(),
+                    paramKey, objectName);
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        if (!nested && !isSupportedPosition(param.getPosition())) {
+            log.info("api request param position invalid api={} paramKey={} position={}", serviceApi.getApiName(),
+                    paramKey, param.getPosition());
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        if (Objects.equals(param.getType(), ParamValueType.Object.name())) {
+            Optional.ofNullable(param.getChildren()).orElse(Collections.emptyList())
+                    .forEach(child -> checkRequestParam(serviceApi, child, true));
+        }
+    }
+
+    private void checkResponseParam(ServiceApiBO serviceApi, ApiParamModel param, boolean nested) {
+        if (Objects.isNull(param)) {
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        String paramKey = param.getParamKey();
+        if (!isValidIdentifier(paramKey)) {
+            log.info("api response param name invalid api={} paramKey={}", serviceApi.getApiName(), paramKey);
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        String objectName = param.getObjectName();
+        if (StringUtils.isBlank(objectName)) {
+            if (nested || isBodyPosition(param)) {
+                log.info("api response body param name is empty api={} param key = {}", serviceApi.getApiName(),
+                        paramKey);
+                throw new CommonException(ErrorCode.SERVICE_GENERATE_RESPONSE_PARAM_NAME_EMPTY,
+                        serviceApi.getApiName());
+            }
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        if (!isValidIdentifier(objectName)) {
+            log.info("api response param type invalid api={} paramKey={} objectName={}", serviceApi.getApiName(),
+                    paramKey, objectName);
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_PARAM_INVALID, serviceApi.getApiName());
+        }
+        if (Objects.equals(param.getType(), ParamValueType.Object.name())) {
+            Optional.ofNullable(param.getChildren()).orElse(Collections.emptyList())
+                    .forEach(child -> checkResponseParam(serviceApi, child, true));
+        }
+    }
+
+    private void checkIdentifier(ServiceApiBO serviceApi, String fieldDesc, String value) {
+        if (!isValidIdentifier(value)) {
+            log.info("api {} invalid api={} value={}", fieldDesc, serviceApi.getApiName(), value);
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_NAME_INVALID, serviceApi.getApiName());
+        }
+    }
+
+    private void checkHttpMethod(ServiceApiBO serviceApi) {
+        String method = StringUtils.upperCase(StringUtils.trim(serviceApi.getMethod()));
+        if (StringUtils.isBlank(method) || !HTTP_METHODS.contains(method)) {
+            log.info("api http method invalid api={} method={}", serviceApi.getApiName(), serviceApi.getMethod());
+            throw new CommonException(ErrorCode.SERVICE_GENERATE_METHOD_INVALID, serviceApi.getApiName());
+        }
+    }
+
+    private static boolean isValidIdentifier(String value) {
+        return StringUtils.isNotBlank(value) && SourceVersion.isIdentifier(value)
+                && !SourceVersion.isKeyword(value);
+    }
+
+    private static boolean isSupportedPosition(String position) {
+        return Position.Path.name().equals(position) || Position.Query.name().equals(position)
+                || Position.Header.name().equals(position) || Position.Body.name().equals(position);
+    }
+
+    private static boolean isBodyPosition(ApiParamModel param) {
+        return Position.isBodyPosition(param.getPosition());
+    }
+
     /**
-     * 检查当前服务历史否构建过指定的版本号
+     * 检查当前服务是否已成功构建过指定版本号，失败/超时/停止的构建允许重试
      * @param serviceId 服务ID
      * @param version 当前构建的版本号
      */
     private void checkVersionExist(String serviceId, String version) {
         List<GenerateRecordBO> generateRecords = generateRecordRepository.getGenerateRecord(serviceId, version);
-        if (CollectionUtils.isNotEmpty(generateRecords)) {
+        boolean versionInUse = generateRecords.stream().anyMatch(record -> {
+            ProcessStatus status = ProcessStatus.exchange(record.getStatus());
+            return Objects.isNull(status) || !status.isFailStatus();
+        });
+        if (versionInUse) {
             log.info("generate version exist, can not execute serviceId={} version={}", serviceId, version);
             throw new ApiException(ErrorCode.GENERATE_VERSION_EXIST);
         }
@@ -240,7 +337,7 @@ public class ApiService {
 
     public ImportApiResult importApiFile(MultipartFile file, String importType, String serviceId) {
         try {
-            String fileContent = new String(file.getBytes());
+            String fileContent = new String(file.getBytes(), StandardCharsets.UTF_8);
             IApiImportStrategy importStrategy = apiImportFactory.getImportStrategy(importType);
             if (Objects.isNull(importStrategy)) {
                 log.info("can not support import type={}", importType);

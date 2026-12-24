@@ -46,11 +46,12 @@ public class PoolMetricsCollectorTest {
   void everyClientPoolShouldBeRegistered() {
     List<String> names = collect().getPools().stream()
         .map(ClientPoolMetric::getName).collect(Collectors.toList());
-    assertEquals(11, names.size(), "client 的 11 个受管池都要出现在快照里，实际=" + names);
+    assertEquals(12, names.size(), "client 的 12 个受管池都要出现在快照里，实际=" + names);
     assertTrue(names.contains("pipeline-thread-"), "缺 pipelinePool: " + names);
     assertTrue(names.contains("long-running-"), "缺 longRunningPool: " + names);
     assertTrue(names.contains("query-loop-thread-"), "缺 loopQueryPool: " + names);
     assertTrue(names.contains("cpu-bound-"), "缺 cpuBoundPool: " + names);
+    assertTrue(names.contains("generate-"), "缺 generatePool: " + names);
     assertTrue(names.contains("external-io-"), "缺 externalIoPool: " + names);
     assertTrue(names.contains("pipeline-event-"), "缺 eventBusPool: " + names);
     assertTrue(names.contains("plugin-refresh-"), "缺 pluginRefreshPool: " + names);
