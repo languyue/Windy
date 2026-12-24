@@ -2,6 +2,8 @@ package com.zj.master.dispatch.pipeline.builder;
 
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.enums.Position;
+import com.zj.contract.model.pipeline.ActionDefinition;
+import com.zj.contract.support.ActionRequestAssembler;
 import com.zj.contract.support.ParamValueCaster;
 import com.zj.domain.entity.bo.pipeline.ActionParam;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
@@ -22,6 +24,8 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang.text.StrSubstitutor;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -78,24 +82,72 @@ public class RequestContextBuilder {
 
     private static RequestContext buildHttpContext(ActionDetail actionDetail) {
         ConfigDetail configDetail = actionDetail.getConfigDetail();
-        Map<String, Object> requestContext = configDetail.getParamList();
-        String actionUrl = actionDetail.getAction().getActionUrl();
-        Map<String, String> headers = new HashMap<>();
-        Map<String, Object> body = new HashMap<>();
-        if (CollectionUtils.isNotEmpty(actionDetail.getAction().getParamList())) {
-            actionUrl = exchangeRequestUrl(actionDetail, requestContext, actionUrl);
-            headers = toStringMap(getActionParamsByPosition(actionDetail, Position.Header.name(), requestContext));
-            actionDetail.getAction().setHeaders(headers);
-            actionUrl = warpPathParam(actionDetail, requestContext, actionUrl);
-            body = getActionParamsByPosition(actionDetail, Position.Body.name(), requestContext);
+        PipelineActionBO action = actionDetail.getAction();
+        ActionDefinition definition = action.getDefinition();
+        if (Objects.nonNull(definition)) {
+            return buildDefinitionHttpContext(actionDetail, definition, configDetail);
         }
-        return HttpContext.builder().body(body).bodyType(actionDetail.getAction().getBodyType())
-                .url(actionUrl).headers(headers).build();
+        Map<String, Object> requestContext = Optional.ofNullable(configDetail)
+                .map(ConfigDetail::getParamList).orElseGet(HashMap::new);
+        String actionUrl = action.getActionUrl();
+        Map<String, String> headers = new HashMap<>();
+        Optional.ofNullable(action.getHeaders()).ifPresent(headers::putAll);
+        Map<String, Object> body = new HashMap<>();
+        Map<String, Object> params = new HashMap<>();
+        if (CollectionUtils.isNotEmpty(action.getParamList())) {
+            params = resolveAllParams(action, requestContext);
+            Map<String, String> headerParams = toStringMap(
+                    getActionParamsByPosition(action, Position.Header.name(), params));
+            headerParams.forEach((name, value) -> {
+                if (StringUtils.isNotBlank(name) && Objects.nonNull(value)) {
+                    headers.put(name, value);
+                }
+            });
+            action.setHeaders(headers);
+            actionUrl = warpPathParam(action, actionUrl, params);
+            actionUrl = exchangeRequestUrl(action, params, actionUrl);
+            body = getActionParamsByPosition(action, Position.Body.name(), params);
+        }
+        String method = StringUtils.isBlank(action.getMethod()) ? "POST" : action.getMethod().trim().toUpperCase();
+        return HttpContext.builder().body(body).bodyType(action.getBodyType())
+                .url(actionUrl).headers(headers).method(method)
+                .params(params).script(action.getScript()).build();
     }
 
-    private static String warpPathParam(ActionDetail actionDetail, Map<String, Object> requestContext, String actionUrl) {
+    /**
+     * v2 定义：按调用环境变量 + 编排参数组装请求上下文
+     */
+    private static RequestContext buildDefinitionHttpContext(ActionDetail actionDetail,
+            ActionDefinition definition, ConfigDetail configDetail) {
+        Map<String, Object> overrideParams = Optional.ofNullable(configDetail)
+                .map(ConfigDetail::getParamList).orElseGet(HashMap::new);
+        ActionRequestAssembler.Assembled assembled = ActionRequestAssembler.assemble(definition,
+                overrideParams, actionDetail.getEnvValues(), actionDetail.getOauthToken());
+        return assembled.getRequest();
+    }
+
+    /**
+     * 按参数声明类型一次性还原全部入参，脚本与各参数位置拆分共用同一份结果
+     */
+    private static Map<String, Object> resolveAllParams(PipelineActionBO action,
+            Map<String, Object> requestContext) {
+        Map<String, Object> params = new HashMap<>();
+        Map<String, Object> values = Optional.ofNullable(requestContext).orElseGet(HashMap::new);
+        for (ActionParam param : action.getParamList()) {
+            if (StringUtils.isBlank(param.getName())) {
+                continue;
+            }
+            Object value = ParamValueCaster.cast(values.get(param.getName()), param.getType());
+            param.setValue(value);
+            params.put(param.getName(), value);
+        }
+        return params;
+    }
+
+    private static String warpPathParam(PipelineActionBO action, String actionUrl,
+            Map<String, Object> resolvedParams) {
         Map<String, String> pathParams = toStringMap(
-                getActionParamsByPosition(actionDetail, Position.Path.name(), requestContext));
+                getActionParamsByPosition(action, Position.Path.name(), resolvedParams));
         if (MapUtils.isEmpty(pathParams)) {
             return actionUrl;
         }
@@ -103,40 +155,51 @@ public class RequestContextBuilder {
         return strSubstitutor.replace(actionUrl);
     }
 
-    private static String exchangeRequestUrl(ActionDetail actionDetail, Map<String, Object> requestContext,
+    private static String exchangeRequestUrl(PipelineActionBO action, Map<String, Object> resolvedParams,
             String actionUrl) {
         Map<String, String> queryParams = toStringMap(
-                getActionParamsByPosition(actionDetail, Position.Query.name(), requestContext));
+                getActionParamsByPosition(action, Position.Query.name(), resolvedParams));
         return exchangeUrl(actionUrl, queryParams);
     }
 
     private static String exchangeUrl(String actionUrl, Map<String, String> queryParams) {
-        List<String> queryList = queryParams.entrySet().stream().map(param -> param.getKey() + "=" + param.getValue())
-                .collect(Collectors.toList());
-        if (CollectionUtils.isEmpty(queryList)) {
+        if (MapUtils.isEmpty(queryParams)) {
             return actionUrl;
         }
-
-        String queryLine = String.join(",", queryList);
-        if (!actionUrl.contains("?")){
-            return actionUrl + "?" + queryLine;
+        String queryLine = queryParams.entrySet().stream()
+                .map(param -> encodeQueryPart(param.getKey()) + "=" + encodeQueryPart(param.getValue()))
+                .collect(Collectors.joining("&"));
+        String baseUrl = StringUtils.defaultString(actionUrl);
+        if (!baseUrl.contains("?")) {
+            return baseUrl + "?" + queryLine;
         }
-        return actionUrl + "&" + queryList;
+        if (baseUrl.endsWith("?") || baseUrl.endsWith("&")) {
+            return baseUrl + queryLine;
+        }
+        return baseUrl + "&" + queryLine;
+    }
+
+    private static String encodeQueryPart(String value) {
+        if (Objects.isNull(value)) {
+            return "";
+        }
+        try {
+            return URLEncoder.encode(value, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            return value;
+        }
     }
 
     /**
      * 参数值按声明的类型还原，后续链路只处理对象；Header/Path/Query 需要文本，单独收敛成字符串
      */
-    private static Map<String, Object> getActionParamsByPosition(ActionDetail actionDetail, String position,
-            Map<String, Object> requestContext) {
+    private static Map<String, Object> getActionParamsByPosition(PipelineActionBO action, String position,
+            Map<String, Object> resolvedParams) {
         Map<String, Object> params = new HashMap<>();
-        actionDetail.getAction().getParamList().stream()
+        action.getParamList().stream()
                 .filter(param -> Objects.equals(position, param.getPosition()))
-                .forEach(param -> {
-                    Object value = ParamValueCaster.cast(requestContext.get(param.getName()), param.getType());
-                    param.setValue(value);
-                    params.put(param.getName(), value);
-                });
+                .filter(param -> StringUtils.isNotBlank(param.getName()))
+                .forEach(param -> params.put(param.getName(), resolvedParams.get(param.getName())));
         return params;
     }
 

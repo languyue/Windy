@@ -1,5 +1,6 @@
 package com.zj.contract.model.pipeline.node;
 
+import com.zj.contract.model.pipeline.ActionDefinition;
 import com.zj.contract.model.pipeline.CompareParameter;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,6 +24,26 @@ public class RefreshContext {
 
   private String url;
 
+  /**
+   * 状态查询请求方式，为空时按 GET 处理
+   */
+  private String method;
+
+  /**
+   * 状态查询请求体类型，为空时按 json 处理
+   */
+  private String bodyType;
+
+  /**
+   * 状态查询请求体，Body 位置参数按声明类型还原后的结果
+   */
+  private Map<String, Object> body;
+
+  /**
+   * 状态查询原始请求体文本（bodyType=raw 时直接发送）
+   */
+  private String rawBody;
+
   private CompareParameter loopExpression;
 
   private Map<String, String> headers;
@@ -33,4 +54,24 @@ public class RefreshContext {
    * 运行记录Id，client 触发节点后回填，用于轮询任务状态；master 下发时不填。
    * */
   private String recordId;
+
+  /**
+   * 轮询间隔（秒），空按 5 秒
+   */
+  private Integer pollIntervalSeconds;
+
+  /**
+   * 轮询超时（毫秒），空沿用全局配置
+   */
+  private Long pollTimeoutMs;
+
+  /**
+   * 轮询退避策略：fixed / exponential，空按 fixed
+   */
+  private String pollBackoff;
+
+  /**
+   * 轮询响应的提取定义，轮询结束后写入节点上下文
+   */
+  private List<ActionDefinition.ExtractDef> extracts;
 }

@@ -1,20 +1,22 @@
 package com.zj.client.handler.pipeline.executer.trigger.strategy;
 
-
 import com.zj.client.handler.feature.executor.compare.CompareOperator;
-import com.zj.contract.model.feature.CompareResult;
 import com.zj.client.handler.feature.executor.compare.operator.CompareFactory;
 import com.zj.client.handler.pipeline.executer.trigger.INodeTrigger;
-import com.zj.contract.model.pipeline.CompareParameter;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
+import com.zj.common.enums.ExecuteType;
+import com.zj.contract.model.feature.CompareDefine;
+import com.zj.contract.model.feature.CompareResult;
+import com.zj.contract.model.pipeline.ActionDefinition;
+import com.zj.contract.model.pipeline.CompareParameter;
+import com.zj.contract.model.pipeline.node.HttpContext;
 import com.zj.contract.model.pipeline.node.RefreshContext;
 import com.zj.contract.model.pipeline.node.TaskNode;
-import com.zj.common.enums.ExecuteType;
+import com.zj.contract.support.PlaceholderResolver;
+import com.zj.contract.support.ResponseValueExtractor;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.support.exception.ExecuteException;
-import com.zj.contract.model.feature.CompareDefine;
 import com.zj.contract.support.json.ContractJson;
-import com.zj.contract.model.pipeline.node.HttpContext;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.FormBody;
 import okhttp3.Headers;
@@ -25,13 +27,18 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -43,13 +50,32 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class HttpTrigger implements INodeTrigger<HttpContext> {
     public static final MediaType MEDIA_TYPE = MediaType.parse("application/json;charset=utf-8");
+    private static final MediaType TEXT_MEDIA_TYPE = MediaType.parse("text/plain;charset=utf-8");
     public static final String RECORD_ID = "recordId";
+    private static final String DEFAULT_METHOD = "POST";
+    private static final String DEFAULT_QUERY_METHOD = "GET";
+    private static final String DEFAULT_BODY_TYPE = "json";
+    private static final String BODY_TYPE_NONE = "none";
+    private static final String BODY_TYPE_RAW = "raw";
     private final OkHttpClient okHttpClient =
             new OkHttpClient.Builder().readTimeout(10, TimeUnit.SECONDS).connectTimeout(5, TimeUnit.SECONDS).build();
     private final CompareFactory compareFactory;
+    private final HttpScriptExecutor scriptExecutor;
 
-    public HttpTrigger(CompareFactory compareFactory) {
+    /**
+     * 单次请求（无状态查询地址）或脚本直接返回 data 时，把节点输出暂存在这里，
+     * 由触发后统一调度的首次 queryStatus 取走作为终态结果，保证仍走统一的断言与状态上报链路
+     */
+    private final Map<String, QueryResponseModel> stagedResults = new ConcurrentHashMap<>();
+
+    /**
+     * v2 Action 主请求响应中提取的上下文变量（如 taskId），供状态查询地址/请求体中的占位符解析使用
+     */
+    private final Map<String, Map<String, Object>> triggerContexts = new ConcurrentHashMap<>();
+
+    public HttpTrigger(CompareFactory compareFactory, HttpScriptExecutor scriptExecutor) {
         this.compareFactory = compareFactory;
+        this.scriptExecutor = scriptExecutor;
     }
 
     @Override
@@ -57,49 +83,188 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
         return ExecuteType.HTTP;
     }
 
+    @Override
     public void triggerRun(HttpContext context, TaskNode taskNode) throws IOException {
-        log.info("start run http executor recordId={} url={}", taskNode.getRecordId(), context.getUrl());
-        Map<String, Object> param = Optional.ofNullable(context.getBody())
-                .map(HashMap::new).orElseGet(HashMap::new);
-        param.put(RECORD_ID, taskNode.getRecordId());
-        RequestBody requestBody = createBody(context.getBodyType(), param);
-        Map<String, String> headers = Optional.ofNullable(context.getHeaders()).orElseGet(HashMap::new);
-        Request request =
-                new Request.Builder().url(context.getUrl()).post(requestBody).headers(Headers.of(headers)).build();
+        String method = normalizeMethod(context.getMethod());
+        String url = context.getUrl();
+        String bodyType = StringUtils.defaultIfBlank(context.getBodyType(), DEFAULT_BODY_TYPE);
+        Map<String, String> headers = sanitizeHeaders(context.getHeaders());
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (Objects.nonNull(context.getBody())) {
+            body.putAll(context.getBody());
+        }
+        String rawBody = context.getRawBody();
+
+        if (StringUtils.isNotBlank(context.getScript())) {
+            Map<String, Object> scriptContext = buildScriptContext(context, taskNode, method, url,
+                    headers, body, bodyType);
+            HttpScriptExecutor.ScriptOutcome outcome =
+                    scriptExecutor.execute(context.getScript(), scriptContext);
+            if (outcome.isDirect()) {
+                log.info("http script return data directly recordId={}", taskNode.getRecordId());
+                stageResult(taskNode.getRecordId(), outcome.getData(), context.getExtracts());
+                return;
+            }
+            Map<String, Object> override = outcome.getRequest();
+            if (Objects.nonNull(override)) {
+                method = overrideMethod(override, method);
+                url = overrideUrl(override, url);
+                bodyType = overrideBodyType(override, bodyType);
+                headers = overrideHeaders(override, headers);
+                body = overrideBody(override, body);
+                if (override.containsKey("body")) {
+                    //脚本覆盖了请求体后，不再使用定义里的原始请求体文本
+                    rawBody = null;
+                }
+            }
+        }
+
+        log.info("start run http executor recordId={} method={} url={}",
+                taskNode.getRecordId(), method, url);
+        if (StringUtils.isBlank(url)) {
+            throw new ExecuteException("HTTP 请求地址不能为空");
+        }
+
+        Map<String, Object> requestBody = new LinkedHashMap<>(body);
+        //历史行为：请求体会附带运行记录Id；v2 Action 明确声明 injectRecordId=false 不追加
+        if (!Boolean.FALSE.equals(context.getInjectRecordId())) {
+            requestBody.put(RECORD_ID, taskNode.getRecordId());
+        }
+        Request request = buildRequest(method, url, bodyType, headers, requestBody, rawBody);
+
         //不读 body 也必须关闭 response，否则连接不会还给连接池，每次触发都新开一条 TCP
         try (Response response = okHttpClient.newCall(request).execute()) {
             if (!response.isSuccessful()) {
                 ResponseBody responseBody = response.body();
-                throw new ExecuteException(Objects.isNull(responseBody) ? response.message() : responseBody.string());
+                throw new ExecuteException(Objects.isNull(responseBody) ? response.message()
+                        : responseBody.string());
+            }
+            ResponseBody responseBody = response.body();
+            String responseText = Objects.isNull(responseBody) ? "" : responseBody.string();
+            Map<String, Object> responseMap = parseResponse(responseText);
+            if (hasQueryUrl(taskNode.getRefreshContext())) {
+                //配置了状态查询地址时由 queryStatus 轮询决定最终结果，先暂存主请求提取的上下文变量
+                Map<String, Object> triggerContext = extractValues(responseMap, context.getExtracts(),
+                        ResponseValueExtractor.SOURCE_TRIGGER);
+                if (!triggerContext.isEmpty()) {
+                    triggerContexts.put(taskNode.getRecordId(), triggerContext);
+                }
+            } else {
+                stageResult(taskNode.getRecordId(), responseMap, context.getExtracts());
             }
         }
     }
 
+    private Request buildRequest(String method, String url, String bodyType,
+            Map<String, String> headers, Map<String, Object> body, String rawBody) {
+        Request.Builder builder = new Request.Builder().url(url).headers(Headers.of(headers));
+        //OkHttp 仅 POST/PUT/PATCH 必须带请求体，GET/HEAD/DELETE/OPTIONS 允许空 body
+        if (requiresBody(method)) {
+            builder.method(method, createBody(bodyType, body, rawBody, headers));
+        } else {
+            builder.method(method, null);
+        }
+        return builder.build();
+    }
+
+    private boolean requiresBody(String method) {
+        return "POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method);
+    }
+
     public RequestBody createBody(String bodyType, Map<String, Object> param) {
-        if (Objects.equals(bodyType, "form-data")) {
+        return createBody(bodyType, param, null, null);
+    }
+
+    private RequestBody createBody(String bodyType, Map<String, Object> param, String rawBody,
+            Map<String, String> headers) {
+        String normalizedType = StringUtils.defaultIfBlank(bodyType, DEFAULT_BODY_TYPE).trim()
+                .toLowerCase(Locale.ROOT);
+        if (BODY_TYPE_NONE.equals(normalizedType)) {
+            return RequestBody.create(null, new byte[0]);
+        }
+        if (BODY_TYPE_RAW.equals(normalizedType)) {
+            String content = Objects.nonNull(rawBody) ? rawBody
+                    : (Objects.isNull(param) ? "" : ContractJson.write(param));
+            return RequestBody.create(resolveMediaType(headers, TEXT_MEDIA_TYPE), content);
+        }
+        if ("form-data".equals(normalizedType)) {
             MultipartBody.Builder builder = new MultipartBody.Builder().setType(MultipartBody.FORM);
-            param.forEach((key, value) -> builder.addFormDataPart(key, String.valueOf(value)));
+            if (Objects.nonNull(param)) {
+                param.forEach((key, value) -> builder.addFormDataPart(key, stringValue(value)));
+            }
             return builder.build();
         }
-
-        if (Objects.equals(bodyType, "x-www-form-urlencoded")) {
+        if ("x-www-form-urlencoded".equals(normalizedType)) {
             FormBody.Builder builder = new FormBody.Builder();
-            param.forEach((key, value) -> builder.add(key, String.valueOf(value)));
+            if (Objects.nonNull(param)) {
+                param.forEach((key, value) -> builder.add(key, stringValue(value)));
+            }
             return builder.build();
         }
+        String json;
+        if (Objects.nonNull(param) && !param.isEmpty()) {
+            json = ContractJson.write(param);
+        } else if (StringUtils.isNotBlank(rawBody)) {
+            json = rawBody;
+        } else {
+            json = ContractJson.write(param == null ? new LinkedHashMap<>() : param);
+        }
+        return RequestBody.create(MEDIA_TYPE, json);
+    }
 
-        return RequestBody.create(MEDIA_TYPE, ContractJson.write(param));
+    private MediaType resolveMediaType(Map<String, String> headers, MediaType fallback) {
+        if (Objects.isNull(headers) || headers.isEmpty()) {
+            return fallback;
+        }
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if ("Content-Type".equalsIgnoreCase(entry.getKey())
+                    && StringUtils.isNotBlank(entry.getValue())) {
+                MediaType mediaType = MediaType.parse(entry.getValue());
+                if (Objects.nonNull(mediaType)) {
+                    return mediaType;
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private String stringValue(Object value) {
+        return Objects.isNull(value) ? "" : String.valueOf(value);
     }
 
     @Override
     public QueryResponseModel queryStatus(RefreshContext refreshContext, TaskNode taskNode) {
+        String recordId = Objects.isNull(taskNode) ? null : taskNode.getRecordId();
+        QueryResponseModel staged = Objects.isNull(recordId) ? null
+                : stagedResults.remove(recordId);
+        if (Objects.nonNull(staged)) {
+            return staged;
+        }
+        if (Objects.isNull(refreshContext) || StringUtils.isBlank(refreshContext.getUrl())) {
+            QueryResponseModel responseModel = new QueryResponseModel();
+            responseModel.setStatus(ProcessStatus.FAIL.getType());
+            responseModel.setData(new LinkedHashMap<>());
+            responseModel.addMessage("未配置状态查询地址且节点没有返回结果");
+            return responseModel;
+        }
+        Map<String, Object> triggerContext = getTriggerContext(recordId);
         try {
-            Map<String, String> headers = Optional.ofNullable(refreshContext.getHeaders()).orElseGet(HashMap::new);
-            Request request =
-                    new Request.Builder().url(refreshContext.getUrl()).get().headers(Headers.of(headers)).build();
+            String method = normalizeQueryMethod(refreshContext.getMethod());
+            String bodyType = StringUtils.defaultIfBlank(refreshContext.getBodyType(), DEFAULT_BODY_TYPE);
+            Map<String, String> headers = sanitizeHeaders(
+                    resolveHeaders(refreshContext.getHeaders(), triggerContext));
+            Map<String, Object> body = resolveBody(refreshContext.getBody(), triggerContext);
+            String rawBody = PlaceholderResolver.resolve(refreshContext.getRawBody(), triggerContext);
+            String url = PlaceholderResolver.resolve(refreshContext.getUrl(), triggerContext);
+            Request request = buildRequest(method, url, bodyType, headers, body, rawBody);
             try (Response response = okHttpClient.newCall(request).execute()) {
-                String result = response.body().string();
-                Map<String, Object> resultMap = ContractJson.readMap(result);
+                ResponseBody responseBody = response.body();
+                String result = Objects.isNull(responseBody) ? "" : responseBody.string();
+                Map<String, Object> resultMap = StringUtils.isBlank(result) ? new LinkedHashMap<>()
+                        : ContractJson.readMap(result);
+                if (Objects.isNull(resultMap)) {
+                    resultMap = new LinkedHashMap<>();
+                }
                 CompareResult compareResult = handleCompare(resultMap, refreshContext.getLoopExpression());
                 QueryResponseModel queryResponseModel = new QueryResponseModel();
                 queryResponseModel.setData(resultMap);
@@ -109,12 +274,91 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
                 }
                 queryResponseModel.setStatus(response.isSuccessful() ? ProcessStatus.SUCCESS.getType() :
                         ProcessStatus.FAIL.getType());
+                setFinalContext(queryResponseModel, recordId, triggerContext, resultMap,
+                        refreshContext.getExtracts());
                 return queryResponseModel;
             }
         } catch (IOException e) {
             log.error("request http error", e);
+        } catch (RuntimeException e) {
+            log.error("parse http query response error", e);
+            QueryResponseModel responseModel = new QueryResponseModel();
+            responseModel.setStatus(ProcessStatus.FAIL.getType());
+            responseModel.setData(new LinkedHashMap<>());
+            responseModel.addMessage("状态查询结果解析失败: " + e.getMessage());
+            setFinalContext(responseModel, recordId, triggerContext, null, refreshContext.getExtracts());
+            return responseModel;
         }
         return null;
+    }
+
+    @Override
+    public void onQueryFinished(TaskNode taskNode) {
+        if (Objects.isNull(taskNode) || Objects.isNull(taskNode.getRecordId())) {
+            return;
+        }
+        String recordId = taskNode.getRecordId();
+        triggerContexts.remove(recordId);
+        stagedResults.remove(recordId);
+    }
+
+    private Map<String, Object> getTriggerContext(String recordId) {
+        if (Objects.isNull(recordId)) {
+            return Collections.emptyMap();
+        }
+        Map<String, Object> context = triggerContexts.get(recordId);
+        return Objects.isNull(context) ? Collections.emptyMap() : context;
+    }
+
+    private Map<String, String> resolveHeaders(Map<String, String> headers,
+            Map<String, Object> variables) {
+        if (Objects.isNull(headers) || headers.isEmpty() || variables.isEmpty()) {
+            return headers;
+        }
+        Map<String, String> resolved = new LinkedHashMap<>();
+        headers.forEach((name, value) -> resolved.put(name,
+                PlaceholderResolver.resolve(value, variables)));
+        return resolved;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> resolveBody(Map<String, Object> body,
+            Map<String, Object> variables) {
+        if (Objects.isNull(body)) {
+            return new LinkedHashMap<>();
+        }
+        if (variables.isEmpty()) {
+            return new LinkedHashMap<>(body);
+        }
+        Object resolved = PlaceholderResolver.resolveObject(body, variables);
+        if (resolved instanceof Map) {
+            return (Map<String, Object>) resolved;
+        }
+        return new LinkedHashMap<>(body);
+    }
+
+    private void setFinalContext(QueryResponseModel responseModel, String recordId,
+            Map<String, Object> triggerContext, Map<String, Object> pollResponse,
+            List<ActionDefinition.ExtractDef> pollExtracts) {
+        Map<String, Object> context = new LinkedHashMap<>(triggerContext);
+        if (Objects.nonNull(pollExtracts) && !pollExtracts.isEmpty()) {
+            context.putAll(ResponseValueExtractor.extractAll(pollResponse, pollExtracts,
+                    ResponseValueExtractor.SOURCE_POLL));
+        }
+        if (Objects.nonNull(recordId)) {
+            triggerContexts.remove(recordId);
+        }
+        if (!context.isEmpty()) {
+            responseModel.setContext(context);
+        }
+    }
+
+    private Map<String, Object> extractValues(Map<String, Object> response,
+            List<ActionDefinition.ExtractDef> extracts, String source) {
+        if (Objects.isNull(extracts) || extracts.isEmpty()) {
+            return new LinkedHashMap<>();
+        }
+        return ResponseValueExtractor.extractAll(response, extracts, source);
     }
 
     private CompareResult handleCompare(Map<String, Object> response, CompareParameter compareInfo) {
@@ -137,8 +381,155 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
             return compareResult;
         }
         CompareDefine compareDefine = new CompareDefine();
-        compareDefine.setResponseValue(response.get(compareInfo.getCompareKey()));
+        Object responseValue = ResponseValueExtractor.extract(response, compareInfo.getCompareKey());
+        if (Objects.isNull(responseValue) && response.containsKey(compareInfo.getCompareKey())) {
+            responseValue = response.get(compareInfo.getCompareKey());
+        }
+        compareDefine.setResponseValue(responseValue);
         compareDefine.setExpectValue(compareInfo.getValue());
         return compareOperator.compare(compareDefine);
+    }
+
+    private Map<String, Object> buildScriptContext(HttpContext context, TaskNode taskNode,
+            String method, String url, Map<String, String> headers, Map<String, Object> body,
+            String bodyType) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("method", method);
+        request.put("url", url);
+        request.put("headers", headers);
+        request.put("body", body);
+        request.put("bodyType", bodyType);
+
+        Map<String, Object> runtime = new LinkedHashMap<>();
+        runtime.put("recordId", taskNode.getRecordId());
+        runtime.put("historyId", taskNode.getHistoryId());
+        runtime.put("nodeId", taskNode.getNodeId());
+        runtime.put("stageId", taskNode.getStageId());
+        runtime.put("branch", taskNode.getBranch());
+        runtime.put("pipelineId", context.getPipelineId());
+
+        Map<String, Object> ctx = new LinkedHashMap<>();
+        ctx.put("params", Optional.ofNullable(context.getParams()).orElseGet(LinkedHashMap::new));
+        ctx.put("request", request);
+        ctx.put("context", runtime);
+        return ctx;
+    }
+
+    private String overrideMethod(Map<String, Object> request, String current) {
+        Object value = request.get("method");
+        return Objects.isNull(value) ? current : normalizeMethod(String.valueOf(value));
+    }
+
+    private String overrideUrl(Map<String, Object> request, String current) {
+        Object value = request.get("url");
+        return Objects.isNull(value) ? current : String.valueOf(value).trim();
+    }
+
+    private String overrideBodyType(Map<String, Object> request, String current) {
+        Object value = request.get("bodyType");
+        return Objects.isNull(value) ? current : StringUtils.defaultIfBlank(String.valueOf(value), current);
+    }
+
+    private Map<String, String> overrideHeaders(Map<String, Object> request, Map<String, String> current) {
+        if (!request.containsKey("headers")) {
+            return current;
+        }
+        Object value = request.get("headers");
+        if (Objects.isNull(value)) {
+            return new LinkedHashMap<>();
+        }
+        if (!(value instanceof Map)) {
+            throw new ExecuteException("脚本返回的 request.headers 必须是对象");
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        ((Map<?, ?>) value).forEach((key, val) -> {
+            if (Objects.isNull(key) || StringUtils.isBlank(String.valueOf(key)) || Objects.isNull(val)) {
+                return;
+            }
+            headers.put(String.valueOf(key), String.valueOf(val));
+        });
+        return headers;
+    }
+
+    private Map<String, Object> overrideBody(Map<String, Object> request, Map<String, Object> current) {
+        if (!request.containsKey("body")) {
+            return current;
+        }
+        Object value = request.get("body");
+        if (Objects.isNull(value)) {
+            return new LinkedHashMap<>();
+        }
+        if (value instanceof Map) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            ((Map<?, ?>) value).forEach((key, val) -> body.put(String.valueOf(key), val));
+            return body;
+        }
+        if (value instanceof String) {
+            String text = (String) value;
+            if (StringUtils.isBlank(text)) {
+                return new LinkedHashMap<>();
+            }
+            try {
+                Map<String, Object> parsed = ContractJson.readMap(text);
+                return Objects.isNull(parsed) ? new LinkedHashMap<>() : parsed;
+            } catch (RuntimeException e) {
+                throw new ExecuteException("脚本返回的 request.body 不是合法 JSON 对象");
+            }
+        }
+        throw new ExecuteException("脚本返回的 request.body 必须是对象");
+    }
+
+    private void stageResult(String recordId, Map<String, Object> data,
+            List<ActionDefinition.ExtractDef> extracts) {
+        Map<String, Object> resultData = Objects.isNull(data) ? new LinkedHashMap<>() : data;
+        QueryResponseModel responseModel = new QueryResponseModel();
+        responseModel.setStatus(ProcessStatus.SUCCESS.getType());
+        responseModel.setData(resultData);
+        Map<String, Object> context = extractValues(resultData, extracts,
+                ResponseValueExtractor.SOURCE_TRIGGER);
+        if (!context.isEmpty()) {
+            responseModel.setContext(context);
+        }
+        stagedResults.put(recordId, responseModel);
+    }
+
+    private Map<String, Object> parseResponse(String responseText) {
+        if (StringUtils.isBlank(responseText)) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            Map<String, Object> resultMap = ContractJson.readMap(responseText);
+            return Objects.isNull(resultMap) ? new LinkedHashMap<>() : resultMap;
+        } catch (RuntimeException e) {
+            log.info("http response is not json object, keep raw content");
+            Map<String, Object> rawMap = new LinkedHashMap<>();
+            rawMap.put("raw", responseText);
+            return rawMap;
+        }
+    }
+
+    private boolean hasQueryUrl(RefreshContext refreshContext) {
+        return Objects.nonNull(refreshContext) && StringUtils.isNotBlank(refreshContext.getUrl());
+    }
+
+    private String normalizeMethod(String method) {
+        return StringUtils.isBlank(method) ? DEFAULT_METHOD : method.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String normalizeQueryMethod(String method) {
+        return StringUtils.isBlank(method) ? DEFAULT_QUERY_METHOD : method.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private Map<String, String> sanitizeHeaders(Map<String, String> headers) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (Objects.isNull(headers)) {
+            return result;
+        }
+        headers.forEach((name, value) -> {
+            if (StringUtils.isNotBlank(name) && Objects.nonNull(value)) {
+                result.put(name, value);
+            }
+        });
+        return result;
     }
 }

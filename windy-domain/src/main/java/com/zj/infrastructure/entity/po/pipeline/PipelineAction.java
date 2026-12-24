@@ -1,5 +1,6 @@
 package com.zj.infrastructure.entity.po.pipeline;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import lombok.Data;
 
 /**
@@ -47,6 +48,16 @@ public class PipelineAction {
   private String bodyType;
 
   /**
+   * HTTP 请求方式
+   */
+  private String method;
+
+  /**
+   * 节点执行脚本
+   */
+  private String script;
+
+  /**
    * 执行请求参数
    */
   private String paramDetail;
@@ -70,6 +81,17 @@ public class PipelineAction {
    * 节点执行方式
    */
   private String executeType;
+
+  /**
+   * 执行定义 JSON（v2），列名为 definition
+   */
+  @TableField("definition")
+  private String definitionJson;
+
+  /**
+   * 定义版本：1=旧结构，2=definition
+   */
+  private Integer definitionVersion;
 
   private Long createTime;
 

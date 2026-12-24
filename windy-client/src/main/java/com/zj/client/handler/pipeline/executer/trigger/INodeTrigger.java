@@ -28,4 +28,11 @@ public interface INodeTrigger<T extends RequestContext> {
    * @param taskNode 任务详情
    * */
   QueryResponseModel queryStatus(RefreshContext refreshContext, TaskNode taskNode);
+
+  /**
+   * 节点结束状态查询（到达终态、超时或流水线停止）时回调，用于清理触发器内部暂存的查询状态
+   * @param taskNode 任务详情
+   * */
+  default void onQueryFinished(TaskNode taskNode) {
+  }
 }

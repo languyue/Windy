@@ -38,8 +38,8 @@ public class PipelineActionRest {
 
   @PostMapping("/actions")
   @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
-  public ResponseMeta<Boolean> createAction(@RequestBody PipelineActionBO actionDto) {
-    return new ResponseMeta<Boolean>(ErrorCode.SUCCESS,service.createAction(actionDto));
+  public ResponseMeta<String> createAction(@RequestBody PipelineActionBO actionDto) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, service.createAction(actionDto));
   }
 
   @PutMapping("/action")

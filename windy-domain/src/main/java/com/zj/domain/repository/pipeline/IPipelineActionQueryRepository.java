@@ -33,4 +33,10 @@ public interface IPipelineActionQueryRepository {
   */
   List<PipelineActionBO> getActionsByNodeId(String nodeId);
 
+  /**
+  * 获取全部流水线动作（含完整定义），用于调用环境引用校验
+  * @return 动作列表
+  */
+  List<PipelineActionBO> getAllActions();
+
 }
