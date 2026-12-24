@@ -14,6 +14,7 @@ import com.zj.contract.model.service.ToolLoadResult;
 import com.zj.contract.model.service.ToolVersionDto;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Response;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.RestTemplate;
 
@@ -34,6 +35,7 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
     private static final String DISPATCH_GENERATE_TASK = "http://WindyClient/v1/client/dispatch/generate";
     private static final String LOAD_LANGUAGE_VERSION = "http://%s/v1/devops/client/load/build/version";
     private static final String DISPATCH_PIPELINE_TASK = "http://WindyClient/v1/client/dispatch/pipeline";
+    private static final String DISPATCH_PIPELINE_TASK_INSTANCE = "http://%s/v1/client/dispatch/pipeline";
     private static final String DISPATCH_FEATURE_TASK = "http://WindyClient/v1/client/dispatch/feature";
     private static final String MASTER_NOTIFY_CLIENT_STOP = "http://%s/v1/client/task/stop";
     private static final String CLIENT_REFRESH_PLUGINS = "http://%s/v1/client/plugins/refresh";
@@ -81,6 +83,41 @@ public class EurekaClientInvokerAdapter extends BaseEurekaAdapter implements ICl
         boolean result = postForSuccess(DISPATCH_PIPELINE_TASK, pipelineTask);
         log.info("run pipeline response result ={}", result);
         return result;
+    }
+
+    @Override
+    public boolean runPipelineTaskToInstance(TaskNode pipelineTask, String clientAddress) {
+        if (StringUtils.isBlank(clientAddress)) {
+            return false;
+        }
+        String url = String.format(DISPATCH_PIPELINE_TASK_INSTANCE, clientAddress);
+        Response response = postWithIp(url, pipelineTask);
+        boolean result = Objects.nonNull(response) && response.isSuccessful();
+        if (Objects.nonNull(response)) {
+            response.close();
+        }
+        log.info("dispatch pipeline task to instance={} result={}", clientAddress, result);
+        return result;
+    }
+
+    @Override
+    public boolean pingClient(String clientAddress) {
+        if (StringUtils.isBlank(clientAddress)) {
+            return false;
+        }
+        String url = String.format(CLIENT_MONITOR_URL, clientAddress);
+        Response response = null;
+        try {
+            response = getMonitorWithIp(url);
+            return Objects.nonNull(response) && response.isSuccessful();
+        } catch (Exception e) {
+            log.debug("ping client error address={} message={}", clientAddress, e.toString());
+            return false;
+        } finally {
+            if (Objects.nonNull(response)) {
+                response.close();
+            }
+        }
     }
 
     @Override

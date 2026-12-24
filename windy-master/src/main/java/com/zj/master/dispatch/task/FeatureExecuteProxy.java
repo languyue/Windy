@@ -9,7 +9,6 @@ import com.zj.contract.model.feature.ExecutorUnit;
 import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.contract.model.feature.exec.FeatureExecuteParam;
 import com.zj.contract.rpc.IClientInvoker;
-import com.zj.common.utils.IpUtils;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.feature.ExecutePointBO;
 import com.zj.domain.entity.bo.feature.ExecuteTemplateBO;
@@ -25,6 +24,7 @@ import com.zj.domain.repository.feature.IFeatureQueryRepository;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
 import com.zj.domain.repository.feature.ITestCaseConfigQueryRepository;
 import com.zj.master.dispatch.DispatchMetrics;
+import com.zj.master.dispatch.MasterAddressResolver;
 import com.zj.master.dispatch.feature.FeatureDispatch;
 import com.zj.master.dispatch.listener.IStopEventListener;
 import com.zj.master.dispatch.listener.InternalEvent;
@@ -80,6 +80,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
     private final IFeatureQueryRepository featureRepository;
     private final IClientInvoker clientInvoker;
     private final DispatchMetrics dispatchMetrics;
+    private final MasterAddressResolver masterAddressResolver;
 
     public FeatureExecuteProxy(@Qualifier("featureExecutorPool") Executor executorService,
                                TaskEndProcessor taskEndProcessor,
@@ -90,7 +91,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
                                ITestCaseConfigQueryRepository caseConfigRepository,
                                ICaseGlobalContextCommandRepository caseGlobalContextRepository,
                                IFeatureQueryRepository featureRepository, IClientInvoker clientInvoker,
-                               DispatchMetrics dispatchMetrics) {
+                               DispatchMetrics dispatchMetrics, MasterAddressResolver masterAddressResolver) {
         this.executorService = executorService;
         this.taskEndProcessor = taskEndProcessor;
         this.executePointRepository = executePointRepository;
@@ -102,6 +103,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
         this.featureRepository = featureRepository;
         this.clientInvoker = clientInvoker;
         this.dispatchMetrics = dispatchMetrics;
+        this.masterAddressResolver = masterAddressResolver;
     }
 
     public void execute(FeatureTask featureTask) {
@@ -132,7 +134,7 @@ public class FeatureExecuteProxy implements IStopEventListener {
 
             FeatureExecuteParam featureExecuteParam = getFeatureExecuteParam(featureTask, featureId);
             featureExecuteParam.setDispatchType(DispatchType.FEATURE.name());
-            featureExecuteParam.setMasterIp(IpUtils.getLocalIP());
+            featureExecuteParam.setMasterIp(masterAddressResolver.resolve());
             inFlightTasks.put(taskRecordId, Boolean.TRUE);
             dispatchMetrics.recordAttempt();
             long startMs = System.currentTimeMillis();

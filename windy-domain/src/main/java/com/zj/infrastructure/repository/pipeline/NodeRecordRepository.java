@@ -117,6 +117,22 @@ public class NodeRecordRepository extends ServiceImpl<NodeRecordMapper, NodeReco
   }
 
   @Override
+  public boolean resetNodeRecord(String historyId, String nodeId, String recordId, Integer status) {
+    if (StringUtils.isBlank(historyId) || StringUtils.isBlank(nodeId) || StringUtils.isBlank(recordId)) {
+      return false;
+    }
+    // update(entity, wrapper) 会显式写入空串清掉旧结果与上下文，避免复用记录时残留上一轮数据
+    NodeRecord nodeRecord = new NodeRecord();
+    nodeRecord.setRecordId(recordId);
+    nodeRecord.setStatus(status);
+    nodeRecord.setRecordResult("");
+    nodeRecord.setContext("");
+    nodeRecord.setUpdateTime(System.currentTimeMillis());
+    return update(nodeRecord, Wrappers.lambdaUpdate(NodeRecord.class)
+        .eq(NodeRecord::getHistoryId, historyId).eq(NodeRecord::getNodeId, nodeId));
+  }
+
+  @Override
   public boolean deleteRecordByHistoryAndNodeIds(String historyId, List<String> nodeIds) {
     if (StringUtils.isBlank(historyId) || CollectionUtils.isEmpty(nodeIds)) {
       return false;

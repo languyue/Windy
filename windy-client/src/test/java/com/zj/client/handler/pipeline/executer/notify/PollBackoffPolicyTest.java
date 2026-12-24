@@ -21,9 +21,9 @@ public class PollBackoffPolicyTest {
     assertEquals(40, PollBackoffPolicy.nextDelaySeconds(node, 3));
     assertEquals(80, PollBackoffPolicy.nextDelaySeconds(node, 4));
     assertEquals(160, PollBackoffPolicy.nextDelaySeconds(node, 5));
-    // 指数上限封顶后不再增长
-    assertEquals(160, PollBackoffPolicy.nextDelaySeconds(node, 6));
-    assertEquals(160, PollBackoffPolicy.nextDelaySeconds(node, 100));
+    // 5 * 2^6 = 320 封顶 300，之后保持 300 不再增长
+    assertEquals(300, PollBackoffPolicy.nextDelaySeconds(node, 6));
+    assertEquals(300, PollBackoffPolicy.nextDelaySeconds(node, 100));
   }
 
   @Test

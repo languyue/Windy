@@ -8,7 +8,6 @@ import com.zj.contract.model.dispatch.GenerateDispatchResult;
 import com.zj.contract.model.pipeline.ServiceConfig;
 import com.zj.contract.model.service.ApiParamModel;
 import com.zj.common.enums.DispatchType;
-import com.zj.common.utils.IpUtils;
 import com.zj.contract.support.enums.LogType;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
@@ -22,6 +21,7 @@ import com.zj.domain.repository.service.IMicroServiceQueryRepository;
 import com.zj.domain.repository.service.IServiceApiQueryRepository;
 import com.zj.master.dispatch.DispatchMetrics;
 import com.zj.master.dispatch.IDispatchExecutor;
+import com.zj.master.dispatch.MasterAddressResolver;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Component;
 
@@ -39,6 +39,7 @@ public class GenerateDispatcher implements IDispatchExecutor {
   private final IMicroServiceQueryRepository serviceRepository;
   private final IClientInvoker clientInvoker;
   private final DispatchMetrics dispatchMetrics;
+  private final MasterAddressResolver masterAddressResolver;
 
   /**
    * 正在同步下发中的生成任务数：生成是同步调用 client，调用在途时才计入
@@ -48,13 +49,14 @@ public class GenerateDispatcher implements IDispatchExecutor {
   public GenerateDispatcher(IGenerateQueryRepository generateRepository,
                             IServiceApiQueryRepository serviceApiRepository, ISystemConfigQueryRepository systemConfigRepository,
                             IMicroServiceQueryRepository serviceRepository, IClientInvoker clientInvoker,
-                            DispatchMetrics dispatchMetrics) {
+                            DispatchMetrics dispatchMetrics, MasterAddressResolver masterAddressResolver) {
     this.generateRepository = generateRepository;
     this.serviceApiRepository = serviceApiRepository;
     this.systemConfigRepository = systemConfigRepository;
     this.serviceRepository = serviceRepository;
     this.clientInvoker = clientInvoker;
     this.dispatchMetrics = dispatchMetrics;
+    this.masterAddressResolver = masterAddressResolver;
   }
 
   @Override
@@ -78,7 +80,7 @@ public class GenerateDispatcher implements IDispatchExecutor {
     GenerateParam generateParam = OrikaUtil.convert(serviceGenerate, GenerateParam.class);
     generateParam.setDispatchType(DispatchType.GENERATE.name());
     // 回写通知需要按触发任务的 master 节点直连，未设置时 client 只能通过广播兜底
-    generateParam.setMasterIp(IpUtils.getLocalIP());
+    generateParam.setMasterIp(masterAddressResolver.resolve());
     //带上调度日志Id，client 回写通知时 master 才能把调度日志更新到终态
     generateParam.setLogId(logId);
     GenerateMavenConfigDto mavenConfig = systemConfigRepository.getMavenConfig();

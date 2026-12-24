@@ -12,11 +12,13 @@ import com.zj.contract.support.enums.NotifyType;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.support.exception.ExecuteException;
+import com.zj.contract.support.NodeContextKeys;
 import com.zj.common.id.UniqueIdService;
 import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.contract.model.pipeline.node.RequestContext;
 import com.zj.common.utils.IpUtils;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -56,7 +58,8 @@ public class NodeExecutor {
     log.info("start run task historyId={}", historyId);
     AtomicReference<ProcessStatus> statusAtomic = new AtomicReference<>(ProcessStatus.RUNNING);
     List<String> errorMsg = Collections.singletonList(TRIGGER_TASK_ERROR);
-    String recordId = uniqueIdService.getUniqueId();
+    String recordId = StringUtils.isNotBlank(node.getRecordId()) ? node.getRecordId()
+        : uniqueIdService.getUniqueId();
     try {
       node.setRecordId(recordId);
       interceptors.forEach(interceptor -> interceptor.before(node));
@@ -68,7 +71,14 @@ public class NodeExecutor {
         throw new ExecuteException(ErrorCode.UNKNOWN_EXECUTE_TYPE);
       }
 
-      runTrigger(nodeTrigger, node);
+      if (Boolean.TRUE.equals(node.getQueryOnly())) {
+        //续查恢复：master 已从续查上下文重建节点，只需进入状态查询，不能重复触发主请求
+        log.info("queryOnly node, skip trigger run recordId={} executeType={}", recordId,
+            node.getExecuteType());
+      } else {
+        runTrigger(nodeTrigger, node);
+        notifyResumeContext(nodeTrigger, node, historyId, recordId);
+      }
     } catch (ExecuteException executeException) {
       statusAtomic.set(ProcessStatus.FAIL);
       errorMsg = Collections.singletonList(executeException.getMessage());
@@ -114,6 +124,40 @@ public class NodeExecutor {
     resultEventNotify.submit(resultEvent);
   }
 
+
+  /**
+   * 将触发器构建的续查上下文回传给 master 持久化，client 失联后可据此只恢复状态查询
+   */
+  private void notifyResumeContext(INodeTrigger<?> trigger, TaskNode node, String historyId,
+      String recordId) {
+    try {
+      Map<String, Object> queryContext = trigger.queryContext(node);
+      if (Objects.isNull(queryContext) || queryContext.isEmpty()) {
+        return;
+      }
+      long now = System.currentTimeMillis();
+      NodeRecordPayload payload = new NodeRecordPayload();
+      payload.setHistoryId(historyId);
+      payload.setRecordId(recordId);
+      payload.setNodeId(node.getNodeId());
+      payload.setStatus(ProcessStatus.RUNNING.getType());
+      payload.setCreateTime(now);
+      payload.setUpdateTime(now);
+
+      TaskExecutionNotifyEvent event = new TaskExecutionNotifyEvent().executeId(recordId)
+          .notifyType(NotifyType.UPDATE_NODE_RECORD)
+          .status(ProcessStatus.RUNNING)
+          .executeType(node.getExecuteType())
+          .params(payload)
+          .context(Collections.singletonMap(NodeContextKeys.RESUME_CONTEXT, queryContext))
+          .masterIP(node.getMasterIp())
+          .clientIp(IpUtils.getLocalIP())
+          .logId(node.getLogId());
+      resultEventNotify.submit(event);
+    } catch (Exception e) {
+      log.warn("build resume context error recordId={}", recordId, e);
+    }
+  }
 
   private void notifyNodeEvent(TaskNode node, ProcessStatus status, List<String> errorMsg) {
     log.info("shutdown pipeline recordId={}", node.getRecordId());

@@ -14,6 +14,7 @@ import com.zj.contract.model.pipeline.node.RefreshContext;
 import com.zj.contract.model.pipeline.node.TaskNode;
 import com.zj.contract.support.PlaceholderResolver;
 import com.zj.contract.support.ResponseValueExtractor;
+import com.zj.contract.support.NodeContextKeys;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.support.exception.ExecuteException;
 import com.zj.contract.support.json.ContractJson;
@@ -149,6 +150,8 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
                 if (!triggerContext.isEmpty()) {
                     triggerContexts.put(taskNode.getRecordId(), triggerContext);
                 }
+                //同步交给 master 作为续查上下文，client 失联后由其它节点仅恢复查询
+                taskNode.getRefreshContext().setTriggerContext(triggerContext);
             } else {
                 stageResult(taskNode.getRecordId(), responseMap, context.getExtracts());
             }
@@ -248,6 +251,10 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
             return responseModel;
         }
         Map<String, Object> triggerContext = getTriggerContext(recordId);
+        //queryOnly 续查恢复后 client 本地无主请求上下文，回退使用 master 下发的续查上下文
+        if (triggerContext.isEmpty() && Objects.nonNull(refreshContext.getTriggerContext())) {
+            triggerContext = refreshContext.getTriggerContext();
+        }
         try {
             String method = normalizeQueryMethod(refreshContext.getMethod());
             String bodyType = StringUtils.defaultIfBlank(refreshContext.getBodyType(), DEFAULT_BODY_TYPE);
@@ -300,6 +307,18 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
         String recordId = taskNode.getRecordId();
         triggerContexts.remove(recordId);
         stagedResults.remove(recordId);
+    }
+
+    @Override
+    public Map<String, Object> queryContext(TaskNode taskNode) {
+        if (Objects.isNull(taskNode) || !hasQueryUrl(taskNode.getRefreshContext())) {
+            return null;
+        }
+        Map<String, Object> triggerContext = getTriggerContext(taskNode.getRecordId());
+        Map<String, Object> resumeContext = new LinkedHashMap<>();
+        resumeContext.put(NodeContextKeys.TYPE, NodeContextKeys.TYPE_HTTP);
+        resumeContext.put(NodeContextKeys.TRIGGER_CONTEXT, new LinkedHashMap<>(triggerContext));
+        return resumeContext;
     }
 
     private Map<String, Object> getTriggerContext(String recordId) {

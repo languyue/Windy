@@ -42,6 +42,17 @@ public interface INodeRecordCommandRepository extends INodeRecordQueryRepository
   void updateRunningNodeStatus(String historyId, ProcessStatus stop);
 
   /**
+  * 按 (historyId, nodeId) 唯一键重置节点记录：切换为新 recordId、重置状态并清空旧结果与上下文。
+  * 用于失联恢复重发时复用同一行记录，避免新 recordId 插入触发唯一键冲突
+  * @param historyId 流水线历史ID
+  * @param nodeId 节点ID
+  * @param recordId 新的记录ID
+  * @param status 新状态
+  * @return 是否成功
+  */
+  boolean resetNodeRecord(String historyId, String nodeId, String recordId, Integer status);
+
+  /**
   * 删除流水线节点执行记录
   * @param historyId 流水线历史ID
   * @return 是否成功

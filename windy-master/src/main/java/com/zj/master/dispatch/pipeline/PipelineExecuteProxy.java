@@ -5,7 +5,6 @@ import com.google.common.eventbus.Subscribe;
 import com.zj.common.enums.DispatchType;
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.id.UniqueIdService;
-import com.zj.common.utils.IpUtils;
 import com.zj.contract.model.dispatch.StopDispatch;
 import com.zj.contract.model.pipeline.node.TaskNode;
 import com.zj.contract.model.pr.PrNodeRequest;
@@ -22,10 +21,14 @@ import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
 import com.zj.master.dispatch.DispatchMetrics;
+import com.zj.master.dispatch.MasterAddressResolver;
 import com.zj.master.dispatch.listener.IStopEventListener;
 import com.zj.master.dispatch.listener.InternalEvent;
 import com.zj.master.dispatch.listener.InternalEventFactory;
 import com.zj.master.dispatch.pipeline.intercept.INodeExecuteInterceptor;
+import com.zj.master.dispatch.pipeline.recovery.ClientInstance;
+import com.zj.master.dispatch.pipeline.recovery.ClientInstanceDirectory;
+import com.zj.master.dispatch.pipeline.recovery.InFlightNodeRegistry;
 import com.zj.master.entity.enums.EventType;
 import com.zj.master.entity.vo.NodeStatusChange;
 import lombok.extern.slf4j.Slf4j;
@@ -73,6 +76,9 @@ public class PipelineExecuteProxy implements IStopEventListener {
     private final IDispatchLogQueryRepository dispatchLogRepository;
     private final IConsoleInvoker consoleInvoker;
     private final UniqueIdService uniqueIdService;
+    private final MasterAddressResolver masterAddressResolver;
+    private final InFlightNodeRegistry inFlightNodeRegistry;
+    private final ClientInstanceDirectory clientInstanceDirectory;
 
     private final Map<String, PipelineTask> pipelineTaskMap = new ConcurrentHashMap<>();
 
@@ -89,7 +95,10 @@ public class PipelineExecuteProxy implements IStopEventListener {
             , IClientInvoker clientInvoker, DispatchMetrics dispatchMetrics,
                                 ISubDispatchLogCommandRepository subDispatchLogRepository,
                                 IDispatchLogQueryRepository dispatchLogRepository,
-                                IConsoleInvoker consoleInvoker, UniqueIdService uniqueIdService) {
+                                IConsoleInvoker consoleInvoker, UniqueIdService uniqueIdService,
+                                MasterAddressResolver masterAddressResolver,
+                                InFlightNodeRegistry inFlightNodeRegistry,
+                                ClientInstanceDirectory clientInstanceDirectory) {
         this.executorService = executorService;
         this.nodeRecordRepository = nodeRecordRepository;
         this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -102,6 +111,9 @@ public class PipelineExecuteProxy implements IStopEventListener {
         this.dispatchLogRepository = dispatchLogRepository;
         this.consoleInvoker = consoleInvoker;
         this.uniqueIdService = uniqueIdService;
+        this.masterAddressResolver = masterAddressResolver;
+        this.inFlightNodeRegistry = inFlightNodeRegistry;
+        this.clientInstanceDirectory = clientInstanceDirectory;
     }
 
     public void runTask(PipelineTask pipelineTask) {
@@ -169,12 +181,15 @@ public class PipelineExecuteProxy implements IStopEventListener {
         incrementInFlight(taskNode.getHistoryId());
         try {
             CompletableFuture.supplyAsync(() -> {
+                if (pipelineTask.isTerminated()) {
+                    return null;
+                }
                 String logId = pipelineTask.getLogId();
                 dispatchMetrics.recordAttempt();
                 long startMs = System.currentTimeMillis();
                 taskNode.setLogId(logId);
                 taskNode.setDispatchType(DispatchType.PIPELINE.name());
-                taskNode.setMasterIp(IpUtils.getLocalIP());
+                taskNode.setMasterIp(masterAddressResolver.resolve());
 
                 //进入新节点即代表进入该节点所属阶段，用于历史展示当前阶段
                 if (Objects.nonNull(taskNode.getStageId())) {
@@ -191,8 +206,14 @@ public class PipelineExecuteProxy implements IStopEventListener {
 
                 interceptBefore(taskNode);
 
-                boolean dispatchResult = clientInvoker.runPipelineTask(taskNode, taskNode.isRequestSingle(),
-                        taskNode.getSingleClientIp());
+                //显式选定目标 client 并记录实际落点，失联检测只信任这里记录的 clientIp
+                ClientInstance targetClient = selectTargetClient(taskNode);
+                String clientIp = Objects.nonNull(targetClient) ? targetClient.getIp()
+                        : resolveFallbackClientIp(taskNode);
+                String clientAddress = Objects.nonNull(targetClient) ? targetClient.getAddress() : null;
+                inFlightNodeRegistry.register(taskNode, clientIp, clientAddress, taskNode.getRecordId(), false);
+
+                boolean dispatchResult = dispatchToClient(taskNode, targetClient);
                 if (!dispatchResult) {
                     log.info("dispatch pipeline task to client fail logId={}", logId);
                     dispatchMetrics.recordFailure();
@@ -228,6 +249,33 @@ public class PipelineExecuteProxy implements IStopEventListener {
         });
     }
 
+    private ClientInstance selectTargetClient(TaskNode taskNode) {
+        if (Objects.isNull(clientInstanceDirectory)) {
+            return null;
+        }
+        try {
+            if (taskNode.isRequestSingle() && StringUtils.isNotBlank(taskNode.getSingleClientIp())) {
+                return clientInstanceDirectory.findByIp(taskNode.getSingleClientIp());
+            }
+            return clientInstanceDirectory.selectOne();
+        } catch (Exception e) {
+            log.warn("select target client error, fallback to load balance nodeId={}", taskNode.getNodeId());
+            return null;
+        }
+    }
+
+    private String resolveFallbackClientIp(TaskNode taskNode) {
+        return taskNode.isRequestSingle() ? taskNode.getSingleClientIp() : null;
+    }
+
+    private boolean dispatchToClient(TaskNode taskNode, ClientInstance targetClient) {
+        if (Objects.nonNull(targetClient)) {
+            return clientInvoker.runPipelineTaskToInstance(taskNode, targetClient.getAddress());
+        }
+        return clientInvoker.runPipelineTask(taskNode, taskNode.isRequestSingle(),
+                taskNode.getSingleClientIp());
+    }
+
     private void handleDispatchFail(PipelineTask pipelineTask, TaskNode taskNode) {
         synchronized (pipelineTask) {
             if (pipelineTask.isTerminated()) {
@@ -237,6 +285,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
             pipelineTask.markCompleted(taskNode.getNodeId());
         }
         decrementInFlight(pipelineTask.getHistoryId());
+        inFlightNodeRegistry.remove(taskNode.getHistoryId(), taskNode.getNodeId());
         pipelineEndProcessor.statusChange(buildStatusChange(pipelineTask, taskNode.getHistoryId(),
                 taskNode.getNodeId(), ProcessStatus.FAIL));
         stopRunningNodesOnFail(pipelineTask, taskNode.getNodeId());
@@ -281,6 +330,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
         }
 
         //2 节点执行完成是否触发整个流水线结束
+        inFlightNodeRegistry.remove(nodeRecord.getHistoryId(), nodeId);
         decrementInFlight(nodeRecord.getHistoryId());
         NodeStatusChange statusChange = buildStatusChange(pipelineTask, nodeRecord.getHistoryId(),
                 nodeId, processStatus);
@@ -304,6 +354,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
         pipelineTask.setTerminated(true);
         pipelineTaskMap.remove(historyId, pipelineTask);
         inFlightByHistory.remove(historyId);
+        inFlightNodeRegistry.removeByHistory(historyId);
 
         List<String> runningNodeIds = collectRunningNodeIds(historyId).stream()
                 .filter(nodeId -> !Objects.equals(nodeId, failedNodeId))
@@ -506,6 +557,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
             }
         }
         inFlightByHistory.remove(historyId);
+        inFlightNodeRegistry.removeByHistory(historyId);
 
         List<String> runningNodeIds = collectRunningNodeIds(historyId);
         pipelineHistoryRepository.updateStatus(historyId, ProcessStatus.STOP);

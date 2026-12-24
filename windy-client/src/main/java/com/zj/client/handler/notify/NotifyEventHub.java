@@ -2,6 +2,7 @@ package com.zj.client.handler.notify;
 
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.support.NodeContextKeys;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -41,7 +42,13 @@ public class NotifyEventHub {
    * 去重、出队、合并都必须按这个键，否则会互相覆盖
    * */
   public static String eventKey(TaskExecutionNotifyEvent event) {
-    return event.getExecuteId() + "|" + event.getLogId() + "|" + event.getNotifyType();
+    String key = event.getExecuteId() + "|" + event.getLogId() + "|" + event.getNotifyType();
+    //续查上下文通知与普通进度通知是不同的语义（前者需持久化不可被终态前的进度覆盖），单独占一个槽位
+    Map<String, Object> context = event.getContext();
+    if (Objects.nonNull(context) && context.containsKey(NodeContextKeys.RESUME_CONTEXT)) {
+      return key + "|resume";
+    }
+    return key;
   }
 
   /**

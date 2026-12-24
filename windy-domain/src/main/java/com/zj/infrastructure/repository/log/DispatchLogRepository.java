@@ -32,7 +32,11 @@ public class DispatchLogRepository extends ServiceImpl<DispatchLogMapper, Dispat
 
   @Override
   public List<DispatchLogBO> getRunningDispatchLog() {
+    //定时兜底扫描不取大字段 source_id 以外的全量列，只查认领与恢复所需字段
     List<DispatchLog> dispatchLogs = list(Wrappers.lambdaQuery(DispatchLog.class)
+        .select(DispatchLog::getLogId, DispatchLog::getLogType, DispatchLog::getSourceId,
+            DispatchLog::getSourceName, DispatchLog::getNodeIp, DispatchLog::getLogStatus,
+            DispatchLog::getSourceRecordId, DispatchLog::getLockVersion, DispatchLog::getUpdateTime)
         .eq(DispatchLog::getLogStatus, ProcessStatus.RUNNING.getType()));
     return dispatchLogs.stream().map(this::convertDispatchLogBO).collect(Collectors.toList());
   }

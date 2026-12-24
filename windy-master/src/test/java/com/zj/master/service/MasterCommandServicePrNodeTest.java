@@ -255,7 +255,8 @@ public class MasterCommandServicePrNodeTest {
     private final List<NodeRecordBO> statusChanges = new ArrayList<>();
 
     RecordingExecuteProxy() {
-      super(null, null, null, null, Collections.emptyList(), null, null, null, null, null, null);
+      super(null, null, null, null, Collections.emptyList(), null, null, null, null, null, null,
+          null, null, null);
     }
 
     @Override

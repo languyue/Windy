@@ -2,6 +2,7 @@ package com.zj.contract.model.pipeline.node;
 
 import com.zj.contract.model.pipeline.ActionDefinition;
 import com.zj.contract.model.pipeline.CompareParameter;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -74,4 +75,11 @@ public class RefreshContext {
    * 轮询响应的提取定义，轮询结束后写入节点上下文
    */
   private List<ActionDefinition.ExtractDef> extracts;
+
+  /**
+   * 触发阶段提取出的触发上下文，client 在 queryStatus 时使用，同时随续查上下文回传 master，
+   * client 失联后 master 重组节点恢复轮询时下发给新 client 复用
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  private Map<String, Object> triggerContext;
 }

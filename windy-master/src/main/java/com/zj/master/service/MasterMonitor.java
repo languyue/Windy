@@ -8,6 +8,8 @@ import com.zj.contract.model.monitor.PhysicsCollect;
 import com.zj.contract.model.monitor.ThreadPoolCollect;
 import com.zj.master.dispatch.DispatchMetrics;
 import com.zj.master.dispatch.IDispatchExecutor;
+import com.zj.master.dispatch.pipeline.recovery.ClientLostRecoveryService;
+import com.zj.master.dispatch.pipeline.recovery.InFlightNodeRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -28,12 +30,18 @@ public class MasterMonitor {
   private final List<IDispatchExecutor> dispatchExecutors;
   private final PoolMetricsCollector poolMetricsCollector;
   private final DispatchMetrics dispatchMetrics;
+  private final InFlightNodeRegistry inFlightNodeRegistry;
+  private final ClientLostRecoveryService clientLostRecoveryService;
 
   public MasterMonitor(List<IDispatchExecutor> dispatchExecutors,
-      PoolMetricsCollector poolMetricsCollector, DispatchMetrics dispatchMetrics) {
+      PoolMetricsCollector poolMetricsCollector, DispatchMetrics dispatchMetrics,
+      InFlightNodeRegistry inFlightNodeRegistry,
+      ClientLostRecoveryService clientLostRecoveryService) {
     this.dispatchExecutors = dispatchExecutors;
     this.poolMetricsCollector = poolMetricsCollector;
     this.dispatchMetrics = dispatchMetrics;
+    this.inFlightNodeRegistry = inFlightNodeRegistry;
+    this.clientLostRecoveryService = clientLostRecoveryService;
   }
 
   public MasterCollectDto getInstanceInfo() {
@@ -59,6 +67,8 @@ public class MasterMonitor {
     masterCollectDto.setRecentDispatchAttempts(dispatchMetrics.getRecentAttempts());
     masterCollectDto.setRecentDispatchFailures(dispatchMetrics.getRecentFailures());
     masterCollectDto.setRecentDispatchAvgMs(dispatchMetrics.getRecentAvgLatencyMs());
+    masterCollectDto.setLostPendingNodeCount(inFlightNodeRegistry.getLostPendingCount());
+    masterCollectDto.setLostRecoveryCount(clientLostRecoveryService.getRecoveryCount());
     return masterCollectDto;
   }
 

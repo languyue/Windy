@@ -9,6 +9,7 @@ import com.zj.common.enums.ExecuteType;
 import com.zj.contract.support.enums.LogType;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.support.exception.ExecuteException;
+import com.zj.contract.support.NodeContextKeys;
 import com.zj.contract.model.dispatch.DispatchTaskModel;
 import com.zj.contract.model.dispatch.FeatureDispatchResult;
 import com.zj.contract.support.json.ContractJson;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,6 +90,18 @@ public class FeatureTrigger implements INodeTrigger<FeatureContext> {
       queryResponseModel.setMessage(getErrorMsg(e));
     }
     return queryResponseModel;
+  }
+
+  @Override
+  public Map<String, Object> queryContext(TaskNode taskNode) {
+    RefreshContext refreshContext = Objects.isNull(taskNode) ? null : taskNode.getRefreshContext();
+    if (Objects.isNull(refreshContext) || StringUtils.isBlank(refreshContext.getRecordId())) {
+      return null;
+    }
+    Map<String, Object> resumeContext = new LinkedHashMap<>();
+    resumeContext.put(NodeContextKeys.TYPE, NodeContextKeys.TYPE_TEST);
+    resumeContext.put(NodeContextKeys.REFRESH_RECORD_ID, refreshContext.getRecordId());
+    return resumeContext;
   }
 
   private QueryResponseModel toQueryResponse(ResponseStatusModel responseStatusModel) {

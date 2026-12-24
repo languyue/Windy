@@ -77,6 +77,16 @@ public class MasterCollectDto {
   private Long recentDispatchAvgMs;
 
   /**
+   * 失联待确认节点数：本实例在途节点中已判定 client 失联、处于恢复窗口或重发等待中的数量
+   */
+  private Integer lostPendingNodeCount;
+
+  /**
+   * 本实例启动以来执行的失联恢复次数（重发/只恢复轮询）
+   */
+  private Long lostRecoveryCount;
+
+  /**
    * 线程池运行明细。与 client 同构，master 的池里跑的是任务下发与特征处理
    */
   private ThreadPoolCollect poolCollect;

@@ -25,8 +25,11 @@ import com.zj.domain.repository.pipeline.INodeRecordQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.master.dispatch.DispatchMetrics;
+import com.zj.master.dispatch.MasterAddressResolver;
 import com.zj.master.dispatch.listener.InternalEventFactory;
 import com.zj.master.dispatch.pipeline.listener.IPipelineEndListener;
+import com.zj.master.dispatch.pipeline.recovery.ClientInstanceDirectory;
+import com.zj.master.dispatch.pipeline.recovery.InFlightNodeRegistry;
 import com.zj.master.entity.vo.NodeStatusChange;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -124,7 +127,10 @@ public class PipelineExecuteProxyTest {
         stub(ISubDispatchLogCommandRepository.class, subLogHandler),
         stub(IDispatchLogQueryRepository.class, dispatchLogQueryHandler),
         stub(IConsoleInvoker.class, consoleHandler),
-        new UniqueIdService());
+        new UniqueIdService(),
+        new MasterAddressResolver(null, 8080),
+        new InFlightNodeRegistry(),
+        new ClientInstanceDirectory(null));
   }
 
   @Test

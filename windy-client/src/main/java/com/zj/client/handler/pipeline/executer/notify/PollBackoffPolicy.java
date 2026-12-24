@@ -21,7 +21,7 @@ final class PollBackoffPolicy {
 
   static final String BACKOFF_FIXED = "fixed";
   static final String BACKOFF_EXPONENTIAL = "exponential";
-  private static final int MAX_BACKOFF_EXPONENT = 5;
+  private static final int MAX_BACKOFF_EXPONENT = 6;
   private static final long MAX_BACKOFF_SECONDS = 300;
 
   private PollBackoffPolicy() {

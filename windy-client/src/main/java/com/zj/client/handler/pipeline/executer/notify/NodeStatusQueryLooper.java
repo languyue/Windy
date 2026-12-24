@@ -50,7 +50,10 @@ public class NodeStatusQueryLooper {
   public static final String OPERATOR_FORMAT = "操作符:【%s】";
   public static final String QUERY_ERROR_TIPS = "loop query status error";
   public static final int QUERY_INTERVAL_SECONDS = 5;
-  private static final long QUERY_WHEEL_TICK_MILLIS = 100L;
+  /**
+   * 时间轮 tick 固定 1 秒：业务最小可配轮询间隔为 1 秒，tick 不得大于 1 秒
+   */
+  private static final long QUERY_WHEEL_TICK_MILLIS = 1000L;
   private static final int QUERY_WHEEL_SIZE = 512;
   /**
    * 停止标记的保留时长，只需覆盖停止瞬间在途查询的返回窗口
@@ -84,6 +87,8 @@ public class NodeStatusQueryLooper {
     int attempts = queryAttempts.getOrDefault(taskId, 0);
     queryAttempts.put(taskId, attempts + 1);
     long delaySeconds = PollBackoffPolicy.nextDelaySeconds(node, attempts);
+    log.debug("schedule query task recordId={} attempts={} delaySeconds={}", node.getRecordId(),
+        attempts, delaySeconds);
     timeWheel.schedule(taskId, node.getHistoryId(), TimeUnit.SECONDS.toMillis(delaySeconds), node);
   }
 

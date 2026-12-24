@@ -109,4 +109,11 @@ public class TaskNode extends BaseDispatch{
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   private String prId;
+
+  /**
+   * 只恢复状态查询、不重复执行触发动作。master 在 client 失联后重组节点时置为 true，
+   * client 据此跳过 triggerRun，仅按节点配置恢复轮询/查询
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  private Boolean queryOnly;
 }
