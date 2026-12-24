@@ -37,7 +37,7 @@ public class TaskInfoService {
   private final ITaskCommandRepository taskRepository;
   private final IMasterApi masterInvoker;
   private final IAuthService authService;
-  public static final String FORMAT_TIPS = "任务执行状态: 总任务数:%s 成功数: %s 成功率百分比: %s %";
+  public static final String FORMAT_TIPS = "任务执行状态: 总任务数:%s 成功数: %s 成功率百分比: %s %%";
 
   public TaskInfoService(TaskRecordService taskRecordService,
                          FeatureHistoryService featureHistoryService, UniqueIdService uniqueIdService,
@@ -132,7 +132,7 @@ public class TaskInfoService {
     percentStatics.setPercent(percent.intValue());
     responseStatusModel.setData(percentStatics);
 
-    String msg = String.format(FORMAT_TIPS, successCount, percent);
+    String msg = String.format(FORMAT_TIPS, histories.size(), successCount, percent);
     responseStatusModel.setMessage(msg);
     return responseStatusModel;
   }
