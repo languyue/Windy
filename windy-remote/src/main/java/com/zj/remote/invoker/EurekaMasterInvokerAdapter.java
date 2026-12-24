@@ -71,6 +71,8 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
             new ParameterizedTypeReference<ResponseMeta<PluginInfo>>() {};
     private static final ParameterizedTypeReference<ResponseMeta<MasterCollectDto>> META_MASTER_COLLECT =
             new ParameterizedTypeReference<ResponseMeta<MasterCollectDto>>() {};
+    private static final ParameterizedTypeReference<ResponseMeta<Boolean>> META_BOOLEAN =
+            new ParameterizedTypeReference<ResponseMeta<Boolean>>() {};
     public static final String STOP_DISPATCH_TASK = "http://WindyMaster/v1/devops/dispatch/stop";
     public static final String MASTER_MONITOR_URL = "http://%s/v1/devops/master/instance";
     public static final String GET_PLUGIN_LIST = "http://WindyMaster/v1/devops/master/plugins";
@@ -118,27 +120,47 @@ public class EurekaMasterInvokerAdapter extends BaseEurekaAdapter implements IMa
     @Override
     public boolean notifyExecuteEvent(TaskExecutionNotifyEvent resultEvent) {
         List<ServiceInstance> serviceInstances = discoverService.getServiceInstances(DiscoverService.WINDY_MASTER);
-        boolean notifySuccess = serviceInstances.stream()
-                .filter(serviceInstance -> Objects.equals(serviceInstance.getHost(), resultEvent.getMasterIP()))
-                .findFirst().map(serviceInstance -> {
-                    String url = NOTIFY_TASK_RESULT.replace(DiscoverService.WINDY_MASTER, serviceInstance.getHost());
-                    log.info("start notify master ip={} result", serviceInstance.getHost());
-                    // 如果触发任务执行的master节点存在那么优先访问触发任务的master节点
-                    Response response = postWithIp(url, resultEvent);
-                    if (Objects.nonNull(response)){
-                        response.close();
-                        return response.isSuccessful();
-                    }
-                    return false;
-                }).orElse(false);
-        if (notifySuccess) {
-            return true;
+        if (Objects.nonNull(serviceInstances)) {
+            // 如果触发任务执行的master节点存在那么优先访问触发任务的master节点
+            boolean notifySuccess = serviceInstances.stream()
+                    .filter(serviceInstance -> Objects.equals(serviceInstance.getHost(), resultEvent.getMasterIP()))
+                    .findFirst().map(serviceInstance -> notifyMasterDirectly(serviceInstance, resultEvent))
+                    .orElse(false);
+            if (notifySuccess) {
+                return true;
+            }
         }
 
-        //master节点不可达时，尝试使用其他的master节点
-        boolean fallbackSuccess = postForSuccess(NOTIFY_TASK_RESULT, resultEvent);
+        //master节点不可达或未处理成功时，尝试使用其他的master节点
+        ResponseMeta<Boolean> fallbackMeta = post(NOTIFY_TASK_RESULT, resultEvent, META_BOOLEAN);
+        boolean fallbackSuccess = Objects.nonNull(fallbackMeta) && Boolean.TRUE.equals(fallbackMeta.getData());
         log.info("notify event fallback result={}", fallbackSuccess);
         return fallbackSuccess;
+    }
+
+    /**
+     * 直连触发任务的 master：HTTP 2xx 只代表请求送达，是否处理成功看响应体 data。
+     * data=false 表示记录尚未创建等待重试，调用方必须保留事件而不是当作已送达
+     */
+    private boolean notifyMasterDirectly(ServiceInstance serviceInstance, TaskExecutionNotifyEvent resultEvent) {
+        String url = NOTIFY_TASK_RESULT.replace(DiscoverService.WINDY_MASTER, serviceInstance.getHost());
+        log.info("start notify master ip={} result", serviceInstance.getHost());
+        Response response = postWithIp(url, resultEvent);
+        if (Objects.isNull(response)) {
+            return false;
+        }
+        try {
+            if (!response.isSuccessful()) {
+                return false;
+            }
+            ResponseMeta<Boolean> responseMeta = readEntity(response, META_BOOLEAN);
+            return Objects.nonNull(responseMeta) && Boolean.TRUE.equals(responseMeta.getData());
+        } catch (Exception e) {
+            log.error("parse notify result error master={} message={}", serviceInstance.getHost(), e.toString());
+            return false;
+        } finally {
+            response.close();
+        }
     }
 
     @Override

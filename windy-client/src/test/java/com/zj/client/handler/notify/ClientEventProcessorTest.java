@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 启动恢复的事件必须立即发送，不能等 10 秒的定时重试。
@@ -51,6 +52,28 @@ public class ClientEventProcessorTest {
     assertEquals(2, sentExecuteIds.size(), "恢复的事件应在启动后被立即发送一次");
   }
 
+  @Test
+  void failedNotifyShouldStayPersistedAndBeRetried(@TempDir Path tempDir) {
+    File file = tempDir.resolve("persist.log").toFile();
+    OptimizePersistLocal persistLocal = new OptimizePersistLocal(new StandardEnvironment(), file);
+    List<String> sentExecuteIds = new CopyOnWriteArrayList<>();
+    RecordingMasterCallback callback = new RecordingMasterCallback(sentExecuteIds);
+    ClientEventProcessor processor = new ClientEventProcessor(
+        new InstanceMonitor(serviceId -> false), persistLocal, callback, Runnable::run);
+
+    // master 返回 false（记录尚未创建）时事件必须留在本地缓存等待重试
+    callback.setResult(false);
+    persistLocal.persistNotify(event("r1"));
+    processor.retryRestoredEvents();
+    assertEquals(1, persistLocal.getCacheList().size(), "master 返回 false 的事件不能从缓存移除");
+
+    // master 恢复处理后重试应发送成功并清空缓存
+    callback.setResult(true);
+    processor.retryRestoredEvents();
+    assertTrue(persistLocal.getCacheList().isEmpty(), "重试成功后事件应从缓存移除");
+    assertEquals(2, sentExecuteIds.size(), "失败与成功各发送一次");
+  }
+
   private static TaskExecutionNotifyEvent event(String executeId) {
     return new TaskExecutionNotifyEvent().executeId(executeId).logId("log-" + executeId)
         .notifyType(NotifyType.UPDATE_NODE_RECORD).status(ProcessStatus.SUCCESS);
@@ -59,9 +82,14 @@ public class ClientEventProcessorTest {
   private static class RecordingMasterCallback implements IMasterCallback {
 
     private final List<String> sentExecuteIds;
+    private volatile boolean result = true;
 
     private RecordingMasterCallback(List<String> sentExecuteIds) {
       this.sentExecuteIds = sentExecuteIds;
+    }
+
+    private void setResult(boolean result) {
+      this.result = result;
     }
 
     @Override
@@ -82,7 +110,7 @@ public class ClientEventProcessorTest {
     @Override
     public boolean notifyExecuteEvent(TaskExecutionNotifyEvent resultEvent) {
       sentExecuteIds.add(resultEvent.getExecuteId());
-      return true;
+      return result;
     }
 
     @Override

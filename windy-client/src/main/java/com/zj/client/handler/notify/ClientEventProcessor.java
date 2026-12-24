@@ -124,7 +124,8 @@ public class ClientEventProcessor implements ITaskExecutionNotify, InitializingB
   }
 
   /**
-   * 直接发送一次通知。异常时交给本地缓存，由定时任务重试
+   * 直接发送一次通知。发送失败（含 master 返回 data=false、不可达、异常）一律交给本地缓存，
+   * 由定时任务重试；只在异常时落盘会让终态通知在 master 抖动时永久丢失
    * */
   private boolean sendDirectly(TaskExecutionNotifyEvent resultEvent) {
     log.info("send notify event type={} executeId={}", resultEvent.getNotifyType(),
@@ -139,19 +140,25 @@ public class ClientEventProcessor implements ITaskExecutionNotify, InitializingB
       AccessSpec spec = AccessSpec.of(Module.SYSTEM, "system.notify.send")
           .bizKey("executeId:" + resultEvent.getExecuteId())
           .subject("task_execution_event", resultEvent.getExecuteId(), notifyType);
-      return DigestAccess.execute(spec, context -> {
-        context.attr("notify_type", notifyType);
-        boolean success = masterInvoker.notifyExecuteEvent(resultEvent);
-        DigestMetrics.set("notify_success", success ? 1.0D : 0.0D);
-        return success;
+      boolean success = DigestAccess.execute(spec, context -> {
+        if (Objects.nonNull(context)) {
+          context.attr("notify_type", notifyType);
+        }
+        boolean notifySuccess = masterInvoker.notifyExecuteEvent(resultEvent);
+        DigestMetrics.set("notify_success", notifySuccess ? 1.0D : 0.0D);
+        return notifySuccess;
       });
+      if (!success) {
+        optimizePersistLocal.persistNotify(resultEvent);
+      }
+      return success;
     } catch (Exception e) {
       log.error("notify event error save to file", e);
       optimizePersistLocal.persistNotify(resultEvent);
+      return false;
     } finally {
       TraceUtils.removeTrace();
     }
-    return false;
   }
 
   /**
