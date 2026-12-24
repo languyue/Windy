@@ -34,6 +34,11 @@ public class PipelineHistoryBO {
   private String stage;
 
   /**
+   * 关联PR记录Id
+   */
+  private String prId;
+
+  /**
    * 历史ID
    */
   private String historyId;

@@ -1,7 +1,5 @@
 package com.zj.pipeline.git.hook;
 
-import com.zj.pipeline.entity.vo.GitPushResultVo;
-
 import javax.servlet.http.HttpServletRequest;
 
 /**
@@ -12,5 +10,13 @@ public interface IGitWebhook {
 
   String platform();
 
-  GitPushResultVo webhook(String data, HttpServletRequest request);
+  /**
+   * 校验签名并解析Webhook事件，验签失败抛出异常
+   */
+  GitWebhookEvent verifyAndParse(String rawBody, HttpServletRequest request);
+
+  /**
+   * 异步处理Webhook事件
+   */
+  void handleEvent(GitWebhookEvent event);
 }

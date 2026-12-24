@@ -88,6 +88,10 @@ public class PipelineDeploymentRecorder {
     }
     String stage = StringUtils.isNotBlank(pipeline.getStage())
         ? pipeline.getStage() : PipelineBO.STAGE_DEV;
+    // PR发布流水线同样部署到开发环境，部署记录归入开发阶段展示
+    if (PipelineBO.STAGE_PR.equals(stage)) {
+      stage = PipelineBO.STAGE_DEV;
+    }
     String serviceId = StringUtils.isNotBlank(history.getServiceId())
         ? history.getServiceId() : pipeline.getServiceId();
     if (StringUtils.isBlank(serviceId)) {

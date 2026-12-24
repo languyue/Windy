@@ -76,6 +76,11 @@ public class DispatchTaskModel {
    */
   private String artifactId;
 
+  /**
+   * 本次执行关联的PR记录ID（PR发布流水线）
+   */
+  private String prId;
+
   public DispatchTaskModel() {
   }
 

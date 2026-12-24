@@ -61,7 +61,7 @@ public class PipelineTemplateService {
   /**
    * 模版允许的适用阶段
    */
-  private static final List<String> TEMPLATE_STAGES = Arrays.asList("dev", "staging", "prod");
+  private static final List<String> TEMPLATE_STAGES = Arrays.asList("dev", "pr", "staging", "prod");
 
   /**
    * 可通过模版应用管理的全局阶段
@@ -126,6 +126,7 @@ public class PipelineTemplateService {
   public String createTemplate(PipelineTemplateDto templateDto) {
     String stage = normalizeTemplateStage(templateDto.getStage());
     checkNoBuildNode(stage, templateDto.getStageList());
+    PrPipelineValidator.validate(stage, templateDto.getStageList(), actionRepository);
     PipelineTemplateBO template = new PipelineTemplateBO();
     template.setTemplateId(uniqueIdService.getUniqueId());
     template.setTemplateName(templateDto.getTemplateName());
@@ -149,6 +150,7 @@ public class PipelineTemplateService {
     PipelineTemplateBO existTemplate = getTemplate(templateDto.getTemplateId());
     String stage = normalizeTemplateStage(templateDto.getStage());
     checkNoBuildNode(stage, templateDto.getStageList());
+    PrPipelineValidator.validate(stage, templateDto.getStageList(), actionRepository);
     existTemplate.setTemplateName(templateDto.getTemplateName());
     existTemplate.setStage(stage);
     existTemplate.setDescription(templateDto.getDescription());
@@ -224,6 +226,9 @@ public class PipelineTemplateService {
     }
     if (Objects.equals(PipelineBO.STAGE_PROD, stage)) {
       return serviceName + "-生产线流水线";
+    }
+    if (Objects.equals(PipelineBO.STAGE_PR, stage)) {
+      return serviceName + "-PR发布流水线";
     }
     return null;
   }
@@ -483,7 +488,9 @@ public class PipelineTemplateService {
     pipelineBO.setExecuteType(1);
     pipelineBO.setTemplateId(template.getTemplateId());
     pipelineBO.setTemplateName(template.getTemplateName());
-    pipelineBO.setStageList(normalizeStages(template.getTemplateId(), template.getStageList()));
+    List<PipelineStageBO> stages = normalizeStages(template.getTemplateId(), template.getStageList());
+    PrPipelineValidator.validate(stage, stages, actionRepository);
+    pipelineBO.setStageList(stages);
     return pipelineBO;
   }
 

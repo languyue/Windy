@@ -126,6 +126,7 @@ public class PipelineService {
             throw new ApiException(ErrorCode.PIPELINE_NOT_BELONG_SERVICE);
         }
 
+        PrPipelineValidator.validate(oldPipeline.getStage(), pipelineDto.getStageList(), actionRepository);
         PipelineBO pipelineBO = OrikaUtil.convert(pipelineDto, PipelineBO.class);
         // service_id / stage 不允许通过更新接口修改
         pipelineBO.setPipelineId(pipelineId);
@@ -325,6 +326,7 @@ public class PipelineService {
         }
 
         checkPublishPipelineExist(pipelineBO);
+        PrPipelineValidator.validate(pipelineBO.getStage(), pipelineBO.getStageList(), actionRepository);
 
         String pipelineId = uniqueIdService.getUniqueId();
         pipelineBO.setPipelineId(pipelineId);
@@ -394,6 +396,7 @@ public class PipelineService {
             pipelineNode.setStageId(stageId);
             pipelineNode.setType(nodeDto.getType());
             pipelineNode.setNodeName(nodeDto.getNodeName());
+            pipelineNode.setParallel(Boolean.TRUE.equals(nodeDto.getParallel()));
             pipelineNode.setConfigDetail(nodeDto.getConfigDetail());
             pipelineNode.setSortOrder(atomicOrder.incrementAndGet());
             pipelineNodeService.saveNode(pipelineNode);
@@ -417,6 +420,9 @@ public class PipelineService {
         if (Objects.isNull(pipeline)) {
             log.info("can not find pipeline pipelineId={}", pipelineId);
             throw new ApiException(ErrorCode.NOT_FIND_PIPELINE);
+        }
+        if (Objects.equals(PipelineBO.STAGE_PR, pipeline.getStage())) {
+            throw new ApiException(ErrorCode.PR_PIPELINE_MANUAL_NOT_ALLOWED);
         }
 
         PipelineExecuteDto request = Objects.isNull(executeDto) ? new PipelineExecuteDto() : executeDto;
@@ -445,6 +451,41 @@ public class PipelineService {
         if (!dispatchResult.accepted()) {
             log.info("execute pipeline error pipelineId={} message={}", pipelineId,
                     dispatchResult.getMessage());
+            throw new ApiException(ErrorCode.RUN_PIPELINE_ERROR);
+        }
+        return dispatchResult.getHistoryId();
+    }
+
+    /**
+     * 获取服务的PR发布流水线，每服务固定一条
+     */
+    public PipelineBO getServicePrPipeline(String serviceId) {
+        List<PipelineBO> pipelines = pipelineRepository.getServiceStagePipelines(serviceId,
+                PipelineBO.STAGE_PR);
+        return CollectionUtils.isEmpty(pipelines) ? null : pipelines.get(0);
+    }
+
+    /**
+     * 触发服务PR发布流水线：允许同一服务不同PR并发运行，由PR服务控制同一PR旧运行停止
+     */
+    public String executePrPipeline(PipelineBO pipeline, String serviceId, String branch, String prId,
+            String user) {
+        if (Objects.isNull(pipeline)) {
+            throw new ApiException(ErrorCode.PR_PIPELINE_NOT_CONFIGURED);
+        }
+        DispatchTaskModel dispatchTaskModel = new DispatchTaskModel();
+        dispatchTaskModel.setSourceIds(Collections.singletonList(pipeline.getPipelineId()));
+        dispatchTaskModel.setSourceName(pipeline.getPipelineName());
+        dispatchTaskModel.setTriggerType(PipelineTriggerType.PR.getType());
+        dispatchTaskModel.setServiceId(serviceId);
+        dispatchTaskModel.setPrId(prId);
+        dispatchTaskModel.setBranch(branch);
+        dispatchTaskModel.setUser(StringUtils.isNotBlank(user) ? user : authService.getCurrentUserId());
+        fillCommitInfo(dispatchTaskModel, serviceId, branch);
+        PipelineDispatchResult dispatchResult = masterInvoker.startPipelineTask(dispatchTaskModel);
+        if (!dispatchResult.accepted()) {
+            log.info("execute pr pipeline error pipelineId={} prId={} message={}",
+                    pipeline.getPipelineId(), prId, dispatchResult.getMessage());
             throw new ApiException(ErrorCode.RUN_PIPELINE_ERROR);
         }
         return dispatchResult.getHistoryId();

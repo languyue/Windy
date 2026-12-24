@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Map;
 
 /**
@@ -52,7 +53,7 @@ public class GitRequestProxy {
   }
 
   public String post(String path, String body, Map<String, String> headers) {
-    RequestBody requestBody = RequestBody.create(CONTENT_TYPE, body);
+    RequestBody requestBody = RequestBody.create(CONTENT_TYPE, body == null ? "" : body);
     Request request = new Request.Builder().url(path).headers(Headers.of(headers))
         .post(requestBody).build();
     try {
@@ -66,21 +67,33 @@ public class GitRequestProxy {
   }
 
   public String put(String path, String body) {
-    RequestBody requestBody = RequestBody.create(CONTENT_TYPE, body);
-    Request request = new Request.Builder().url(path).put(requestBody).build();
-    try {
-      Response execute = okHttpClient.newCall(request).execute();
-      String string = execute.body().string();
-      checkResponseCode(execute, string);
-      return string;
-    } catch (IOException e) {
-      throw new ApiException(ErrorCode.REQUEST_GIT_SERVER_FAILED);
-    }
+    return put(path, body, Collections.emptyMap());
+  }
+
+  public String put(String path, String body, Map<String, String> headers) {
+    RequestBody requestBody = RequestBody.create(CONTENT_TYPE, body == null ? "" : body);
+    Request request = new Request.Builder().url(path).headers(Headers.of(headers)).put(requestBody).build();
+    return execute(request);
+  }
+
+  public String patch(String path, String body, Map<String, String> headers) {
+    RequestBody requestBody = RequestBody.create(CONTENT_TYPE, body == null ? "" : body);
+    Request request = new Request.Builder().url(path).headers(Headers.of(headers)).patch(requestBody).build();
+    return execute(request);
   }
 
   public String delete(String path, Map<String, String> headers) {
     Request request = new Request.Builder().url(path).headers(Headers.of(headers))
         .delete().build();
+    try {
+      return execute(request);
+    } catch (ApiException e) {
+      log.error("request git serve error", e);
+      throw new ApiException(ErrorCode.REQUEST_GIT_SERVER_FAILED);
+    }
+  }
+
+  private String execute(Request request) {
     try {
       Response execute = okHttpClient.newCall(request).execute();
       String string = execute.body().string();

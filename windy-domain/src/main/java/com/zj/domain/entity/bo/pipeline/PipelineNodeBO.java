@@ -38,6 +38,11 @@ public class PipelineNodeBO {
   private Integer sortOrder;
 
   /**
+   * 是否并行执行，默认false
+   * */
+  private Boolean parallel;
+
+  /**
    * 流水线Id
    * */
   private String pipelineId;

@@ -2,6 +2,7 @@ package com.zj.master.rest;
 
 import com.zj.contract.model.rpc.command.ApproveCommand;
 import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
+import com.zj.contract.model.rpc.command.PrNodeSyncCommand;
 import com.zj.contract.model.rpc.command.TaskRecordCommand;
 import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.contract.support.exception.ErrorCode;
@@ -85,5 +86,10 @@ public class MasterCommandRest {
   public ResponseMeta<Boolean> releaseEnvironmentPorts(@PathVariable("envId") String envId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS,
         masterCommandService.releaseEnvironmentPorts(envId));
+  }
+
+  @PostMapping("/pr/node/sync")
+  public ResponseMeta<Boolean> syncPrNode(@RequestBody PrNodeSyncCommand command) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.syncPrNode(command));
   }
 }

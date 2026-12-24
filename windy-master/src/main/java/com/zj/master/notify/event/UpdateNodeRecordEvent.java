@@ -78,8 +78,8 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
       return false;
     }
 
-    if (ProcessStatus.isCompleteStatus(oldNodeRecord.getStatus()) && !Objects.equals(
-        ExecuteType.APPROVAL.name(), resultEvent.getExecuteType())) {
+    if (ProcessStatus.isCompleteStatus(oldNodeRecord.getStatus())
+        && !isExternalDrivenNode(resultEvent.getExecuteType())) {
       //如果任务已经是完结状态，不能再更新记录
       //审批节点完成需要由负责人在console界面操作而不是在通知中完成，所以审批完成可以继续执行下一个节点
       log.info("node record status completed, not update recordId={}", oldNodeRecord.getRecordId());
@@ -112,6 +112,15 @@ public class UpdateNodeRecordEvent implements INotifyEvent {
     //单个节点状态变化要通知给执行者，然后执行一下节点的任务
     pipelineExecuteProxy.statusChange(nodeRecord);
     return updateStatus;
+  }
+
+  /**
+   * 由外部事件驱动完成的节点：master 已在同步结果时写入终态，客户端回传仍需继续推进流程
+   */
+  private boolean isExternalDrivenNode(String executeType) {
+    return ExecuteType.APPROVAL.name().equals(executeType)
+        || ExecuteType.PR_REVIEW.name().equals(executeType)
+        || ExecuteType.PR_MERGE.name().equals(executeType);
   }
 
   /**

@@ -71,6 +71,7 @@ public class PipelineStageSnapshotBuilder {
     snapshot.setNodeName(node.getNodeName());
     snapshot.setActionId(Optional.ofNullable(node.getConfigDetail())
         .map(configDetail -> configDetail.getActionId()).orElse(null));
+    snapshot.setParallel(node.getParallel());
     return snapshot;
   }
 }

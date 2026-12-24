@@ -2,6 +2,7 @@ package com.zj.contract.rpc;
 
 import com.zj.contract.model.rpc.command.ApproveCommand;
 import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
+import com.zj.contract.model.rpc.command.PrNodeSyncCommand;
 import com.zj.contract.model.rpc.command.TaskRecordCommand;
 
 import java.util.List;
@@ -85,4 +86,12 @@ public interface IMasterCommand {
      * @return master 是否受理
      */
     boolean releaseEnvironmentPorts(String envId);
+
+    /**
+     * 同步PR节点状态并推进/终止流水线执行（PR webhook、手动刷新、关闭PR时调用）
+     *
+     * @param command 节点状态同步命令
+     * @return master 是否受理
+     */
+    boolean syncPrNode(PrNodeSyncCommand command);
 }

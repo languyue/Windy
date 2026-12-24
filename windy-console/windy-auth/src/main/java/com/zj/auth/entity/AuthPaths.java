@@ -49,6 +49,8 @@ public final class AuthPaths {
         whiteList.add("/v1/devops/pipeline/web/hook");
         whiteList.add(Constants.PIPELINE_FINISHED_URL);
         whiteList.add(Constants.ENVIRONMENT_DEPLOY_CALLBACK_URL);
+        // master 执行 PR 审核/合并节点时的内部回调入口
+        whiteList.add(Constants.PIPELINE_PR_INTERNAL_API_PREFIX + "/**");
         whiteList.add(Constants.SSO_API_PREFIX + "/**");
         whiteList.add("/css/**");
         whiteList.add("/js/**");

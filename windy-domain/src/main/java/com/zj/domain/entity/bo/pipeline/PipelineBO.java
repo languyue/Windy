@@ -22,6 +22,8 @@ public class PipelineBO {
 
   public static final String STAGE_PROD = "prod";
 
+  public static final String STAGE_PR = "pr";
+
   private Long id;
 
   /**

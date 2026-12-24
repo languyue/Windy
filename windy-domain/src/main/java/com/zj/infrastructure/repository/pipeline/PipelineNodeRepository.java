@@ -12,6 +12,7 @@ import com.zj.domain.repository.pipeline.IPipelineNodeCommandRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -65,6 +66,9 @@ public class PipelineNodeRepository extends ServiceImpl<PipelineNodeMapper, Pipe
     @Override
     public void saveNode(PipelineNodeBO nodeDto) {
         PipelineNode pipelineNode = convertPipelineNode(nodeDto);
+        if (Objects.isNull(pipelineNode.getParallel())) {
+            pipelineNode.setParallel(Boolean.FALSE);
+        }
         long dateNow = System.currentTimeMillis();
         pipelineNode.setCreateTime(dateNow);
         pipelineNode.setUpdateTime(dateNow);

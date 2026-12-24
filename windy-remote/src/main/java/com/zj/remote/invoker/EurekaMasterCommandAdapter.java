@@ -3,6 +3,7 @@ package com.zj.remote.invoker;
 import com.zj.contract.rpc.IMasterCommand;
 import com.zj.contract.model.rpc.command.ApproveCommand;
 import com.zj.contract.model.rpc.command.PipelineHistoryCommand;
+import com.zj.contract.model.rpc.command.PrNodeSyncCommand;
 import com.zj.contract.model.rpc.command.TaskRecordCommand;
 import com.zj.contract.model.rpc.ResponseMeta;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,8 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
     private static final String REFRESH_PLUGINS = "http://WindyMaster/v1/devops/master/plugins/refresh";
     private static final String RELEASE_ENVIRONMENT_PORTS =
             "http://WindyMaster/v1/devops/master/command/environment/%s/ports/release";
+    private static final String SYNC_PR_NODE =
+            "http://WindyMaster/v1/devops/master/command/pr/node/sync";
 
     private static final ParameterizedTypeReference<ResponseMeta<Boolean>> META_BOOLEAN =
             new ParameterizedTypeReference<ResponseMeta<Boolean>>() {};
@@ -108,6 +111,11 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
     @Override
     public boolean releaseEnvironmentPorts(String envId) {
         return postBoolean(String.format(RELEASE_ENVIRONMENT_PORTS, envId), null);
+    }
+
+    @Override
+    public boolean syncPrNode(PrNodeSyncCommand command) {
+        return postBoolean(SYNC_PR_NODE, command);
     }
 
     private boolean postBoolean(String url, Object body) {

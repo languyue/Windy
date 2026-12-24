@@ -37,6 +37,11 @@ public class PipelineHistory {
   private String stage;
 
   /**
+   * 关联PR记录Id
+   * */
+  private String prId;
+
+  /**
    * 流水线名称
    * */
   private String pipelineName;

@@ -97,4 +97,16 @@ public class TaskNode extends BaseDispatch{
    * 状态流转与结果上报时靠它恢复同一条链路，保证一次流水线执行三端日志可关联
    * */
   private String traceId;
+
+  /**
+   * 是否并行执行，并行节点在流水线启动时立即下发，不等待前序节点
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  private Boolean parallel;
+
+  /**
+   * 关联的PR记录ID（PR发布流水线）
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  private String prId;
 }

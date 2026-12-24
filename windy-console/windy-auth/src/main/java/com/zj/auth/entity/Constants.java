@@ -39,4 +39,5 @@ public class Constants {
     public static final String ENVIRONMENT_API_PREFIX = "/v1/devops/environments";
     public static final String ENVIRONMENT_DEPLOY_CALLBACK_URL = "/v1/devops/environments/deploy-callback";
     public static final String PIPELINE_FINISHED_URL = "/v1/devops/pipeline/finished";
+    public static final String PIPELINE_PR_INTERNAL_API_PREFIX = "/v1/devops/pipeline/pr/internal";
 }

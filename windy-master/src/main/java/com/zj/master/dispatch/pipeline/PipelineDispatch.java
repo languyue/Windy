@@ -1,6 +1,9 @@
 package com.zj.master.dispatch.pipeline;
 
+import com.zj.contract.model.pipeline.ActionDefinition;
 import com.zj.contract.model.pipeline.ConfigDetail;
+import com.zj.contract.support.ActionRequestAssembler;
+import com.zj.contract.support.PlaceholderResolver;
 import com.zj.contract.support.enums.LogType;
 import com.zj.contract.support.enums.PipelineTriggerType;
 import com.zj.contract.support.enums.ProcessStatus;
@@ -11,12 +14,15 @@ import com.zj.common.digest.DigestContextHolder;
 import com.zj.common.digest.DigestMetrics;
 import com.zj.common.digest.Module;
 import com.zj.common.id.UniqueIdService;
+import com.zj.common.utils.OAuth2TokenFetcher;
+import com.zj.common.utils.SecretCipher;
 import com.zj.common.utils.TraceUtils;
 import com.zj.contract.model.dispatch.DispatchTaskModel;
 import com.zj.contract.model.dispatch.PipelineDispatchResult;
 import com.zj.contract.model.pipeline.PipelineConfig;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.entity.bo.log.SubDispatchLogBO;
+import com.zj.domain.entity.bo.pipeline.ActionEnvVarBO;
 import com.zj.domain.entity.bo.pipeline.BindBranchBO;
 import com.zj.domain.entity.bo.pipeline.PipelineArtifactBO;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
@@ -26,6 +32,7 @@ import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
+import com.zj.domain.repository.pipeline.IActionEnvQueryRepository;
 import com.zj.domain.repository.pipeline.IBindBranchQueryRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineActionQueryRepository;
@@ -51,7 +58,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -78,6 +87,7 @@ public class PipelineDispatch implements IDispatchExecutor {
   private final IPipelineArtifactQueryRepository artifactRepository;
   private final INodeRecordCommandRepository nodeRecordRepository;
   private final PipelineStageSnapshotBuilder stageSnapshotBuilder;
+  private final IActionEnvQueryRepository actionEnvQueryRepository;
 
   public PipelineDispatch(IPipelineQueryRepository pipelineRepository,
                           IPipelineNodeQueryRepository pipelineNodeRepository,
@@ -87,7 +97,8 @@ public class PipelineDispatch implements IDispatchExecutor {
                           IDispatchLogCommandRepository dispatchLogRepository, IBindBranchQueryRepository bindBranchRepository,
                           IPipelineArtifactQueryRepository artifactRepository,
                           INodeRecordCommandRepository nodeRecordRepository,
-                          PipelineStageSnapshotBuilder stageSnapshotBuilder) {
+                          PipelineStageSnapshotBuilder stageSnapshotBuilder,
+                          IActionEnvQueryRepository actionEnvQueryRepository) {
     this.pipelineRepository = pipelineRepository;
     this.pipelineNodeRepository = pipelineNodeRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -100,6 +111,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     this.artifactRepository = artifactRepository;
     this.nodeRecordRepository = nodeRecordRepository;
     this.stageSnapshotBuilder = stageSnapshotBuilder;
+    this.actionEnvQueryRepository = actionEnvQueryRepository;
   }
 
   @Override
@@ -167,7 +179,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     List<TaskNode> taskNodeList = pipelineNodes.stream()
         .sorted(Comparator.comparing(PipelineNodeBO::getSortOrder))
         .map(node -> buildTaskNode(node, historyId, serviceId, runBranch,
-            task.getParamList()))
+            task.getParamList(), task.getPrId()))
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
 
@@ -226,6 +238,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     pipelineHistory.setTriggerType(Objects.isNull(task) || Objects.isNull(task.getTriggerType())
         ? PipelineTriggerType.MANUAL.getType() : task.getTriggerType());
     if (Objects.nonNull(task)) {
+      pipelineHistory.setPrId(task.getPrId());
       pipelineHistory.setExecutor(StringUtils.isNotBlank(task.getUser()) ? task.getUser() : null);
     }
     if (Objects.nonNull(artifact)) {
@@ -280,7 +293,7 @@ public class PipelineDispatch implements IDispatchExecutor {
 
 
   private TaskNode buildTaskNode(PipelineNodeBO pipelineNode, String historyId, String serviceId,
-      String branch, Map<String, Object> runParamList) {
+      String branch, Map<String, Object> runParamList, String prId) {
     log.info("start build taskNode nodeId={} nodeName={} historyId={} serviceId={}",
         pipelineNode.getNodeId(), pipelineNode.getNodeName(), historyId, serviceId);
     TaskNode taskNode = new TaskNode();
@@ -291,6 +304,8 @@ public class PipelineDispatch implements IDispatchExecutor {
     taskNode.setServiceId(serviceId);
     taskNode.setStageId(pipelineNode.getStageId());
     taskNode.setBranch(branch);
+    taskNode.setParallel(Boolean.TRUE.equals(pipelineNode.getParallel()));
+    taskNode.setPrId(prId);
     //派发时刻的调用链 traceId 随 TaskNode 下发，client 异步链路上靠它恢复
     taskNode.setTraceId(TraceUtils.getTraceId());
 
@@ -309,6 +324,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     taskNode.setExecuteType(action.getExecuteType());
 
     ActionDetail actionDetail = new ActionDetail(configDetail, action);
+    prepareActionEnv(actionDetail, action);
     RequestContext requestContext = RequestContextBuilder.createContext(actionDetail);
     requestContext.setPipelineId(pipelineNode.getPipelineId());
     taskNode.setRequestContext(requestContext);
@@ -319,6 +335,70 @@ public class PipelineDispatch implements IDispatchExecutor {
     NodeConfig nodeConfig = new NodeConfig();
     taskNode.setNodeConfig(nodeConfig);
     return taskNode;
+  }
+
+  /**
+   * v2 定义：解析调用环境（节点参数 envId 可覆盖 Action 绑定环境），加载解密后的环境变量与 oauth2 令牌
+   */
+  private void prepareActionEnv(ActionDetail actionDetail, PipelineActionBO action) {
+    ActionDefinition definition = action.getDefinition();
+    if (Objects.isNull(definition)) {
+      return;
+    }
+    ConfigDetail configDetail = actionDetail.getConfigDetail();
+    Map<String, Object> paramList = Objects.isNull(configDetail) ? null : configDetail.getParamList();
+    Object nodeEnvId = Objects.isNull(paramList) ? null : paramList.get("envId");
+    String envId = Objects.nonNull(nodeEnvId) && StringUtils.isNotBlank(String.valueOf(nodeEnvId))
+        ? String.valueOf(nodeEnvId).trim() : StringUtils.trimToEmpty(definition.getEnvId());
+    if (StringUtils.isBlank(envId)) {
+      log.warn("action definition missing envId actionId={}", action.getActionId());
+      return;
+    }
+    definition.setEnvId(envId);
+    Map<String, String> envValues = loadActionEnvValues(envId);
+    actionDetail.setEnvValues(envValues);
+    actionDetail.setOauthToken(resolveOauthToken(definition, envValues));
+  }
+
+  private Map<String, String> loadActionEnvValues(String envId) {
+    Map<String, String> envValues = new LinkedHashMap<>();
+    List<ActionEnvVarBO> variables = actionEnvQueryRepository.getVariables(envId);
+    if (CollectionUtils.isEmpty(variables)) {
+      return envValues;
+    }
+    for (ActionEnvVarBO variable : variables) {
+      if (Objects.isNull(variable) || StringUtils.isBlank(variable.getVarKey())) {
+        continue;
+      }
+      String value = Objects.equals(variable.getIsSecret(), 1)
+          ? SecretCipher.decrypt(variable.getVarValue()) : variable.getVarValue();
+      envValues.put(variable.getVarKey().trim(), value == null ? "" : value);
+    }
+    return envValues;
+  }
+
+  private String resolveOauthToken(ActionDefinition definition, Map<String, String> envValues) {
+    ActionDefinition.RequestConfig request = definition.getRequest();
+    if (Objects.isNull(request) || Objects.isNull(request.getAuth())) {
+      return null;
+    }
+    String authType = StringUtils.trimToEmpty(request.getAuthType()).toLowerCase(Locale.ROOT);
+    if (!"oauth2".equals(authType)) {
+      return null;
+    }
+    try {
+      ActionDefinition.AuthConfig auth = request.getAuth();
+      Map<String, Object> variables = ActionRequestAssembler.resolveVariables(definition,
+          Collections.emptyMap(), envValues);
+      String tokenUrl = PlaceholderResolver.resolve(auth.getOauthTokenUrl(), variables);
+      String clientId = PlaceholderResolver.resolve(auth.getOauthClientId(), variables);
+      String clientSecret = PlaceholderResolver.resolve(auth.getOauthClientSecret(), variables);
+      String scope = PlaceholderResolver.resolve(auth.getOauthScope(), variables);
+      return OAuth2TokenFetcher.fetchToken(tokenUrl, clientId, clientSecret, scope);
+    } catch (Exception e) {
+      log.warn("resolve oauth2 token failed envId={} error={}", definition.getEnvId(), e.getMessage());
+      return null;
+    }
   }
 
   /**
@@ -376,7 +456,8 @@ public class PipelineDispatch implements IDispatchExecutor {
     PipelineConfig runConfig = history.getPipelineConfig();
     Map<String, Object> runParamList = Objects.isNull(runConfig) ? null : runConfig.getParamList();
     List<TaskNode> taskNodeList = retryNodes.stream()
-        .map(node -> buildTaskNode(node, historyId, serviceId, history.getBranch(), runParamList))
+        .map(node -> buildTaskNode(node, historyId, serviceId, history.getBranch(), runParamList,
+            history.getPrId()))
         .filter(Objects::nonNull).collect(Collectors.toList());
     if (CollectionUtils.isEmpty(taskNodeList)) {
       log.info("retry pipeline has no executable node historyId={}", historyId);
@@ -500,7 +581,7 @@ public class PipelineDispatch implements IDispatchExecutor {
     List<TaskNode> taskNodeList = runNodes.stream()
         .sorted(Comparator.comparing(PipelineNodeBO::getSortOrder))
         .map(node -> buildTaskNode(node, historyId, resumeServiceId, resumeBranch,
-            resumeParamList))
+            resumeParamList, Objects.nonNull(resumeHistory) ? resumeHistory.getPrId() : null))
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
 

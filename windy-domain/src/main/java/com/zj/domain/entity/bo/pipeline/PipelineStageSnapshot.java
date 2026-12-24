@@ -56,5 +56,10 @@ public class PipelineStageSnapshot {
      * 节点执行的动作ID
      */
     private String actionId;
+
+    /**
+     * 是否并行执行
+     */
+    private Boolean parallel;
   }
 }
