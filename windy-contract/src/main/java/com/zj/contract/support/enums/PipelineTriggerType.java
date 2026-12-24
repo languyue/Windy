@@ -17,6 +17,7 @@ public enum PipelineTriggerType {
   SCHEDULE(3, "定时触发"),
   RERUN(4, "重跑"),
   ROLLBACK(5, "回滚"),
+  PR(6, "PR发布触发"),
   ;
 
   private final int type;

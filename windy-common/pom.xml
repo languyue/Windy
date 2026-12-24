@@ -10,7 +10,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <artifactId>windy-common</artifactId>
-  <description>公共工具与运行时支撑：通用工具、并发线程池、ID 生成、共享枚举/常量；不依赖 windy-contract 与业务模块，不引入 Web/Eureka/OkHttp</description>
+  <description>公共工具与运行时支撑：通用工具、并发线程池、ID 生成、共享枚举/常 量；不依赖 windy-contract 与业务模块，不引入 Web/Eureka/OkHttp</description>
 
   <dependencies>
     <dependency>
@@ -38,6 +38,14 @@
       <artifactId>lombok</artifactId>
       <optional>true</optional>
     </dependency>
+
+    <!--    测试依赖开始-->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!--    测试依赖结束-->
   </dependencies>
 
 </project>
