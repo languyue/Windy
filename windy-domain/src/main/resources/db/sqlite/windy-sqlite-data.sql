@@ -154,8 +154,8 @@ INSERT OR IGNORE INTO `role_resource` (`resource_id`, `role_id`) VALUES
 ('perm:df76e87fe9ac561770cf9d3146cb6034','fa16a5f788784e25a280fb6adadfc831');
 INSERT OR IGNORE INTO `system_config` (`id`, `config_id`, `config_name`, `parent_id`, `type`, `config_detail`, `sort`, `create_time`, `update_time`) VALUES
 (1,'b973c0dd53844fc5b241acf79d44e798','default_pipeline',NULL,1,'{"configDetail":"[{\"id\":\"0\",\"name\":\"开始\",\"status\":\"success\",\"root\":true,\"group\":\"0\",\"disable\":true,\"next\":[{\"index\":1,\"weight\":0}]},{\"id\":\"1\",\"name\":\"结束\",\"disable\":true,\"status\":\"success\",\"group\":\"1\",\"root\":true}]"}',1,1692543958895,1692543958895);
-INSERT OR IGNORE INTO `user` (`id`, `user_id`, `user_name`, `nick_name`, `password`, `salt`, `password_reset_required`, `status`, `create_time`, `update_time`, `group_id`, `password_update_time`, `last_login_time`, `last_login_ip`, `lock_until`, `password_expire_time`, `mfa_enabled`, `mfa_secret`, `mfa_last_used_step`) VALUES
-(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8',1734488863245,NULL,NULL,NULL,NULL,0,NULL,NULL);
+INSERT OR IGNORE INTO `user` (`id`, `user_id`, `user_name`, `nick_name`, `password`, `salt`, `password_reset_required`, `status`, `create_time`, `update_time`, `group_id`, `password_update_time`, `last_login_time`, `last_login_ip`, `lock_until`, `password_expire_time`) VALUES
+(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8',1734488863245,NULL,NULL,NULL,NULL);
 INSERT OR IGNORE INTO `user_role` (`user_id`, `role_id`) VALUES
 ('6af9723bf78445b1a2c2948bc04d97c8','5422e309eb7545279a33787706112601'),
 ('6af9723bf78445b1a2c2948bc04d97c8','5422e309eb7545279a3378ui706112602'),

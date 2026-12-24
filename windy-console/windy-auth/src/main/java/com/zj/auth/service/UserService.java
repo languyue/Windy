@@ -6,9 +6,7 @@ import com.zj.common.audit.AuditOutcome;
 import com.zj.common.audit.AuditRiskLevel;
 import com.zj.auth.audit.AuditService;
 import com.zj.auth.audit.ClientRequestInfo;
-import com.zj.auth.cache.CacheClient;
 import com.zj.auth.config.SecurityProperties;
-import com.zj.auth.entity.PendingMfaLogin;
 import com.zj.auth.entity.UpdatePassword;
 import com.zj.auth.entity.UserSession;
 import com.zj.auth.provider.IdentityProvider;
@@ -21,9 +19,7 @@ import com.zj.contract.support.exception.CommonException;
 import com.zj.contract.interaction.auth.LoginRequest;
 import com.zj.contract.interaction.auth.LoginResult;
 import com.zj.contract.interaction.auth.LoginType;
-import com.zj.contract.interaction.auth.MfaLoginRequest;
 import com.zj.contract.interaction.auth.ResetPasswordResult;
-import com.zj.contract.interaction.auth.TokenType;
 import com.zj.contract.interaction.auth.UserView;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.model.rpc.PageSize;
@@ -38,7 +34,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -71,12 +66,6 @@ public class UserService {
 
     private static final String TARGET_USER = "USER";
 
-    private static final String MFA_CHALLENGE_KEY_PREFIX = "login:mfa:";
-
-    private static final long MFA_CHALLENGE_EXPIRE_SECONDS = 300L;
-
-    private static final int MAX_MFA_ATTEMPTS = 5;
-
     private final IdentityProviderRegistry identityProviderRegistry;
     private final TokenService tokenService;
     private final PasswordEncoder passwordEncoder;
@@ -87,19 +76,7 @@ public class UserService {
     private final PasswordPolicyService passwordPolicyService;
     private final AuditService auditService;
     private final LoginAttemptService loginAttemptService;
-    private final CacheClient cacheClient;
     private final SecurityProperties securityProperties;
-    private final MfaService mfaService;
-
-    public UserService(IdentityProviderRegistry identityProviderRegistry, TokenService tokenService,
-                       PasswordEncoder passwordEncoder, IAuthService authService,
-                       IUserCommandRepository userRepository, UniqueIdService uniqueIdService,
-                       IGroupQueryRepository groupRepository, PasswordPolicyService passwordPolicyService,
-                       AuditService auditService, LoginAttemptService loginAttemptService) {
-        this(identityProviderRegistry, tokenService, passwordEncoder, authService, userRepository,
-            uniqueIdService, groupRepository, passwordPolicyService, auditService,
-            loginAttemptService, null, new SecurityProperties(), null);
-    }
 
     @Autowired
     public UserService(IdentityProviderRegistry identityProviderRegistry, TokenService tokenService,
@@ -107,8 +84,7 @@ public class UserService {
                        IUserCommandRepository userRepository, UniqueIdService uniqueIdService,
                        IGroupQueryRepository groupRepository, PasswordPolicyService passwordPolicyService,
                        AuditService auditService, LoginAttemptService loginAttemptService,
-                       CacheClient cacheClient, SecurityProperties securityProperties,
-                       MfaService mfaService) {
+                       SecurityProperties securityProperties) {
         this.identityProviderRegistry = identityProviderRegistry;
         this.tokenService = tokenService;
         this.passwordEncoder = passwordEncoder;
@@ -119,10 +95,8 @@ public class UserService {
         this.passwordPolicyService = passwordPolicyService;
         this.auditService = auditService;
         this.loginAttemptService = loginAttemptService;
-        this.cacheClient = cacheClient;
         this.securityProperties = Objects.isNull(securityProperties)
             ? new SecurityProperties() : securityProperties;
-        this.mfaService = mfaService;
     }
 
     /**
@@ -146,12 +120,8 @@ public class UserService {
             UserBO user = identityProvider.authenticate(loginRequest);
             checkUserStatus(user);
             checkTemporaryPassword(user);
-            if (Objects.equals(1, user.getMfaEnabled()) && Objects.nonNull(mfaService)) {
-                return createMfaChallenge(user, loginType, loginIp, userAgent,
-                    loginRequest.getProviderId());
-            }
             return completeLogin(user, loginType, loginIp, userAgent,
-                loginRequest.getProviderId(), false);
+                loginRequest.getProviderId());
         } catch (CommonException e) {
             recordLoginFailure(loginRequest, loginType, loginIp, e.getCode(), e.getMsg());
             throw e;
@@ -160,50 +130,6 @@ public class UserService {
                 e.getMessage());
             throw e;
         }
-    }
-
-    /**
-     * 完成两步验证登录：校验一次性挑战与 TOTP 验证码后签发 Web 会话
-     */
-    public LoginResult loginWithMfa(MfaLoginRequest request) {
-        if (Objects.isNull(request) || StringUtils.isBlank(request.getMfaToken())
-            || Objects.isNull(cacheClient)) {
-            throw new ApiException(ErrorCode.MFA_CHALLENGE_INVALID);
-        }
-        String cacheKey = MFA_CHALLENGE_KEY_PREFIX + request.getMfaToken().trim();
-        PendingMfaLogin pending = cacheClient.get(cacheKey, PendingMfaLogin.class);
-        if (Objects.isNull(pending) || StringUtils.isBlank(pending.getUserId())) {
-            throw new ApiException(ErrorCode.MFA_CHALLENGE_INVALID);
-        }
-        UserBO user = userRepository.getUserByUserId(pending.getUserId());
-        if (Objects.isNull(user)) {
-            cacheClient.delete(cacheKey);
-            throw new ApiException(ErrorCode.MFA_CHALLENGE_INVALID);
-        }
-        checkUserStatus(user);
-        checkTemporaryPassword(user);
-        Long step = Objects.isNull(mfaService) ? null : mfaService.verifyCode(user, request.getCode());
-        if (Objects.isNull(step)) {
-            int attempts = Objects.isNull(pending.getAttempts()) ? 0 : pending.getAttempts();
-            attempts++;
-            if (attempts >= MAX_MFA_ATTEMPTS) {
-                cacheClient.delete(cacheKey);
-                log.info("mfa challenge attempts exceeded, userId={}", pending.getUserId());
-                throw new ApiException(ErrorCode.MFA_CHALLENGE_INVALID);
-            }
-            pending.setAttempts(attempts);
-            cacheClient.set(cacheKey, pending, MFA_CHALLENGE_EXPIRE_SECONDS);
-            throw new ApiException(ErrorCode.MFA_CODE_INVALID);
-        }
-        cacheClient.delete(cacheKey);
-        try {
-            userRepository.updateMfaState(user.getUserId(), 1, user.getMfaSecret(), step);
-            user.setMfaLastUsedStep(step);
-        } catch (Exception e) {
-            log.warn("update mfa last used step failed, userId={}", user.getUserId(), e);
-        }
-        return completeLogin(user, pending.getLoginType(), pending.getLoginIp(),
-            pending.getUserAgent(), pending.getProviderId(), true);
     }
 
     /**
@@ -498,10 +424,10 @@ public class UserService {
     }
 
     /**
-     * 凭证校验与两步验证通过后创建会话、记录登录成功信息并写入审计事件
+     * 凭证校验通过后创建会话、记录登录成功信息并写入审计事件
      */
     private LoginResult completeLogin(UserBO user, LoginType loginType,
-        String loginIp, String userAgent, String providerId, boolean mfaVerified) {
+        String loginIp, String userAgent, String providerId) {
         if (passwordPolicyService.isPasswordExpired(user)) {
             user.setPasswordResetRequired(1);
             markPasswordResetRequired(user);
@@ -516,9 +442,6 @@ public class UserService {
         detail.put("loginType", Objects.isNull(loginType) ? null : loginType.name());
         if (StringUtils.isNotBlank(providerId)) {
             detail.put("providerId", providerId);
-        }
-        if (mfaVerified) {
-            detail.put("mfa", true);
         }
         detail.put("loginIp", loginIp);
         auditService.record(new AuditEvent()
@@ -562,30 +485,6 @@ public class UserService {
         Long expireTime = user.getPasswordExpireTime();
         return Objects.nonNull(expireTime) && expireTime > 0
             && System.currentTimeMillis() > expireTime;
-    }
-
-    /**
-     * 已启用两步验证时暂不签发会话，改为缓存一次性挑战并返回 mfaToken
-     */
-    private LoginResult createMfaChallenge(UserBO user, LoginType loginType,
-        String loginIp, String userAgent, String providerId) {
-        if (Objects.isNull(cacheClient)) {
-            log.warn("cache client is unavailable for mfa challenge, userId={}", user.getUserId());
-            throw new ApiException(ErrorCode.ERROR);
-        }
-        String mfaToken = UUID.randomUUID().toString().replace("-", "");
-        PendingMfaLogin pending = new PendingMfaLogin();
-        pending.setUserId(user.getUserId());
-        pending.setUserName(user.getUserName());
-        pending.setLoginIp(loginIp);
-        pending.setUserAgent(userAgent);
-        pending.setLoginType(loginType);
-        pending.setProviderId(providerId);
-        pending.setAttempts(0);
-        pending.setCreateTime(System.currentTimeMillis());
-        cacheClient.set(MFA_CHALLENGE_KEY_PREFIX + mfaToken, pending, MFA_CHALLENGE_EXPIRE_SECONDS);
-        return new LoginResult(null, null, TokenType.WEB_SESSION,
-            Objects.equals(1, user.getPasswordResetRequired()), null, null, true, mfaToken);
     }
 
     /**
@@ -674,7 +573,6 @@ public class UserService {
         view.setPasswordUpdateTime(user.getPasswordUpdateTime());
         view.setPasswordExpired(isTemporaryPasswordExpired(user)
             || passwordPolicyService.isPasswordExpired(user));
-        view.setMfaEnabled(Objects.equals(1, user.getMfaEnabled()));
         return view;
     }
 

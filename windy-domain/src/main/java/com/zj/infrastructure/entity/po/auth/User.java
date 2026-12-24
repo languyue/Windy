@@ -82,18 +82,4 @@ public class User {
      */
     private Long passwordExpireTime;
 
-    /**
-     * 是否启用MFA 1 是 0 否
-     */
-    private Integer mfaEnabled;
-
-    /**
-     * MFA TOTP 密钥
-     */
-    private String mfaSecret;
-
-    /**
-     * MFA 最近使用的时间步
-     */
-    private Long mfaLastUsedStep;
 }

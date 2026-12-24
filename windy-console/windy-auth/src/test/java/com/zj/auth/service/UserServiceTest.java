@@ -74,7 +74,7 @@ public class UserServiceTest {
     loginAttemptService = mock(LoginAttemptService.class);
     userService = new UserService(identityProviderRegistry, tokenService, passwordEncoder,
         authService, userRepository, uniqueIdService, groupRepository, passwordPolicyService,
-        auditService, loginAttemptService);
+        auditService, loginAttemptService, new SecurityProperties());
   }
 
   @Test

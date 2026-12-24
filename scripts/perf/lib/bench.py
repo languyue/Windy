@@ -168,8 +168,6 @@ def login(opts):
         raise RuntimeError(
             f"登录失败（HTTP {res['status']}，code={res['code']}）：{message}；请检查 --user / --password"
         )
-    if data.get('mfaRequired'):
-        raise RuntimeError('账号开启了 MFA（两步验证），无法用脚本直接登录')
     return {
         'token': data['token'],
         'password_reset_required': bool(data.get('passwordResetRequired')),

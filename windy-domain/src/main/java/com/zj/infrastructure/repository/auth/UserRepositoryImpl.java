@@ -113,13 +113,4 @@ public class UserRepositoryImpl extends ServiceImpl<UserMapper, User> implements
             .eq(User::getUserId, userId)
             .set(User::getPasswordExpireTime, expireTime));
     }
-
-    @Override
-    public void updateMfaState(String userId, Integer mfaEnabled, String mfaSecret, Long mfaLastUsedStep) {
-        update(new LambdaUpdateWrapper<User>()
-            .eq(User::getUserId, userId)
-            .set(User::getMfaEnabled, mfaEnabled)
-            .set(User::getMfaSecret, mfaSecret)
-            .set(User::getMfaLastUsedStep, mfaLastUsedStep));
-    }
 }

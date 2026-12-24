@@ -14,12 +14,10 @@ import com.zj.auth.provider.LocalPasswordIdentityProvider;
 import com.zj.auth.service.ApiTokenService;
 import com.zj.auth.service.BreachedPasswordChecker;
 import com.zj.auth.service.LoginAttemptService;
-import com.zj.auth.service.MfaService;
 import com.zj.auth.service.PasswordPolicyService;
 import com.zj.auth.service.PasswordResetRequestService;
 import com.zj.auth.service.PermissionService;
 import com.zj.auth.service.ReauthService;
-import com.zj.auth.service.TotpService;
 import com.zj.auth.service.UserService;
 import com.zj.auth.service.UserSessionService;
 import com.zj.auth.token.ApiTokenVerifier;
@@ -100,8 +98,6 @@ class AuthFlowFixture {
 
     final FakeGroupRepository groupRepository = new FakeGroupRepository();
 
-    final TotpService totpService = new TotpService();
-
     final PermissionService permissionService = mock(PermissionService.class);
 
     final SecretProvider secretProvider;
@@ -146,12 +142,9 @@ class AuthFlowFixture {
             passwordEncoder, node.loginAttemptService);
         IdentityProviderRegistry registry = new IdentityProviderRegistry(
             Collections.singletonList(node.localProvider));
-        node.mfaService = new MfaService(userRepository, cacheClient, totpService,
-            passwordPolicyService, auditService, authService);
         node.userService = new UserService(registry, node.tokenService, passwordEncoder,
             authService, userRepository, new UniqueIdService(), groupRepository,
-            passwordPolicyService, auditService, node.loginAttemptService, cacheClient,
-            securityProperties, node.mfaService);
+            passwordPolicyService, auditService, node.loginAttemptService, securityProperties);
         node.reauthService = new ReauthService(userRepository, passwordPolicyService);
         node.userSessionService = new UserSessionService(node.tokenService, auditService);
         node.passwordResetRequestService = new PasswordResetRequestService(
@@ -175,7 +168,6 @@ class AuthFlowFixture {
         user.setPassword(encodedPassword);
         user.setStatus(status);
         user.setPasswordResetRequired(0);
-        user.setMfaEnabled(0);
         long now = System.currentTimeMillis();
         user.setCreateTime(now);
         user.setUpdateTime(now);
@@ -225,8 +217,6 @@ class AuthFlowFixture {
         LoginAttemptService loginAttemptService;
 
         LocalPasswordIdentityProvider localProvider;
-
-        MfaService mfaService;
 
         UserService userService;
 
@@ -392,15 +382,6 @@ class AuthFlowFixture {
             if (userBO.getPasswordExpireTime() != null) {
                 existing.setPasswordExpireTime(userBO.getPasswordExpireTime());
             }
-            if (userBO.getMfaEnabled() != null) {
-                existing.setMfaEnabled(userBO.getMfaEnabled());
-            }
-            if (userBO.getMfaSecret() != null) {
-                existing.setMfaSecret(userBO.getMfaSecret());
-            }
-            if (userBO.getMfaLastUsedStep() != null) {
-                existing.setMfaLastUsedStep(userBO.getMfaLastUsedStep());
-            }
             return true;
         }
 
@@ -434,17 +415,6 @@ class AuthFlowFixture {
             }
         }
 
-        @Override
-        public void updateMfaState(String userId, Integer mfaEnabled, String mfaSecret,
-            Long mfaLastUsedStep) {
-            UserBO existing = store.get(userId);
-            if (existing != null) {
-                existing.setMfaEnabled(mfaEnabled);
-                existing.setMfaSecret(mfaSecret);
-                existing.setMfaLastUsedStep(mfaLastUsedStep);
-            }
-        }
-
         private static UserBO copyUser(UserBO source) {
             UserBO target = new UserBO();
             target.setUserId(source.getUserId());
@@ -462,9 +432,6 @@ class AuthFlowFixture {
             target.setLastLoginIp(source.getLastLoginIp());
             target.setLockUntil(source.getLockUntil());
             target.setPasswordExpireTime(source.getPasswordExpireTime());
-            target.setMfaEnabled(source.getMfaEnabled());
-            target.setMfaSecret(source.getMfaSecret());
-            target.setMfaLastUsedStep(source.getMfaLastUsedStep());
             return target;
         }
     }

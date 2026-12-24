@@ -12,7 +12,6 @@ import com.zj.contract.interaction.auth.ForgotPasswordRequest;
 import com.zj.contract.interaction.auth.ForgotPasswordResult;
 import com.zj.contract.interaction.auth.LoginRequest;
 import com.zj.contract.interaction.auth.LoginResult;
-import com.zj.contract.interaction.auth.MfaLoginRequest;
 import com.zj.contract.interaction.auth.RefreshTokenRequest;
 import com.zj.contract.interaction.auth.ResetPasswordResult;
 import com.zj.contract.interaction.auth.UserView;
@@ -53,11 +52,6 @@ public class UserRest {
     @DigestEvent(module = Module.AUTH, event = "auth.login")
     public ResponseMeta<LoginResult> login(@RequestBody LoginRequest loginRequest) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.login(loginRequest));
-    }
-
-    @PostMapping("/user/login/mfa")
-    public ResponseMeta<LoginResult> loginWithMfa(@RequestBody MfaLoginRequest request) {
-        return new ResponseMeta<>(ErrorCode.SUCCESS, userService.loginWithMfa(request));
     }
 
     @PostMapping("/user/token/refresh")

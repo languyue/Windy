@@ -38,7 +38,6 @@ public final class AuthPaths {
     static {
         List<String> whiteList = new ArrayList<>();
         whiteList.add(Constants.USER_LOGIN_URL);
-        whiteList.add(Constants.USER_LOGIN_MFA_URL);
         whiteList.add(Constants.USER_FORGOT_PASSWORD_URL);
         whiteList.add(Constants.USER_TOKEN_REFRESH_URL);
         whiteList.add(Constants.USER_LOGOUT_URL);
@@ -73,8 +72,6 @@ public final class AuthPaths {
         personalApis.add(Constants.API_TOKEN_API_PREFIX + "/**");
         personalApis.add(Constants.USER_SESSIONS_URL);
         personalApis.add(Constants.USER_SESSIONS_URL + "/**");
-        personalApis.add(Constants.USER_MFA_API_PREFIX);
-        personalApis.add(Constants.USER_MFA_API_PREFIX + "/**");
         personalApis.add(Constants.ENVIRONMENT_API_PREFIX);
         personalApis.add(Constants.ENVIRONMENT_API_PREFIX + "/**");
         PERSONAL_APIS = Collections.unmodifiableList(personalApis);
@@ -84,8 +81,6 @@ public final class AuthPaths {
         webSessionOnly.add(Constants.API_TOKEN_API_PREFIX + "/**");
         webSessionOnly.add(Constants.USER_SESSIONS_URL);
         webSessionOnly.add(Constants.USER_SESSIONS_URL + "/**");
-        webSessionOnly.add(Constants.USER_MFA_API_PREFIX);
-        webSessionOnly.add(Constants.USER_MFA_API_PREFIX + "/**");
         webSessionOnly.add(Constants.PASSWORD_RESET_REQUEST_API_PREFIX);
         webSessionOnly.add(Constants.PASSWORD_RESET_REQUEST_API_PREFIX + "/**");
         webSessionOnly.add(Constants.ADMIN_USER_SESSIONS_URL);

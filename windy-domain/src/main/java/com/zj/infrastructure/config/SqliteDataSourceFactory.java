@@ -191,9 +191,6 @@ public final class SqliteDataSourceFactory {
             addColumnIfMissing(connection, "user", "last_login_ip", "TEXT DEFAULT NULL");
             addColumnIfMissing(connection, "user", "lock_until", "INTEGER DEFAULT NULL");
             addColumnIfMissing(connection, "user", "password_expire_time", "INTEGER DEFAULT NULL");
-            addColumnIfMissing(connection, "user", "mfa_enabled", "INTEGER NOT NULL DEFAULT 0");
-            addColumnIfMissing(connection, "user", "mfa_secret", "TEXT DEFAULT NULL");
-            addColumnIfMissing(connection, "user", "mfa_last_used_step", "INTEGER DEFAULT NULL");
         }
         if (fromVersion < 20) {
             addColumnIfMissing(connection, "password_reset_request", "handle_by_name",

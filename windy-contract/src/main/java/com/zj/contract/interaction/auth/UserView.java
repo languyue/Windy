@@ -64,8 +64,4 @@ public class UserView {
    */
   private Boolean passwordExpired;
 
-  /**
-   * 是否已启用两步验证
-   */
-  private Boolean mfaEnabled;
 }

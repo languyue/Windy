@@ -44,18 +44,8 @@ public class LoginResult {
    */
   private Long refreshExpireTime;
 
-  /**
-   * 是否需要完成两步验证后才能完成登录
-   */
-  private Boolean mfaRequired;
-
-  /**
-   * 两步验证挑战凭证，仅在 mfaRequired=true 时返回
-   */
-  private String mfaToken;
-
   public LoginResult(String token, Integer expireTime, TokenType tokenType,
       Boolean passwordResetRequired) {
-    this(token, expireTime, tokenType, passwordResetRequired, null, null, null, null);
+    this(token, expireTime, tokenType, passwordResetRequired, null, null);
   }
 }

@@ -20,9 +20,6 @@ import com.zj.contract.interaction.auth.ForgotPasswordRequest;
 import com.zj.contract.interaction.auth.ForgotPasswordResult;
 import com.zj.contract.interaction.auth.LoginRequest;
 import com.zj.contract.interaction.auth.LoginResult;
-import com.zj.contract.interaction.auth.MfaEnableRequest;
-import com.zj.contract.interaction.auth.MfaLoginRequest;
-import com.zj.contract.interaction.auth.MfaSetupResult;
 import com.zj.contract.interaction.auth.PasswordResetRequestView;
 import com.zj.contract.interaction.auth.ResetPasswordResult;
 import com.zj.contract.interaction.auth.TokenType;
@@ -30,7 +27,6 @@ import com.zj.contract.interaction.auth.UserSessionView;
 import com.zj.contract.interaction.auth.UserView;
 import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.support.exception.ErrorCode;
-import com.zj.domain.entity.bo.auth.UserBO;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -55,14 +51,12 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * 认证全链路端到端集成测试。
  *
  * <p>覆盖登录、跨实例鉴权、刷新令牌轮换、二次确认改密、多端会话与管理员强制下线、
- * API Token 签发/鉴权/吊销、MFA、临时密码过期、忘记密码与限流、并发锁定与数据库兜底、
+ * API Token 签发/鉴权/吊销、临时密码过期、忘记密码与限流、并发锁定与数据库兜底、
  * 以及多实例共享缓存下的并发刷新与并发限流场景。</p>
  *
  * @author guyuelan
  */
 public class AuthFlowIntegrationTest {
-
-    private static final String WRONG_CODE = "12x456";
 
     private AuthFlowFixture fixture;
 
@@ -86,14 +80,12 @@ public class AuthFlowIntegrationTest {
         assertNotNull(login.getRefreshToken());
         assertEquals(TokenType.WEB_SESSION, login.getTokenType());
         assertEquals(604800, login.getExpireTime());
-        assertFalse(Boolean.TRUE.equals(login.getMfaRequired()));
         assertEquals("10.0.0.8", f.userRepository.getUserByUserId("u1").getLastLoginIp());
         assertNotNull(f.userRepository.getUserByUserId("u1").getLastLoginTime());
 
         UserView userView = f.nodeB.userService.getUserView("u1");
         assertEquals("10.0.0.8", userView.getLastLoginIp());
         assertFalse(Boolean.TRUE.equals(userView.getLocked()));
-        assertFalse(Boolean.TRUE.equals(userView.getMfaEnabled()));
 
         CallerContext caller = f.nodeB.tokenDispatcher.resolve(bearerRequest(login.getToken()));
         assertNotNull(caller);
@@ -201,95 +193,6 @@ public class AuthFlowIntegrationTest {
         List<String> actions = f.auditLogRepository.actions();
         assertTrue(actions.containsAll(Arrays.asList("auth.login", "auth.password.change",
             "auth.session.admin_revoke", "auth.session.admin_revoke_all")));
-    }
-
-    @Test
-    void mfaLoginShouldUseOneTimeChallengeAndRejectReplay() {
-        AuthFlowFixture f = fixture;
-        f.bindRequest("10.0.0.8", "JUnit", null);
-        f.authService.setCurrentUserId("u1");
-
-        MfaSetupResult setup = f.nodeA.mfaService.setup();
-        assertNotNull(setup.getSecret());
-        assertTrue(setup.getOtpauthUri().contains(setup.getSecret()));
-        long step = currentStep();
-        MfaEnableRequest enableRequest = new MfaEnableRequest();
-        enableRequest.setCode(f.totpService.generateCode(setup.getSecret(), step));
-        assertTrue(f.nodeA.mfaService.enable(enableRequest));
-        UserBO enabledUser = f.userRepository.getUserByUserId("u1");
-        assertEquals(1, enabledUser.getMfaEnabled());
-        assertEquals(setup.getSecret(), enabledUser.getMfaSecret());
-
-        LoginResult challenge = f.nodeB.userService.login(loginRequest("windy", "Strong@2026"));
-        assertTrue(Boolean.TRUE.equals(challenge.getMfaRequired()));
-        assertNull(challenge.getToken(), "密码通过后不应直接签发会话");
-        assertNotNull(challenge.getMfaToken());
-
-        String validCode = f.totpService.generateCode(setup.getSecret(), step + 1);
-        MfaLoginRequest wrongCodeRequest = new MfaLoginRequest();
-        wrongCodeRequest.setMfaToken(challenge.getMfaToken());
-        wrongCodeRequest.setCode(WRONG_CODE);
-        assertApiException(ErrorCode.MFA_CODE_INVALID,
-            () -> f.nodeA.userService.loginWithMfa(wrongCodeRequest));
-
-        MfaLoginRequest mfaRequest = new MfaLoginRequest();
-        mfaRequest.setMfaToken(challenge.getMfaToken());
-        mfaRequest.setCode(validCode);
-        LoginResult loginResult = f.nodeA.userService.loginWithMfa(mfaRequest);
-        assertNotNull(loginResult.getToken());
-        assertNotNull(loginResult.getRefreshToken());
-        assertNotNull(f.nodeB.tokenService.verifyWebToken(loginResult.getToken()));
-        assertEquals(step + 1, f.userRepository.getUserByUserId("u1").getMfaLastUsedStep());
-
-        assertApiException(ErrorCode.MFA_CHALLENGE_INVALID,
-            () -> f.nodeA.userService.loginWithMfa(mfaRequest));
-
-        LoginResult secondChallenge = f.nodeB.userService.login(
-            loginRequest("windy", "Strong@2026"));
-        MfaLoginRequest replayCode = new MfaLoginRequest();
-        replayCode.setMfaToken(secondChallenge.getMfaToken());
-        replayCode.setCode(validCode);
-        assertApiException(ErrorCode.MFA_CODE_INVALID,
-            () -> f.nodeA.userService.loginWithMfa(replayCode));
-
-        boolean mfaAudited = f.auditLogRepository.all().stream()
-            .anyMatch(log -> "auth.login".equals(log.getAction())
-                && log.getDetail() != null && log.getDetail().contains("mfa"));
-        assertTrue(mfaAudited, "两步验证登录应在审计详情中标记 mfa");
-    }
-
-    @Test
-    void mfaChallengeShouldBeInvalidatedAfterTooManyWrongCodes() {
-        AuthFlowFixture f = fixture;
-        f.bindRequest("10.0.0.8", "JUnit", null);
-        f.authService.setCurrentUserId("u1");
-
-        MfaSetupResult setup = f.nodeA.mfaService.setup();
-        MfaEnableRequest enableRequest = new MfaEnableRequest();
-        enableRequest.setCode(f.totpService.generateCode(setup.getSecret(), currentStep()));
-        assertTrue(f.nodeA.mfaService.enable(enableRequest));
-        LoginResult challenge = f.nodeA.userService.login(loginRequest("windy", "Strong@2026"));
-        String mfaToken = challenge.getMfaToken();
-        assertNotNull(mfaToken);
-
-        for (int i = 0; i < 4; i++) {
-            MfaLoginRequest wrong = new MfaLoginRequest();
-            wrong.setMfaToken(mfaToken);
-            wrong.setCode(WRONG_CODE);
-            assertApiException(ErrorCode.MFA_CODE_INVALID,
-                () -> f.nodeA.userService.loginWithMfa(wrong));
-        }
-        MfaLoginRequest lastWrong = new MfaLoginRequest();
-        lastWrong.setMfaToken(mfaToken);
-        lastWrong.setCode(WRONG_CODE);
-        assertApiException(ErrorCode.MFA_CHALLENGE_INVALID,
-            () -> f.nodeA.userService.loginWithMfa(lastWrong));
-
-        MfaLoginRequest validAfterLocked = new MfaLoginRequest();
-        validAfterLocked.setMfaToken(mfaToken);
-        validAfterLocked.setCode(f.totpService.generateCode(setup.getSecret(), currentStep() + 1));
-        assertApiException(ErrorCode.MFA_CHALLENGE_INVALID,
-            () -> f.nodeA.userService.loginWithMfa(validAfterLocked));
     }
 
     @Test
@@ -533,10 +436,6 @@ public class AuthFlowIntegrationTest {
         f.securityProperties.getLogin().setSsoOnly(false);
         LoginResult login = f.nodeA.userService.login(loginRequest("windy", "Strong@2026"));
         assertNotNull(login.getToken());
-    }
-
-    private static long currentStep() {
-        return System.currentTimeMillis() / 1000L / 30L;
     }
 
     private static LoginRequest loginRequest(String userName, String password) {

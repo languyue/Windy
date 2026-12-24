@@ -150,9 +150,9 @@ class SqliteSchemaMigrationTest {
         Statement statement = connection.createStatement()) {
       assertUserSecurityColumns(statement);
       try (ResultSet resultSet = statement.executeQuery(
-          "SELECT mfa_enabled FROM `user` WHERE user_id='u1'")) {
+          "SELECT user_name FROM `user` WHERE user_id='u1'")) {
         assertTrue(resultSet.next(), "迁移后应保留原 user 数据");
-        assertEquals(0, resultSet.getInt(1), "历史用户默认不启用 MFA");
+        assertEquals("legacy", resultSet.getString(1));
       }
       try (ResultSet resultSet = statement.executeQuery(
           "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='password_reset_request'")) {
@@ -180,11 +180,9 @@ class SqliteSchemaMigrationTest {
           + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
           + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
           + "`password_update_time` INTEGER, `last_login_time` INTEGER, `last_login_ip` TEXT, "
-          + "`lock_until` INTEGER, `password_expire_time` INTEGER, "
-          + "`mfa_enabled` INTEGER NOT NULL DEFAULT 0, `mfa_secret` TEXT, "
-          + "`mfa_last_used_step` INTEGER)");
+          + "`lock_until` INTEGER, `password_expire_time` INTEGER)");
       statement.execute("INSERT INTO `user` VALUES "
-          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,1,NULL,NULL,NULL,NULL,0,NULL,NULL)");
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,1,NULL,NULL,NULL,NULL)");
       statement.execute("CREATE TABLE `password_reset_request` ("
           + "`id` INTEGER NOT NULL, `request_id` TEXT NOT NULL, `user_id` TEXT NOT NULL, "
           + "`user_name` TEXT NOT NULL, `status` INTEGER NOT NULL DEFAULT '0', "
@@ -226,11 +224,9 @@ class SqliteSchemaMigrationTest {
           + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
           + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
           + "`password_update_time` INTEGER, `last_login_time` INTEGER, `last_login_ip` TEXT, "
-          + "`lock_until` INTEGER, `password_expire_time` INTEGER, "
-          + "`mfa_enabled` INTEGER NOT NULL DEFAULT 0, `mfa_secret` TEXT, "
-          + "`mfa_last_used_step` INTEGER)");
+          + "`lock_until` INTEGER, `password_expire_time` INTEGER)");
       statement.execute("INSERT INTO `user` VALUES "
-          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,1,NULL,NULL,NULL,NULL,0,NULL,NULL)");
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,1,NULL,NULL,NULL,NULL)");
       statement.execute("CREATE TABLE `environment` ("
           + "`id` INTEGER NOT NULL, `env_id` TEXT NOT NULL, `env_name` TEXT NOT NULL, "
           + "`env_status` INTEGER DEFAULT NULL, `env_type` INTEGER NOT NULL DEFAULT '1', "
@@ -413,8 +409,7 @@ class SqliteSchemaMigrationTest {
         columns.add(resultSet.getString("name").toLowerCase());
       }
     }
-    String[] expected = {"last_login_time", "last_login_ip", "lock_until", "password_expire_time",
-        "mfa_enabled", "mfa_secret", "mfa_last_used_step"};
+    String[] expected = {"last_login_time", "last_login_ip", "lock_until", "password_expire_time"};
     for (String column : expected) {
       assertTrue(columns.contains(column), "迁移后 user 表应包含列 " + column);
     }

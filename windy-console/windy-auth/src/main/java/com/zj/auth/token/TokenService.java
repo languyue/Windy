@@ -101,8 +101,7 @@ public class TokenService {
         cacheClient.addToSet(userSessionsKey, sessionId);
         cacheClient.expire(userSessionsKey, getExpireSeconds());
         return new LoginResult(token, ttlSeconds, TokenType.WEB_SESSION,
-            userSession.isPasswordResetRequired(), refreshToken, userSession.getRefreshExpireTime(),
-            null, null);
+            userSession.isPasswordResetRequired(), refreshToken, userSession.getRefreshExpireTime());
     }
 
     /**
@@ -213,8 +212,7 @@ public class TokenService {
         cacheClient.set(sessionKey(sessionId), session, remainingSeconds);
         cacheClient.set(refreshKey(newRefreshToken), sessionId, remainingSeconds);
         return new LoginResult(newToken, remainingSeconds, TokenType.WEB_SESSION,
-            session.isPasswordResetRequired(), newRefreshToken, session.getRefreshExpireTime(),
-            null, null);
+            session.isPasswordResetRequired(), newRefreshToken, session.getRefreshExpireTime());
     }
 
     /**

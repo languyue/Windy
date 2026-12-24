@@ -1992,9 +1992,6 @@ CREATE TABLE `user` (
   `last_login_ip` varchar(64) DEFAULT NULL COMMENT '最后登录IP',
   `lock_until` bigint(20) DEFAULT NULL COMMENT '账号锁定截止时间',
   `password_expire_time` bigint(20) DEFAULT NULL COMMENT '临时密码过期时间',
-  `mfa_enabled` tinyint(4) NOT NULL DEFAULT '0' COMMENT '是否启用MFA 1 是 0 否',
-  `mfa_secret` varchar(128) DEFAULT NULL COMMENT 'MFA TOTP 密钥',
-  `mfa_last_used_step` bigint(20) DEFAULT NULL COMMENT 'MFA 最近使用的时间步',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_id` (`user_id`),
   UNIQUE KEY `uk_user_name` (`user_name`)
@@ -2008,7 +2005,7 @@ CREATE TABLE `user` (
 LOCK TABLES `user` WRITE;
 /*!40000 ALTER TABLE `user` DISABLE KEYS */;
 INSERT INTO `user` VALUES
-(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8',1734488863245,NULL,NULL,NULL,NULL,0,NULL,NULL);
+(1,'d595a3d55b4e47978dd25cb8acb3e753','windy','管理员','$2a$10$Yurw0O0BMrweplFEaKIawOoFfL5VGwYsvJtKxoq.n5wGCO6J8xhme',NULL,1,1,1734488863245,1734488863245,'6af9723bf78445b1a2c2948bc04d97c8',1734488863245,NULL,NULL,NULL,NULL);
 /*!40000 ALTER TABLE `user` ENABLE KEYS */;
 UNLOCK TABLES;
 

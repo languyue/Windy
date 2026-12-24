@@ -833,9 +833,6 @@ CREATE TABLE IF NOT EXISTS `user` (
   `last_login_ip` TEXT DEFAULT NULL,
   `lock_until` INTEGER DEFAULT NULL,
   `password_expire_time` INTEGER DEFAULT NULL,
-  `mfa_enabled` INTEGER NOT NULL DEFAULT '0',
-  `mfa_secret` TEXT DEFAULT NULL,
-  `mfa_last_used_step` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 

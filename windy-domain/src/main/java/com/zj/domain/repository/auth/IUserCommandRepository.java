@@ -54,13 +54,4 @@ public interface IUserCommandRepository extends IUserQueryRepository, ConfigComm
    */
   void updatePasswordExpireTime(String userId, Long expireTime);
 
-  /**
-   * 更新两步验证状态
-   * @param userId 用户ID
-   * @param mfaEnabled 是否启用 1 是 0 否
-   * @param mfaSecret 密钥，停用时传 null
-   * @param mfaLastUsedStep 最近使用的时间步，停用时传 null
-   */
-  void updateMfaState(String userId, Integer mfaEnabled, String mfaSecret, Long mfaLastUsedStep);
-
 }

@@ -119,10 +119,9 @@ public class SqliteSchemaScriptTest {
       assertEquals(0, queryLong(connection,
           "SELECT count(*) FROM pragma_table_info('feature_info') WHERE name='test_step'"),
           "feature_info 不应再包含已移除的 test_step 列");
-      assertEquals(7, queryLong(connection,
+      assertEquals(4, queryLong(connection,
           "SELECT count(*) FROM pragma_table_info('user') WHERE name IN "
-              + "('last_login_time','last_login_ip','lock_until','password_expire_time',"
-              + "'mfa_enabled','mfa_secret','mfa_last_used_step')"),
+              + "('last_login_time','last_login_ip','lock_until','password_expire_time')"),
           "user 表应包含账户安全扩展列");
       assertEquals(1, queryLong(connection,
           "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='password_reset_request'"),
