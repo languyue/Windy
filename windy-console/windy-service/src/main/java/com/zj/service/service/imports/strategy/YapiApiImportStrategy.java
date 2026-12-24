@@ -132,29 +132,33 @@ public class YapiApiImportStrategy implements IApiImportStrategy {
 
             List<ApiRequestVariable> apiRequestVariables = new ArrayList<>();
             if (CollectionUtils.isNotEmpty(apiModel.getPathParams())) {
-                apiRequestVariables = apiModel.getPathParams().stream().map(pathParam -> {
+                List<ApiRequestVariable> pathVariables = apiModel.getPathParams().stream().map(pathParam -> {
                     ApiRequestVariable apiRequestVariable = new ApiRequestVariable();
                     apiRequestVariable.setParamKey(pathParam.getName());
                     apiRequestVariable.setDescription(pathParam.getDesc());
                     apiRequestVariable.setType(ParamValueType.String.name());
+                    apiRequestVariable.setObjectName(ParamValueType.String.name());
                     apiRequestVariable.setRequired(true);
                     apiRequestVariable.setPosition(Position.Path.name());
                     return apiRequestVariable;
                 }).collect(Collectors.toList());
+                apiRequestVariables.addAll(pathVariables);
             }
 
             JsonNode jsonObject = ContractJson.readTree(apiModel.getRequestBody());
             List<String> requirdList = readRequiredList(jsonObject);
             if (CollectionUtils.isNotEmpty(apiModel.getQueryParams())) {
-                apiRequestVariables = apiModel.getQueryParams().stream().map(queryParam -> {
+                List<ApiRequestVariable> queryVariables = apiModel.getQueryParams().stream().map(queryParam -> {
                     ApiRequestVariable apiRequestVariable = new ApiRequestVariable();
                     apiRequestVariable.setParamKey(queryParam.getName());
                     apiRequestVariable.setDescription(queryParam.getDesc());
                     apiRequestVariable.setType(ParamValueType.String.name());
+                    apiRequestVariable.setObjectName(ParamValueType.String.name());
                     apiRequestVariable.setRequired(requirdList.contains(queryParam.getName()));
                     apiRequestVariable.setPosition(Position.Query.name());
                     return apiRequestVariable;
                 }).collect(Collectors.toList());
+                apiRequestVariables.addAll(queryVariables);
             }
 
             log.info("api name={}", apiModel.getTitle());
@@ -170,7 +174,9 @@ public class YapiApiImportStrategy implements IApiImportStrategy {
                 List<ApiResponse> apiResponses = fieldEntries(responseObject.path(PROPERTIES_KEY)).stream().map(entry -> {
                     ApiResponse apiResponse = new ApiResponse();
                     apiResponse.setParamKey(entry.getKey());
-                    apiResponse.setType(convertVariableType(text(entry.getValue(), "type")));
+                    String type = convertVariableType(text(entry.getValue(), "type"));
+                    apiResponse.setType(type);
+                    apiResponse.setObjectName(type);
                     return apiResponse;
                 }).collect(Collectors.toList());
 
@@ -191,6 +197,7 @@ public class YapiApiImportStrategy implements IApiImportStrategy {
             apiRequestVariable.setRequired(requirdList.contains(entry.getKey()));
             String type = convertVariableType(text(typeJSON, "type"));
             apiRequestVariable.setType(type);
+            apiRequestVariable.setObjectName(type);
             apiRequestVariable.setDescription(text(typeJSON, "description"));
             apiRequestVariable.setPosition(Position.Body.name());
 
