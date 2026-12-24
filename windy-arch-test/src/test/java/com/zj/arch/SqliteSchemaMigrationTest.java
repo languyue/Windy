@@ -72,7 +72,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(23, resultSet.getInt(1));
+        assertEquals(26, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -122,7 +122,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(23, resultSet.getInt(1));
+        assertEquals(26, resultSet.getInt(1));
       }
       assertUserSecurityColumns(statement);
     } finally {
@@ -163,7 +163,7 @@ class SqliteSchemaMigrationTest {
           "password_reset_request 表应包含 handle_by_name 列");
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(23, resultSet.getInt(1));
+        assertEquals(26, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -209,7 +209,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(23, resultSet.getInt(1));
+        assertEquals(26, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -266,7 +266,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(23, resultSet.getInt(1));
+        assertEquals(26, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -308,7 +308,86 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(23, resultSet.getInt(1));
+        assertEquals(26, resultSet.getInt(1));
+      }
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateAddsParallelPrColumnsAndCreatesPrTables() throws Exception {
+    Path database = tempDir.resolve("legacy-v23-pr.db");
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+        Statement statement = connection.createStatement()) {
+      statement.execute("CREATE TABLE `user` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
+          + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT)");
+      statement.execute("INSERT INTO `user` VALUES "
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL)");
+      statement.execute("CREATE TABLE `pipeline_node` ("
+          + "`id` INTEGER NOT NULL, `node_id` TEXT NOT NULL, `stage_id` TEXT NOT NULL, "
+          + "`pipeline_id` TEXT NOT NULL, `node_name` TEXT NOT NULL, `type` INTEGER, "
+          + "`config` TEXT, `create_time` INTEGER NOT NULL, `update_time` INTEGER NOT NULL, "
+          + "`sort_order` INTEGER, PRIMARY KEY (id))");
+      statement.execute("INSERT INTO `pipeline_node` VALUES "
+          + "(1,'n1','s1','p1','代码构建',1,'{}',1,1,1)");
+      statement.execute("CREATE TABLE `pipeline_history` ("
+          + "`id` INTEGER NOT NULL, `history_id` TEXT NOT NULL, `pipeline_id` TEXT NOT NULL, "
+          + "`branch` TEXT NOT NULL, `pipeline_status` INTEGER NOT NULL, "
+          + "`create_time` INTEGER NOT NULL, `update_time` INTEGER, PRIMARY KEY (id))");
+      statement.execute("INSERT INTO `pipeline_history` VALUES (1,'h1','p1','main',2,1,1)");
+      statement.execute("CREATE TABLE `node_bind` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `node_id` TEXT NOT NULL, `node_name` TEXT NOT NULL, "
+          + "`user_id` TEXT, `description` TEXT, `create_time` INTEGER NOT NULL, "
+          + "`update_time` INTEGER)");
+      statement.execute("CREATE TABLE `pipeline_action` ("
+          + "`id` INTEGER NOT NULL PRIMARY KEY, `action_id` TEXT NOT NULL, "
+          + "`action_name` TEXT NOT NULL, `node_id` TEXT, `action_url` TEXT, "
+          + "`param_detail` TEXT, `query_url` TEXT, `result` TEXT, `description` TEXT, "
+          + "`execute_type` TEXT NOT NULL, `create_time` INTEGER NOT NULL, "
+          + "`update_time` INTEGER, `headers` TEXT, `query_expression` TEXT, `body_type` TEXT)");
+      statement.execute("PRAGMA user_version = 23");
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      assertTrue(hasColumn(statement, "pipeline_node", "parallel"),
+          "迁移后 pipeline_node 应新增 parallel 列");
+      assertTrue(hasColumn(statement, "pipeline_history", "pr_id"),
+          "迁移后 pipeline_history 应新增 pr_id 列");
+      assertTrue(hasColumn(statement, "pipeline_action", "method"),
+          "迁移后 pipeline_action 应新增 method 列");
+      assertTrue(hasColumn(statement, "pipeline_action", "script"),
+          "迁移后 pipeline_action 应新增 script 列");
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT parallel FROM `pipeline_node` WHERE node_id='n1'")) {
+        assertTrue(resultSet.next(), "迁移后应保留原 pipeline_node 数据");
+        assertEquals(0, resultSet.getInt(1), "存量节点默认串行执行");
+      }
+      String[] tables = {"pipeline_pr", "webhook_delivery"};
+      for (String table : tables) {
+        try (ResultSet resultSet = statement.executeQuery(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='" + table + "'")) {
+          assertTrue(resultSet.next());
+          assertEquals(1, resultSet.getInt(1), "迁移后应存在 " + table + " 表");
+        }
+      }
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT count(*) FROM `node_bind` WHERE node_name IN ('PR审核','合并PR')")) {
+        assertTrue(resultSet.next());
+        assertEquals(2, resultSet.getInt(1), "迁移后应补种PR审核与合并PR节点");
+      }
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT count(*) FROM `pipeline_action` WHERE execute_type IN ('PR_REVIEW','PR_MERGE')")) {
+        assertTrue(resultSet.next());
+        assertEquals(2, resultSet.getInt(1), "迁移后应补种PR审核与合并PR执行器");
+      }
+      try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
+        assertTrue(resultSet.next());
+        assertEquals(26, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();

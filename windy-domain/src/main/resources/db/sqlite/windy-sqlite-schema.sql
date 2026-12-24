@@ -480,14 +480,43 @@ CREATE TABLE IF NOT EXISTS `pipeline_action` (
   `action_url` TEXT DEFAULT NULL,
   `param_detail` TEXT,
   `query_url` TEXT DEFAULT NULL,
-  `result` TEXT DEFAULT NULL,
+  `result` TEXT,
   `description` TEXT DEFAULT NULL,
   `execute_type` TEXT NOT NULL,
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
-  `headers` TEXT DEFAULT NULL,
-  `query_expression` TEXT DEFAULT NULL,
+  `headers` TEXT,
+  `query_expression` TEXT,
   `body_type` TEXT DEFAULT NULL,
+  `method` TEXT DEFAULT NULL,
+  `script` TEXT,
+  `definition` TEXT,
+  `definition_version` INTEGER NOT NULL DEFAULT '1',
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_action_env` (
+  `id` INTEGER NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `env_name` TEXT NOT NULL,
+  `base_url` TEXT DEFAULT NULL,
+  `status` TEXT DEFAULT 'PENDING',
+  `remark` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_action_env_var` (
+  `id` INTEGER NOT NULL,
+  `variable_id` TEXT NOT NULL,
+  `env_id` TEXT NOT NULL,
+  `var_key` TEXT NOT NULL,
+  `var_value` TEXT,
+  `is_secret` INTEGER NOT NULL DEFAULT '0',
+  `description` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
@@ -498,6 +527,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_history` (
   `service_id` TEXT DEFAULT NULL,
   `scope` TEXT DEFAULT NULL,
   `stage` TEXT DEFAULT NULL,
+  `pr_id` TEXT DEFAULT NULL,
   `pipeline_name` TEXT DEFAULT NULL,
   `branch` TEXT NOT NULL,
   `config` TEXT DEFAULT '',
@@ -532,6 +562,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_node` (
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER NOT NULL,
   `sort_order` INTEGER DEFAULT NULL,
+  `parallel` INTEGER NOT NULL DEFAULT '0',
   PRIMARY KEY (id)
 );
 
@@ -989,6 +1020,60 @@ CREATE TABLE IF NOT EXISTS `password_reset_request` (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS `pipeline_pr` (
+  `id` INTEGER NOT NULL,
+  `pr_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `change_id` TEXT DEFAULT NULL,
+  `platform` TEXT NOT NULL DEFAULT '',
+  `repo_full_name` TEXT NOT NULL DEFAULT '',
+  `pr_number` INTEGER NOT NULL DEFAULT '0',
+  `title` TEXT DEFAULT NULL,
+  `description` TEXT,
+  `source_branch` TEXT NOT NULL DEFAULT '',
+  `target_branch` TEXT NOT NULL DEFAULT '',
+  `author` TEXT DEFAULT NULL,
+  `pr_url` TEXT DEFAULT NULL,
+  `state` TEXT NOT NULL DEFAULT 'OPEN',
+  `review_status` TEXT NOT NULL DEFAULT 'PENDING',
+  `required_cr_count` INTEGER NOT NULL DEFAULT '1',
+  `approved_count` INTEGER NOT NULL DEFAULT '0',
+  `approvers` TEXT DEFAULT NULL,
+  `head_sha` TEXT DEFAULT NULL,
+  `merge_commit_sha` TEXT DEFAULT NULL,
+  `draft` INTEGER NOT NULL DEFAULT '0',
+  `create_tag` INTEGER NOT NULL DEFAULT '0',
+  `delete_source_branch` INTEGER NOT NULL DEFAULT '0',
+  `tag_name` TEXT DEFAULT NULL,
+  `pipeline_id` TEXT DEFAULT NULL,
+  `pipeline_history_id` TEXT DEFAULT NULL,
+  `last_operator` TEXT DEFAULT NULL,
+  `last_action` TEXT DEFAULT NULL,
+  `last_message` TEXT DEFAULT NULL,
+  `last_action_time` INTEGER DEFAULT NULL,
+  `merged_by` TEXT DEFAULT NULL,
+  `merged_time` INTEGER DEFAULT NULL,
+  `closed_by` TEXT DEFAULT NULL,
+  `closed_time` INTEGER DEFAULT NULL,
+  `last_sync_time` INTEGER DEFAULT NULL,
+  `create_user` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `webhook_delivery` (
+  `id` INTEGER NOT NULL,
+  `delivery_id` TEXT NOT NULL,
+  `platform` TEXT NOT NULL DEFAULT '',
+  `event_type` TEXT DEFAULT NULL,
+  `status` TEXT DEFAULT NULL,
+  `message` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
 
 CREATE INDEX IF NOT EXISTS `bind_branch_idx_pipeline_id` ON `bind_branch` (pipeline_id);
 CREATE INDEX IF NOT EXISTS `bind_branch_idx_bind_id` ON `bind_branch` (bind_id);
@@ -1056,6 +1141,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_uk_pipeline_id` ON `pipeline` (pipel
 CREATE INDEX IF NOT EXISTS `pipeline_idx_service_id` ON `pipeline` (service_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_action_uk_action_id` ON `pipeline_action` (action_id);
 CREATE INDEX IF NOT EXISTS `pipeline_action_idx_node_id` ON `pipeline_action` (node_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_action_env_uk_pipeline_action_env_id` ON `pipeline_action_env` (env_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_action_env_var_uk_pipeline_action_env_var_key` ON `pipeline_action_env_var` (env_id,var_key);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_history_uk_history_id` ON `pipeline_history` (history_id);
 CREATE INDEX IF NOT EXISTS `pipeline_history_idx_pipeline_id_create_time` ON `pipeline_history` (pipeline_id,create_time);
 CREATE INDEX IF NOT EXISTS `pipeline_history_idx_create_time` ON `pipeline_history` (create_time);
@@ -1124,3 +1211,12 @@ CREATE INDEX IF NOT EXISTS `user_password_history_idx_pwd_history_user_time` ON 
 CREATE UNIQUE INDEX IF NOT EXISTS `password_reset_request_uk_request_id` ON `password_reset_request` (request_id);
 CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_user_id` ON `password_reset_request` (user_id);
 CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_status` ON `password_reset_request` (status);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_pr_uk_pr_id` ON `pipeline_pr` (pr_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_pr_uk_pr_repo_number` ON `pipeline_pr` (platform,repo_full_name,pr_number);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_service_state` ON `pipeline_pr` (service_id,state);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_source_branch` ON `pipeline_pr` (service_id,source_branch);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_history` ON `pipeline_pr` (pipeline_history_id);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_pipeline` ON `pipeline_pr` (pipeline_id);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_change` ON `pipeline_pr` (change_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `webhook_delivery_uk_platform_delivery` ON `webhook_delivery` (platform,delivery_id);
+CREATE INDEX IF NOT EXISTS `webhook_delivery_idx_delivery_create_time` ON `webhook_delivery` (create_time);

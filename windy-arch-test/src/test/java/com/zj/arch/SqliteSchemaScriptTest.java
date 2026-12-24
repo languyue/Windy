@@ -37,9 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class SqliteSchemaScriptTest {
 
-  private static final int EXPECTED_TABLES = 67;
+  private static final int EXPECTED_TABLES = 71;
 
-  private static final int EXPECTED_INDEXES = 134;
+  private static final int EXPECTED_INDEXES = 145;
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -133,6 +133,36 @@ public class SqliteSchemaScriptTest {
       assertEquals(1, queryLong(connection,
           "SELECT count(*) FROM pragma_table_info('service_generate') WHERE name='description'"),
           "service_generate 应包含版本描述列");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('pipeline_node') WHERE name='parallel'"),
+          "pipeline_node 应包含并行执行列");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('pipeline_history') WHERE name='pr_id'"),
+          "pipeline_history 应包含关联PR列");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('pipeline_action') WHERE name='method'"),
+          "pipeline_action 应包含HTTP请求方式列");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('pipeline_action') WHERE name='script'"),
+          "pipeline_action 应包含执行脚本列");
+      assertEquals(2, queryLong(connection,
+          "SELECT count(*) FROM pragma_table_info('pipeline_action') WHERE name IN "
+              + "('definition','definition_version')"),
+          "pipeline_action 应包含 v2 定义列与版本列");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='pipeline_action_env'"),
+          "缺少 pipeline_action_env 表");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='pipeline_action_env_var'"),
+          "缺少 pipeline_action_env_var 表");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='pipeline_pr'"),
+          "缺少 pipeline_pr 表");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='webhook_delivery'"),
+          "缺少 webhook_delivery 表");
+      assertEquals(9, queryLong(connection, "SELECT count(*) FROM `node_bind`"), "种子节点类型数量不符合预期");
+      assertEquals(9, queryLong(connection, "SELECT count(*) FROM `pipeline_action`"), "种子节点执行器数量不符合预期");
     } finally {
       deleteQuietly(tempDatabase);
       deleteQuietly(Paths.get(tempDatabase + "-wal"));

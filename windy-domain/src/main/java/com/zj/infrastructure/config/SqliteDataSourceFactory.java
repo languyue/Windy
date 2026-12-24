@@ -37,7 +37,7 @@ public final class SqliteDataSourceFactory {
      * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
      * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 23;
+    private static final int SCHEMA_VERSION = 26;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -209,6 +209,20 @@ public final class SqliteDataSourceFactory {
         if (fromVersion < 23) {
             addColumnIfMissing(connection, "service_generate", "description", "TEXT DEFAULT NULL");
         }
+        if (fromVersion < 24) {
+            addColumnIfMissing(connection, "pipeline_node", "parallel", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(connection, "pipeline_history", "pr_id", "TEXT DEFAULT NULL");
+            seedPrNodes(connection);
+        }
+        if (fromVersion < 25) {
+            addColumnIfMissing(connection, "pipeline_action", "method", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_action", "script", "TEXT DEFAULT NULL");
+        }
+        if (fromVersion < 26) {
+            addColumnIfMissing(connection, "pipeline_action", "definition", "TEXT DEFAULT NULL");
+            addColumnIfMissing(connection, "pipeline_action", "definition_version",
+                "INTEGER NOT NULL DEFAULT 1");
+        }
     }
 
     /**
@@ -261,6 +275,32 @@ public final class SqliteDataSourceFactory {
                 + "('perm:df76e87fe9ac561770cf9d3146cb6034', 'fa16a5f788784e25a280fb6adadfc831')");
         }
         log.info("migrate sqlite schema: seed audit menu resource");
+    }
+
+    /**
+     * 存量库补种「PR审核」与「合并PR」节点类型及执行器，保证 PR 发布模版在升级后可用。
+     */
+    private static void seedPrNodes(Connection connection) throws SQLException {
+        if (hasTable(connection, "node_bind")) {
+            execute(connection, "INSERT OR IGNORE INTO `node_bind` (`id`, `node_id`, `node_name`, "
+                + "`user_id`, `description`, `create_time`, `update_time`) VALUES "
+                + "(8, 'a1b2c3d4e5f64789a0b1c2d3e4f5a601', 'PR审核', 'admin', '同步Git平台PR的审核(CR)状态并推进节点', "
+                + "1766400000000, 1766400000000), "
+                + "(9, 'a1b2c3d4e5f64789a0b1c2d3e4f5a602', '合并PR', 'admin', '在Git平台自动合并PR并按需创建tag与删除源分支', "
+                + "1766400000000, 1766400000000)");
+        }
+        if (hasTable(connection, "pipeline_action")) {
+            execute(connection, "INSERT OR IGNORE INTO `pipeline_action` (`id`, `action_id`, `action_name`, "
+                + "`node_id`, `action_url`, `param_detail`, `query_url`, `result`, `description`, `execute_type`, "
+                + "`create_time`, `update_time`, `headers`, `query_expression`, `body_type`) VALUES "
+                + "(8, 'a1b2c3d4e5f64789a0b1c2d3e4f5b601', 'PR审核', 'a1b2c3d4e5f64789a0b1c2d3e4f5a601', NULL, "
+                + "'[]', NULL, '[]', '同步Git平台PR的CR审核状态，CR达标后节点自动通过，PR被关闭或合并后节点自动结束', "
+                + "'PR_REVIEW', 1766400000000, 1766400000000, NULL, NULL, NULL), "
+                + "(9, 'a1b2c3d4e5f64789a0b1c2d3e4f5b602', '合并PR', 'a1b2c3d4e5f64789a0b1c2d3e4f5a602', NULL, "
+                + "'[]', NULL, '[]', '审核通过且前序节点完成后自动在Git平台合并PR，支持合并后创建tag与删除源分支', "
+                + "'PR_MERGE', 1766400000000, 1766400000000, NULL, NULL, NULL)");
+        }
+        log.info("migrate sqlite schema: seed pr nodes");
     }
 
     /**

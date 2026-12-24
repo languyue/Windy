@@ -993,7 +993,9 @@ INSERT INTO `node_bind` VALUES
 (4,'ce78243933964da78c09c9122c043053','用例任务','admin','用例任务测试',1692540667088,1692540667088),
 (5,'5851a43339974fa6b9100c7509502a21','人工卡点','admin','人工卡点',1692540686733,1692540686733),
 (6,'3884dbd25e974a508554bf575648fa92','合并代码','admin','合并代码',1692540711592,1692540711592),
-(7,'7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68','制品上传','admin','将构建产物上传为制品',1766112000000,1766112000000);
+(7,'7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68','制品上传','admin','将构建产物上传为制品',1766112000000,1766112000000),
+(8,'a1b2c3d4e5f64789a0b1c2d3e4f5a601','PR审核','admin','同步Git平台PR的审核(CR)状态并推进节点',1766400000000,1766400000000),
+(9,'a1b2c3d4e5f64789a0b1c2d3e4f5a602','合并PR','admin','在Git平台自动合并PR并按需创建tag与删除源分支',1766400000000,1766400000000);
 /*!40000 ALTER TABLE `node_bind` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1142,17 +1144,21 @@ CREATE TABLE `pipeline_action` (
   `action_id` varchar(100) NOT NULL COMMENT '执行点ID',
   `action_name` varchar(100) NOT NULL COMMENT '配置名称',
   `node_id` varchar(100) DEFAULT NULL COMMENT '执行点类型',
-  `action_url` varchar(100) DEFAULT NULL COMMENT '请求地址',
+  `action_url` varchar(1000) DEFAULT NULL COMMENT '请求地址',
   `param_detail` text COMMENT '配置详情',
-  `query_url` varchar(100) DEFAULT NULL COMMENT '请求地址',
-  `result` varchar(256) DEFAULT NULL COMMENT '响应结果比较',
-  `description` varchar(256) DEFAULT NULL COMMENT '执行点描述',
+  `query_url` varchar(1000) DEFAULT NULL COMMENT '请求地址',
+  `result` text COMMENT '响应结果比较',
+  `description` varchar(500) DEFAULT NULL COMMENT '执行点描述',
   `execute_type` varchar(10) NOT NULL COMMENT '执行类型',
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
-  `headers` varchar(256) DEFAULT NULL COMMENT '节点触发的header',
-  `query_expression` varchar(256) DEFAULT NULL COMMENT '查询结果比较表达式',
+  `headers` text COMMENT '节点触发的header',
+  `query_expression` text COMMENT '查询结果比较表达式',
   `body_type` varchar(50) DEFAULT NULL COMMENT '节点触发任务http的body类型',
+  `method` varchar(10) DEFAULT NULL COMMENT '节点HTTP请求方式',
+  `script` text COMMENT '节点执行脚本',
+  `definition` longtext COMMENT '执行定义JSON（v2结构）',
+  `definition_version` int(11) NOT NULL DEFAULT '1' COMMENT '定义版本 1旧结构 2definition',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_action_id` (`action_id`),
   KEY `idx_node_id` (`node_id`)
@@ -1166,15 +1172,58 @@ CREATE TABLE `pipeline_action` (
 LOCK TABLES `pipeline_action` WRITE;
 /*!40000 ALTER TABLE `pipeline_action` DISABLE KEYS */;
 INSERT INTO `pipeline_action` VALUES
-(1,'62a0f23ab666417e9a7116d4e78a70a4','代码构建','07db7de5f7df4b7fa570ef9b14af24e9',NULL,'[{\"description\":\"构建文件相对路径\",\"name\":\"pomPath\",\"value\":\"pom.xml\"}]',NULL,'[{\"compareKey\":\"status\",\"description\":\"构建状态\",\"operator\":\"=\",\"showCompare\":false,\"value\":\"1\",\"valueType\":\"Integer\"}]','代码构建','BUILD',1692539956836,1692539956836,NULL,NULL,NULL),
-(2,'304d5182969945dda37bf974bc322c83','等待执行','a13bf21127284a348ae151e78bbecc0c',NULL,'[{\"description\":\"节点等待时长\",\"name\":\"waitTime\",\"value\":\"300\"}]',NULL,'[]','这个节点可以用于两个任务之间不期望立即执行的场景，比如部署与测试功能一般可在服务部署之后等待5min然后再开始功能测试。','WAIT',1692540079424,1692540079424,NULL,NULL,NULL),
-(3,'24a60706af63443e9721b8653b67fb3a','环境部署','3dcd3dc023234abc8892001426d1d3ec',NULL,'[{\"description\":\"环境Id\",\"name\":\"envId\",\"type\":\"select\",\"value\":\"\"}]',NULL,'[]','当前节点支持将构建好的代码部署到指定的环境，这里说的环境是在系统的环境管理中添加，流水线部署的环境可在流水线中自定义配置。','DEPLOY',1692540178899,1692540178899,NULL,NULL,NULL),
-(4,'08fd64be475c49c89daf872a540fe99e','功能测试','ce78243933964da78c09c9122c043053',NULL,'[{\"description\":\"选择任务\",\"name\":\"taskId\",\"type\":\"select\",\"value\":\"\"}]',NULL,'[{\"compareKey\":\"percent\",\"description\":\"执行成功率\",\"operator\":\">=\",\"showCompare\":true,\"value\":\"90\",\"valueType\":\"Integer\"}]','当前节点用于服务功能测试，具体的功能用例在Windy系统的“用例管理”功能中实现。测试任务在流水线中配置选择，成功率是指测试任务的成功百分比只有在测试任务达到设置值之后当前节点运行才算成功。','TEST',1692540382487,1692540382487,NULL,NULL,NULL),
-(5,'89de9bdb09a647d2b43c8c386e12d413','审批','5851a43339974fa6b9100c7509502a21',NULL,'[{\"description\":\"审批最大等待时长(秒)\",\"name\":\"maxWait\",\"value\":\"604800\"}]',NULL,'[]','这个节点用于线上发布功能，针对线上代码共在相关功能测试完成之后，由审核人员确认是否发布，这个功能是可选项。','APPROVAL',1692540478118,1692540478118,NULL,NULL,NULL),
-(6,'34dabe9de45543fdafd3031875c4d4ca','合入主干','3884dbd25e974a508554bf575648fa92',NULL,'[{\"description\":\"是否删除分支\",\"name\":\"deleteBranch\",\"value\":\"false\"}]',NULL,'[]','当前节点用于线上发布，线上发布流水线功能测试和审批都完成就可以将对应的分支合并到master节点中。','MERGE',1692540555777,1692540555777,NULL,NULL,NULL),
-(7,'5f8e2a1c9d3b4e6f8a1c3e5d7b9f2a4c','制品上传','7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68',NULL,'[]',NULL,'[]','将构建节点产生的构建产物直接上传为制品，需位于构建节点之后','ARTIFACT',1766112000000,1766112000000,NULL,NULL,NULL);
+(1,'62a0f23ab666417e9a7116d4e78a70a4','代码构建','07db7de5f7df4b7fa570ef9b14af24e9',NULL,'[{\"description\":\"构建文件相对路径\",\"name\":\"pomPath\",\"value\":\"pom.xml\"}]',NULL,'[{\"compareKey\":\"status\",\"description\":\"构建状态\",\"operator\":\"=\",\"showCompare\":false,\"value\":\"1\",\"valueType\":\"Integer\"}]','代码构建','BUILD',1692539956836,1692539956836,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(2,'304d5182969945dda37bf974bc322c83','等待执行','a13bf21127284a348ae151e78bbecc0c',NULL,'[{\"description\":\"节点等待时长\",\"name\":\"waitTime\",\"value\":\"300\"}]',NULL,'[]','这个节点可以用于两个任务之间不期望立即执行的场景，比如部署与测试功能一般可在服务部署之后等待5min然后再开始功能测试。','WAIT',1692540079424,1692540079424,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(3,'24a60706af63443e9721b8653b67fb3a','环境部署','3dcd3dc023234abc8892001426d1d3ec',NULL,'[{\"description\":\"环境Id\",\"name\":\"envId\",\"type\":\"select\",\"value\":\"\"}]',NULL,'[]','当前节点支持将构建好的代码部署到指定的环境，这里说的环境是在系统的环境管理中添加，流水线部署的环境可在流水线中自定义配置。','DEPLOY',1692540178899,1692540178899,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(4,'08fd64be475c49c89daf872a540fe99e','功能测试','ce78243933964da78c09c9122c043053',NULL,'[{\"description\":\"选择任务\",\"name\":\"taskId\",\"type\":\"select\",\"value\":\"\"}]',NULL,'[{\"compareKey\":\"percent\",\"description\":\"执行成功率\",\"operator\":\">=\",\"showCompare\":true,\"value\":\"90\",\"valueType\":\"Integer\"}]','当前节点用于服务功能测试，具体的功能用例在Windy系统的“用例管理”功能中实现。测试任务在流水线中配置选择，成功率是指测试任务的成功百分比只有在测试任务达到设置值之后当前节点运行才算成功。','TEST',1692540382487,1692540382487,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(5,'89de9bdb09a647d2b43c8c386e12d413','审批','5851a43339974fa6b9100c7509502a21',NULL,'[{\"description\":\"审批最大等待时长(秒)\",\"name\":\"maxWait\",\"value\":\"604800\"}]',NULL,'[]','这个节点用于线上发布功能，针对线上代码共在相关功能测试完成之后，由审核人员确认是否发布，这个功能是可选项。','APPROVAL',1692540478118,1692540478118,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(6,'34dabe9de45543fdafd3031875c4d4ca','合入主干','3884dbd25e974a508554bf575648fa92',NULL,'[{\"description\":\"是否删除分支\",\"name\":\"deleteBranch\",\"value\":\"false\"}]',NULL,'[]','当前节点用于线上发布，线上发布流水线功能测试和审批都完成就可以将对应的分支合并到master节点中。','MERGE',1692540555777,1692540555777,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(7,'5f8e2a1c9d3b4e6f8a1c3e5d7b9f2a4c','制品上传','7b1c9e4d2f8a4c6e9b3d5a7f1e2c4d68',NULL,'[]',NULL,'[]','将构建节点产生的构建产物直接上传为制品，需位于构建节点之后','ARTIFACT',1766112000000,1766112000000,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(8,'a1b2c3d4e5f64789a0b1c2d3e4f5b601','PR审核','a1b2c3d4e5f64789a0b1c2d3e4f5a601',NULL,'[]',NULL,'[]','同步Git平台PR的CR审核状态，CR达标后节点自动通过，PR被关闭或合并后节点自动结束','PR_REVIEW',1766400000000,1766400000000,NULL,NULL,NULL,NULL,NULL,NULL,1),
+(9,'a1b2c3d4e5f64789a0b1c2d3e4f5b602','合并PR','a1b2c3d4e5f64789a0b1c2d3e4f5a602',NULL,'[]',NULL,'[]','审核通过且前序节点完成后自动在Git平台合并PR，支持合并后创建tag与删除源分支','PR_MERGE',1766400000000,1766400000000,NULL,NULL,NULL,NULL,NULL,NULL,1);
 /*!40000 ALTER TABLE `pipeline_action` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `pipeline_action_env`
+--
+
+DROP TABLE IF EXISTS `pipeline_action_env`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pipeline_action_env` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `env_id` varchar(100) NOT NULL COMMENT '调用环境ID',
+  `env_name` varchar(100) NOT NULL COMMENT '调用环境名称',
+  `base_url` varchar(500) DEFAULT NULL COMMENT '接口基准地址',
+  `status` varchar(32) DEFAULT 'PENDING' COMMENT '环境状态 PENDING/AVAILABLE',
+  `remark` varchar(500) DEFAULT NULL COMMENT '描述',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pipeline_action_env_id` (`env_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Action调用环境';
+
+--
+-- Table structure for table `pipeline_action_env_var`
+--
+
+DROP TABLE IF EXISTS `pipeline_action_env_var`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pipeline_action_env_var` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `variable_id` varchar(100) NOT NULL COMMENT '变量ID',
+  `env_id` varchar(100) NOT NULL COMMENT '调用环境ID',
+  `var_key` varchar(100) NOT NULL COMMENT '变量名',
+  `var_value` text COMMENT '变量值（敏感变量为密文）',
+  `is_secret` int(11) NOT NULL DEFAULT '0' COMMENT '是否敏感 0否 1是',
+  `description` varchar(500) DEFAULT NULL COMMENT '变量描述',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pipeline_action_env_var_key` (`env_id`,`var_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Action调用环境变量';
 
 --
 -- Table structure for table `pipeline_history`
@@ -1190,6 +1239,7 @@ CREATE TABLE `pipeline_history` (
   `service_id` varchar(64) DEFAULT NULL COMMENT '执行归属的服务ID，系统共享流水线按服务隔离历史',
   `scope` varchar(16) DEFAULT NULL COMMENT '流水线归属 system=全局默认 service=服务或应用专用',
   `stage` varchar(16) DEFAULT NULL COMMENT '适用阶段 dev/staging/prod，手工流水线为空',
+  `pr_id` varchar(64) DEFAULT NULL COMMENT '关联PR记录Id',
   `pipeline_name` varchar(100) DEFAULT NULL COMMENT '流水线名称',
   `branch` varchar(100) NOT NULL COMMENT '流水线运行的分支',
   `config` varchar(256) DEFAULT '' COMMENT '流水线执行的配置',
@@ -1244,6 +1294,7 @@ CREATE TABLE `pipeline_node` (
   `create_time` bigint(20) NOT NULL COMMENT '创建时间',
   `update_time` bigint(20) NOT NULL COMMENT '修改时间',
   `sort_order` int(3) DEFAULT NULL COMMENT '排序',
+  `parallel` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否并行执行 0否 1是',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_node_id` (`node_id`),
   KEY `idx_pipeline_id` (`pipeline_id`)
@@ -1257,10 +1308,10 @@ CREATE TABLE `pipeline_node` (
 LOCK TABLES `pipeline_node` WRITE;
 /*!40000 ALTER TABLE `pipeline_node` DISABLE KEYS */;
 INSERT INTO `pipeline_node` VALUES
-(1926164053739196417,'f618079d09de45b6b38158007a58ec6a','b62e3c5459aa44e899d548b93ba3f853','e9750851db224383b49a0952d8bf1245','代码构建',1,'{\"actionId\":\"62a0f23ab666417e9a7116d4e78a70a4\",\"compareInfo\":[{\"compareKey\":\"status\",\"description\":\"构建状态\",\"operator\":\"=\",\"showCompare\":false,\"value\":\"1\",\"valueType\":\"Integer\"}],\"paramList\":{\"pomPath\":\"pom.xml\"}}',1748068271479,1748068271479,3),
-(1926191554700111873,'b2171631b61f44aca0c59f46662fb5f4','f1dfecc3dd5444abb72b59773be1b9de','4dd645438ba6496590be022af87e662b','代码构建',1,'{\"actionId\":\"62a0f23ab666417e9a7116d4e78a70a4\",\"compareInfo\":[{\"compareKey\":\"status\",\"description\":\"构建状态\",\"operator\":\"=\",\"showCompare\":false,\"value\":\"1\",\"valueType\":\"Integer\"}],\"paramList\":{\"pomPath\":\"pom.xml\"}}',1748074828216,1748074828216,3),
-(1926191554763026435,'6f735ca315e04ba88e5ce07592258609','b5bd718a91234ed19bca6dcb3e58bc2f','4dd645438ba6496590be022af87e662b','环境部署',11,'{\"actionId\":\"24a60706af63443e9721b8653b67fb3a\",\"compareInfo\":[],\"paramList\":{\"envId\":\"50ec1db3137d43b49fc7a1f3b447475f\"}}',1748074828228,1748074828228,5),
-(1926191554830135297,'768e9f4a041a4b858cbf7a7515af8e1b','2bb242e5503d4c0699d54b1c5215d466','4dd645438ba6496590be022af87e662b','功能测试',111,'{\"actionId\":\"08fd64be475c49c89daf872a540fe99e\",\"compareInfo\":[{\"compareKey\":\"percent\",\"description\":\"执行成功率\",\"operator\":\">=\",\"showCompare\":true,\"value\":\"90\",\"valueType\":\"Integer\"}],\"paramList\":{\"taskId\":\"65f8105fa5184f0e9c4185cf0e5e3c1c\"}}',1748074828237,1748074828237,7);
+(1926164053739196417,'f618079d09de45b6b38158007a58ec6a','b62e3c5459aa44e899d548b93ba3f853','e9750851db224383b49a0952d8bf1245','代码构建',1,'{\"actionId\":\"62a0f23ab666417e9a7116d4e78a70a4\",\"compareInfo\":[{\"compareKey\":\"status\",\"description\":\"构建状态\",\"operator\":\"=\",\"showCompare\":false,\"value\":\"1\",\"valueType\":\"Integer\"}],\"paramList\":{\"pomPath\":\"pom.xml\"}}',1748068271479,1748068271479,3,0),
+(1926191554700111873,'b2171631b61f44aca0c59f46662fb5f4','f1dfecc3dd5444abb72b59773be1b9de','4dd645438ba6496590be022af87e662b','代码构建',1,'{\"actionId\":\"62a0f23ab666417e9a7116d4e78a70a4\",\"compareInfo\":[{\"compareKey\":\"status\",\"description\":\"构建状态\",\"operator\":\"=\",\"showCompare\":false,\"value\":\"1\",\"valueType\":\"Integer\"}],\"paramList\":{\"pomPath\":\"pom.xml\"}}',1748074828216,1748074828216,3,0),
+(1926191554763026435,'6f735ca315e04ba88e5ce07592258609','b5bd718a91234ed19bca6dcb3e58bc2f','4dd645438ba6496590be022af87e662b','环境部署',11,'{\"actionId\":\"24a60706af63443e9721b8653b67fb3a\",\"compareInfo\":[],\"paramList\":{\"envId\":\"50ec1db3137d43b49fc7a1f3b447475f\"}}',1748074828228,1748074828228,5,0),
+(1926191554830135297,'768e9f4a041a4b858cbf7a7515af8e1b','2bb242e5503d4c0699d54b1c5215d466','4dd645438ba6496590be022af87e662b','功能测试',111,'{\"actionId\":\"08fd64be475c49c89daf872a540fe99e\",\"compareInfo\":[{\"compareKey\":\"percent\",\"description\":\"执行成功率\",\"operator\":\">=\",\"showCompare\":true,\"value\":\"90\",\"valueType\":\"Integer\"}],\"paramList\":{\"taskId\":\"65f8105fa5184f0e9c4185cf0e5e3c1c\"}}',1748074828237,1748074828237,7,0);
 /*!40000 ALTER TABLE `pipeline_node` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -2286,6 +2337,81 @@ CREATE TABLE `password_reset_request` (
   KEY `idx_request_user_id` (`user_id`),
   KEY `idx_request_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='忘记密码找回申请';
+
+--
+-- Table structure for table `pipeline_pr`
+-- PR发布记录，Git平台PR在Windy侧的同步快照
+--
+
+DROP TABLE IF EXISTS `pipeline_pr`;
+CREATE TABLE `pipeline_pr` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `pr_id` varchar(64) NOT NULL COMMENT 'Windy PR记录ID',
+  `service_id` varchar(64) NOT NULL COMMENT '服务ID',
+  `change_id` varchar(64) DEFAULT NULL COMMENT '关联代码变更ID',
+  `platform` varchar(32) NOT NULL DEFAULT '' COMMENT 'Git平台 github/gitlab/gitea',
+  `repo_full_name` varchar(255) NOT NULL DEFAULT '' COMMENT '仓库完整名称',
+  `pr_number` int(11) NOT NULL DEFAULT '0' COMMENT 'Git平台PR编号',
+  `title` varchar(512) DEFAULT NULL COMMENT 'PR标题',
+  `description` text COMMENT 'PR描述',
+  `source_branch` varchar(255) NOT NULL DEFAULT '' COMMENT '源分支',
+  `target_branch` varchar(255) NOT NULL DEFAULT '' COMMENT '目标分支',
+  `author` varchar(128) DEFAULT NULL COMMENT 'PR创建人(平台账号)',
+  `pr_url` varchar(512) DEFAULT NULL COMMENT 'PR在Git平台的地址',
+  `state` varchar(32) NOT NULL DEFAULT 'OPEN' COMMENT 'PR状态 OPEN/MERGED/CLOSED',
+  `review_status` varchar(32) NOT NULL DEFAULT 'PENDING' COMMENT 'CR审核状态 PENDING/APPROVED/CHANGES_REQUESTED',
+  `required_cr_count` int(4) NOT NULL DEFAULT '1' COMMENT '要求CR人数',
+  `approved_count` int(4) NOT NULL DEFAULT '0' COMMENT '已通过CR人数',
+  `approvers` varchar(1000) DEFAULT NULL COMMENT '已通过CR的审核人列表',
+  `head_sha` varchar(64) DEFAULT NULL COMMENT '源分支最新提交SHA',
+  `merge_commit_sha` varchar(64) DEFAULT NULL COMMENT '合并提交SHA',
+  `draft` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否草稿PR',
+  `create_tag` tinyint(1) NOT NULL DEFAULT '0' COMMENT '合并后创建tag',
+  `delete_source_branch` tinyint(1) NOT NULL DEFAULT '0' COMMENT '合并后删除源分支',
+  `tag_name` varchar(255) DEFAULT NULL COMMENT '合并后创建的tag名称',
+  `pipeline_id` varchar(64) DEFAULT NULL COMMENT 'PR发布流水线ID',
+  `pipeline_history_id` varchar(64) DEFAULT NULL COMMENT '当前关联的PR流水线执行历史ID',
+  `last_operator` varchar(128) DEFAULT NULL COMMENT '最近一次Git操作人',
+  `last_action` varchar(64) DEFAULT NULL COMMENT '最近一次Git动作',
+  `last_message` varchar(1024) DEFAULT NULL COMMENT '最近一次操作说明',
+  `last_action_time` bigint(20) DEFAULT NULL COMMENT '最近一次Git操作时间',
+  `merged_by` varchar(128) DEFAULT NULL COMMENT '合并人',
+  `merged_time` bigint(20) DEFAULT NULL COMMENT '合并时间',
+  `closed_by` varchar(128) DEFAULT NULL COMMENT '关闭人',
+  `closed_time` bigint(20) DEFAULT NULL COMMENT '关闭时间',
+  `last_sync_time` bigint(20) DEFAULT NULL COMMENT '最近一次同步Git状态时间',
+  `create_user` varchar(64) DEFAULT NULL COMMENT '创建人ID',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间戳(毫秒)',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间戳(毫秒)',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pr_id` (`pr_id`),
+  UNIQUE KEY `uk_pr_repo_number` (`platform`,`repo_full_name`,`pr_number`),
+  KEY `idx_pr_service_state` (`service_id`,`state`),
+  KEY `idx_pr_source_branch` (`service_id`,`source_branch`),
+  KEY `idx_pr_history` (`pipeline_history_id`),
+  KEY `idx_pr_pipeline` (`pipeline_id`),
+  KEY `idx_pr_change` (`change_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='PR发布记录';
+
+--
+-- Table structure for table `webhook_delivery`
+-- Git平台Webhook投递去重记录
+--
+
+DROP TABLE IF EXISTS `webhook_delivery`;
+CREATE TABLE `webhook_delivery` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `delivery_id` varchar(128) NOT NULL COMMENT '平台投递唯一ID',
+  `platform` varchar(32) NOT NULL DEFAULT '' COMMENT 'Git平台 github/gitlab/gitea',
+  `event_type` varchar(64) DEFAULT NULL COMMENT '事件类型',
+  `status` varchar(32) DEFAULT NULL COMMENT '处理状态 RECEIVED/PROCESSED/FAILED',
+  `message` varchar(512) DEFAULT NULL COMMENT '处理结果说明',
+  `create_time` bigint(20) NOT NULL COMMENT '创建时间戳(毫秒)',
+  `update_time` bigint(20) DEFAULT NULL COMMENT '更新时间戳(毫秒)',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_platform_delivery` (`platform`,`delivery_id`),
+  KEY `idx_delivery_create_time` (`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Webhook投递去重记录';
 
 --
 -- Dumping routines for database 'windy'
