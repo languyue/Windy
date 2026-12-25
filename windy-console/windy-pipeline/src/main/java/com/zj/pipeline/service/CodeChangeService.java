@@ -11,15 +11,9 @@ import com.zj.common.utils.OrikaUtil;
 import com.zj.contract.interaction.relation.IRelationTargetReader;
 import com.zj.contract.interaction.relation.RelationTargetView;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
-import com.zj.domain.entity.bo.pipeline.BindBranchBO;
-import com.zj.domain.entity.bo.pipeline.PipelineBO;
-import com.zj.domain.entity.bo.pipeline.PublishBindBO;
 import com.zj.domain.entity.bo.pipeline.RelationDemandBug;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
-import com.zj.domain.repository.pipeline.IBindBranchQueryRepository;
 import com.zj.domain.repository.pipeline.ICodeChangeCommandRepository;
-import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
-import com.zj.domain.repository.pipeline.IPublishBindQueryRepository;
 import com.zj.domain.repository.service.IMicroServiceQueryRepository;
 import com.zj.pipeline.entity.dto.CodeChangeDto;
 import com.zj.pipeline.entity.dto.CodeChangeResult;
@@ -45,23 +39,15 @@ public class CodeChangeService {
     private final UniqueIdService uniqueIdService;
     private final ICodeChangeCommandRepository codeChangeRepository;
     private final IRelationTargetReader relationTargetReader;
-    private final IPipelineQueryRepository pipelineRepository;
-    private final IBindBranchQueryRepository bindBranchRepository;
-    private final IPublishBindQueryRepository publishBindRepository;
 
     public CodeChangeService(RepositoryFactory repositoryFactory, IMicroServiceQueryRepository serviceRepository,
                              UniqueIdService uniqueIdService, ICodeChangeCommandRepository codeChangeRepository,
-                             IRelationTargetReader relationTargetReader, IPipelineQueryRepository pipelineRepository,
-                             IBindBranchQueryRepository bindBranchRepository,
-                             IPublishBindQueryRepository publishBindRepository) {
+                             IRelationTargetReader relationTargetReader) {
         this.repositoryFactory = repositoryFactory;
         this.serviceRepository = serviceRepository;
         this.uniqueIdService = uniqueIdService;
         this.codeChangeRepository = codeChangeRepository;
         this.relationTargetReader = relationTargetReader;
-        this.pipelineRepository = pipelineRepository;
-        this.bindBranchRepository = bindBranchRepository;
-        this.publishBindRepository = publishBindRepository;
     }
 
     public CodeChangeBO getCodeChange(String serviceId, String codeChangeId) {
@@ -122,38 +108,9 @@ public class CodeChangeService {
         }
         result.setChangeId(codeChange.getChangeId());
         result.setBranch(codeChange.getChangeBranch());
-        boolean branchBound = isBranchBound(serviceId, codeChange.getChangeBranch());
-        result.setBranchDeleted(false);
-        if (!branchBound) {
-            GitAccessInfo gitAccessInfo = repositoryFactory.getServiceRepositoryAccessInfo(serviceId);
-            IGitRepositoryHandler repository = repositoryFactory.getRepository(gitAccessInfo.getGitType());
-            boolean branchExist = repository.listBranch(gitAccessInfo).stream()
-                    .anyMatch(branchName -> Objects.equals(branchName, codeChange.getChangeBranch()));
-            if (branchExist) {
-                repository.deleteBranch(codeChange.getChangeBranch(), gitAccessInfo);
-                result.setBranchDeleted(true);
-            }
-        } else {
-            log.info("branch is bound by pipeline or publish queue, keep branch serviceId={} branch={}",
-                    serviceId, codeChange.getChangeBranch());
-        }
+        // 删除变更仅移除变更记录，不删除代码分支
         codeChangeRepository.deleteCodeChange(codeChangeId);
         return result;
-    }
-
-    /**
-     * 分支被流水线绑定或在待发布队列时不删分支，避免把正在使用的分支删掉
-     */
-    private boolean isBranchBound(String serviceId, String branch) {
-        boolean inPublishQueue = publishBindRepository.getServicePublishes(serviceId).stream()
-                .map(PublishBindBO::getBranch).anyMatch(branchName -> Objects.equals(branchName, branch));
-        if (inPublishQueue) {
-            return true;
-        }
-        List<PipelineBO> pipelines = pipelineRepository.getServicePipelines(serviceId);
-        return pipelines.stream()
-                .flatMap(pipeline -> bindBranchRepository.getPipelineRelatedBranches(pipeline.getPipelineId()).stream())
-                .map(BindBranchBO::getGitBranch).anyMatch(branchName -> Objects.equals(branchName, branch));
     }
 
     public List<RelationDemandBug> queryRelationIds(String queryName) {

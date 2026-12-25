@@ -446,7 +446,8 @@ public class PipelineService {
         dispatchTaskModel.setUser(authService.getCurrentUserId());
         dispatchTaskModel.setBranch(request.getBranch());
         dispatchTaskModel.setParamList(request.getParamList());
-        fillCommitInfo(dispatchTaskModel, serviceId, request.getBranch());
+        fillCommitInfo(dispatchTaskModel, serviceId,
+                resolveCommitBranch(pipelineId, request.getBranch(), artifact));
         PipelineDispatchResult dispatchResult = masterInvoker.startPipelineTask(dispatchTaskModel);
         if (!dispatchResult.accepted()) {
             log.info("execute pipeline error pipelineId={} message={}", pipelineId,
@@ -681,6 +682,21 @@ public class PipelineService {
         if (hasBuild) {
             throw new ApiException(ErrorCode.BUILD_NODE_NOT_ALLOWED_IN_STAGE);
         }
+    }
+
+    /**
+     * 未显式指定分支时按流水线绑定关系补齐，制品运行以制品快照为准无需查询 Git
+     */
+    private String resolveCommitBranch(String pipelineId, String requestBranch,
+            PipelineArtifactBO artifact) {
+        if (StringUtils.isNotBlank(requestBranch)) {
+            return requestBranch;
+        }
+        if (Objects.nonNull(artifact)) {
+            return null;
+        }
+        BindBranchBO bindBranch = bindBranchRepository.getPipelineBindBranch(pipelineId);
+        return Objects.isNull(bindBranch) ? null : bindBranch.getGitBranch();
     }
 
     /**

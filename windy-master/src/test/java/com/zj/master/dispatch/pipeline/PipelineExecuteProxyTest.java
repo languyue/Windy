@@ -176,7 +176,7 @@ public class PipelineExecuteProxyTest {
   }
 
   @Test
-  void failFastStopsOtherRunningNodesAndBlocksLaterNodes() {
+  void nodeFailureShouldOnlyAffectFailedNodeAndPipeline() {
     registerPipelineNode("n-a");
     registerPipelineNode("n-b");
     registerPipelineNode("n-c");
@@ -194,22 +194,24 @@ public class PipelineExecuteProxyTest {
     assertEquals(type(ProcessStatus.FAIL), historyStore.history.getPipelineStatus());
     assertEquals(1, ends.size());
     assertEquals(ProcessStatus.FAIL, ends.get(0).getProcessStatus());
-    assertEquals(1, nodeStore.updateRunningCalls.size());
-    assertEquals(type(ProcessStatus.STOP), recordB.getStatus(), "其他运行中节点必须被置为STOP");
-    assertEquals(1, clientHandler.recordedCalls("stopTaskLoopQuery").size());
+    assertEquals(0, nodeStore.updateRunningCalls.size(), "节点失败不能批量改写其他节点状态");
+    assertEquals(type(ProcessStatus.RUNNING), recordB.getStatus(), "其他运行中节点状态保持不变");
+    assertEquals(0, clientHandler.recordedCalls("stopTaskLoopQuery").size(),
+        "节点失败不能通知client停止其他节点执行");
     List<Object[]> subLogCalls = subLogHandler.recordedCalls("updateLogStatus");
     assertTrue(subLogCalls.stream().anyMatch(call -> Objects.equals("n-a", call[1])
         && Objects.equals(type(ProcessStatus.FAIL), call[2])));
-    assertTrue(subLogCalls.stream().anyMatch(call -> Objects.equals("n-b", call[1])
-        && Objects.equals(type(ProcessStatus.STOP), call[2])));
-    assertEquals(Arrays.asList("n-a", "n-b"), dispatchedToClient, "fail-fast后不能再下发后续节点");
+    assertFalse(subLogCalls.stream().anyMatch(call -> Objects.equals("n-b", call[1])),
+        "节点失败不能改写其他节点的子任务日志");
+    assertEquals(Arrays.asList("n-a", "n-b"), dispatchedToClient, "节点失败后不能再下发后续节点");
     assertFalse(proxy.isExitTask("h-1"));
     assertEquals(0, proxy.getRunningNodeCount());
     assertEquals(0, proxy.getTaskSize());
 
-    // 迟到回调不能推进后续节点，也不能重复结束流水线
+    // 其他节点迟到回调只保留其自身终态，不推进后续节点，也不重复结束流水线
     int endSize = ends.size();
     completeNode(recordB, ProcessStatus.SUCCESS);
+    assertEquals(type(ProcessStatus.SUCCESS), recordB.getStatus());
     assertEquals(endSize, ends.size());
     assertEquals(Arrays.asList("n-a", "n-b"), dispatchedToClient);
   }
@@ -229,8 +231,8 @@ public class PipelineExecuteProxyTest {
     assertEquals(type(ProcessStatus.FAIL), historyStore.history.getPipelineStatus());
     assertEquals(1, ends.size());
     assertEquals(ProcessStatus.FAIL, ends.get(0).getProcessStatus());
-    assertEquals(1, nodeStore.updateRunningCalls.size());
-    assertEquals(1, clientHandler.recordedCalls("stopTaskLoopQuery").size());
+    assertEquals(0, nodeStore.updateRunningCalls.size(), "下发失败不能改写其他节点状态");
+    assertEquals(0, clientHandler.recordedCalls("stopTaskLoopQuery").size());
     assertFalse(proxy.isExitTask("h-1"));
     assertEquals(0, proxy.getRunningNodeCount());
     assertEquals(0, proxy.getTaskSize());
@@ -339,7 +341,9 @@ public class PipelineExecuteProxyTest {
     assertEquals(1, ends.size());
     assertEquals(ProcessStatus.FAIL, ends.get(0).getProcessStatus());
     assertTrue(mergeRequests.isEmpty());
-    assertEquals(1, clientHandler.recordedCalls("stopTaskLoopQuery").size());
+    assertEquals(0, nodeStore.updateRunningCalls.size(), "节点失败不能批量改写其他节点状态");
+    assertEquals(0, clientHandler.recordedCalls("stopTaskLoopQuery").size(),
+        "节点失败不能通知client停止其他节点执行");
     assertEquals(0, proxy.getRunningNodeCount());
     assertEquals(0, proxy.getTaskSize());
   }

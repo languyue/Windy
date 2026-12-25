@@ -363,20 +363,31 @@ public class MasterCommandService {
   private boolean terminateByPrChange(String historyId, List<NodeRecordBO> records,
       Set<String> prNodeIds, List<String> messageList) {
     PipelineHistoryBO history = pipelineHistoryRepository.getPipelineHistory(historyId);
-    if (Objects.isNull(history) || ProcessStatus.isCompleteStatus(history.getPipelineStatus())) {
-      // 已结束的历史不再重复终止，保证webhook重复投递幂等
-      return true;
-    }
     List<NodeRecordBO> runningPrRecords = records.stream()
         .filter(record -> prNodeIds.contains(record.getNodeId()))
         .filter(record -> Objects.equals(record.getStatus(), ProcessStatus.RUNNING.getType()))
         .collect(Collectors.toList());
+    if (Objects.isNull(history) || ProcessStatus.isCompleteStatus(history.getPipelineStatus())) {
+      // 已结束的历史不再重复终止，保证webhook重复投递幂等；
+      // 但其他节点失败导致流水线已结束时，仍在等待中的PR节点需要单独写入Git关闭/合并备注
+      markRunningPrRecordsStopped(historyId, runningPrRecords, messageList);
+      return true;
+    }
     // 先走统一停止流程，会把历史与所有运行中节点置为STOP，再覆盖PR节点备注
     InternalEvent event = new InternalEvent();
     event.setEventType(EventType.STOP);
     event.setLogType(LogType.PIPELINE);
     event.setTargetId(historyId);
     InternalEventFactory.sendNotifyEvent(event);
+    markRunningPrRecordsStopped(historyId, runningPrRecords, messageList);
+    return true;
+  }
+
+  private void markRunningPrRecordsStopped(String historyId, List<NodeRecordBO> runningPrRecords,
+      List<String> messageList) {
+    if (CollectionUtils.isEmpty(runningPrRecords)) {
+      return;
+    }
     List<String> nodeIds = runningPrRecords.stream().map(NodeRecordBO::getNodeId)
         .collect(Collectors.toList());
     for (NodeRecordBO record : runningPrRecords) {
@@ -386,7 +397,6 @@ public class MasterCommandService {
     updateSubLogStatus(historyId, nodeIds, ProcessStatus.STOP.getType());
     log.info("terminate pipeline by pr change historyId={} updatedPrNodes={}", historyId,
         nodeIds.size());
-    return true;
   }
 
   private boolean updateRunningPrRecords(List<NodeRecordBO> records, Set<String> prNodeIds,

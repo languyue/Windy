@@ -19,6 +19,8 @@ import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageSnapshot;
 import com.zj.domain.entity.bo.pipeline.PipelineStageStatus;
+import com.zj.domain.entity.bo.auth.UserBO;
+import com.zj.domain.repository.auth.IUserQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
@@ -47,6 +49,7 @@ public class PipelineHistoryServiceTest {
   private IPipelineHistoryQueryRepository historyRepository;
   private IPipelineStageQueryRepository stageRepository;
   private IPipelineNodeQueryRepository nodeRepository;
+  private IUserQueryRepository userRepository;
   private PipelineHistoryService historyService;
 
   @BeforeEach
@@ -57,8 +60,9 @@ public class PipelineHistoryServiceTest {
     stageRepository = mock(IPipelineStageQueryRepository.class);
     nodeRepository = mock(IPipelineNodeQueryRepository.class);
     IMasterCommand masterCommand = mock(IMasterCommand.class);
+    userRepository = mock(IUserQueryRepository.class);
     historyService = new PipelineHistoryService(recordService, pipelineRepository,
-        historyRepository, stageRepository, nodeRepository, masterCommand);
+        historyRepository, stageRepository, nodeRepository, masterCommand, userRepository);
   }
 
   @Test
@@ -84,6 +88,29 @@ public class PipelineHistoryServiceTest {
     assertEquals("环境部署", filled.getCurrentStageName());
     verify(stageRepository, never()).sortPipelineNodes(anyString());
     verify(nodeRepository, never()).getPipelineNodes(anyString());
+  }
+
+  @Test
+  void listHistoriesShouldFillExecutorDisplayNameByNickName() {
+    PipelineHistoryBO history = snapshotHistory();
+    history.setExecutor("u-1");
+    history.setStageSnapshots(snapshot());
+    UserBO user = new UserBO();
+    user.setUserId("u-1");
+    user.setUserName("zhangsan");
+    user.setNickName("张三");
+    when(pipelineRepository.getPipeline(PIPELINE_ID)).thenReturn(new PipelineBO());
+    when(historyRepository.listPipelineHistories(PIPELINE_ID, null, null, null, null, 1, 10))
+        .thenReturn(new PageSize<>(Collections.singletonList(history)));
+    when(userRepository.getUserByUserList(Collections.singletonList("u-1")))
+        .thenReturn(Collections.singletonList(user));
+    when(recordService.getRecordSummariesByHistories(Collections.singletonList(HISTORY_ID)))
+        .thenReturn(Collections.emptyList());
+
+    PageSize<PipelineHistoryBO> result = historyService.listPipelineHistories(PIPELINE_ID, null,
+        null, null, null, 1, 10);
+
+    assertEquals("张三", result.getData().get(0).getExecutorName(), "执行人展示名应优先取昵称");
   }
 
   @Test

@@ -54,7 +54,8 @@ import java.util.stream.Collectors;
  *
  * <p>调度规则：勾选并行的节点在流水线启动时立即下发，不等待前序节点；
  * 串行节点等待编排顺序中排在其前面的所有节点（串行+并行）都进入终态后才下发。
- * 任一节点失败时默认 fail-fast：停止其他运行中的节点并阻止后续节点下发。</p>
+ * 任一节点失败时只把该节点与流水线置为失败并阻止后续节点下发，
+ * 不改变其他已下发节点的状态，也不中断其他节点自身的执行与回调。</p>
  *
  * @author guyuelan
  * @since 2023/5/9
@@ -288,7 +289,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
         inFlightNodeRegistry.remove(taskNode.getHistoryId(), taskNode.getNodeId());
         pipelineEndProcessor.statusChange(buildStatusChange(pipelineTask, taskNode.getHistoryId(),
                 taskNode.getNodeId(), ProcessStatus.FAIL));
-        stopRunningNodesOnFail(pipelineTask, taskNode.getNodeId());
+        terminateOnNodeFail(pipelineTask, taskNode.getNodeId());
     }
 
     public void statusChange(NodeRecordBO nodeRecord) {
@@ -311,7 +312,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
             return;
         }
 
-        boolean failFast = false;
+        boolean nodeFailed = false;
         synchronized (pipelineTask) {
             if (pipelineTask.isTerminated()) {
                 log.info("pipeline already terminated historyId={} nodeId={}",
@@ -325,7 +326,7 @@ public class PipelineExecuteProxy implements IStopEventListener {
             }
             if (processStatus.isFailStatus()) {
                 pipelineTask.setTerminated(true);
-                failFast = true;
+                nodeFailed = true;
             }
         }
 
@@ -336,9 +337,9 @@ public class PipelineExecuteProxy implements IStopEventListener {
                 nodeId, processStatus);
         pipelineEndProcessor.statusChange(statusChange);
 
-        if (failFast) {
-            //默认fail-fast：停止其他运行中的节点并阻止后续节点下发
-            stopRunningNodesOnFail(pipelineTask, nodeId);
+        if (nodeFailed) {
+            //节点失败只影响当前节点与流水线，不修改其他节点状态，也不阻止其他节点自身收尾
+            terminateOnNodeFail(pipelineTask, nodeId);
             return;
         }
 
@@ -347,29 +348,19 @@ public class PipelineExecuteProxy implements IStopEventListener {
     }
 
     /**
-     * fail-fast 停止：清理调度上下文，运行中节点置为STOP并通知client停止轮询与构建进程
+     * 节点失败收尾：清理调度上下文并记录失败节点日志，阻止后续节点下发。
+     * 仅失败节点自身与流水线状态变为失败，不修改其他节点状态，也不通知client停止其他节点执行
      */
-    private void stopRunningNodesOnFail(PipelineTask pipelineTask, String failedNodeId) {
+    private void terminateOnNodeFail(PipelineTask pipelineTask, String failedNodeId) {
         String historyId = pipelineTask.getHistoryId();
         pipelineTask.setTerminated(true);
         pipelineTaskMap.remove(historyId, pipelineTask);
         inFlightByHistory.remove(historyId);
-        inFlightNodeRegistry.removeByHistory(historyId);
 
-        List<String> runningNodeIds = collectRunningNodeIds(historyId).stream()
-                .filter(nodeId -> !Objects.equals(nodeId, failedNodeId))
-                .collect(Collectors.toList());
-        nodeRecordRepository.updateRunningNodeStatus(historyId, ProcessStatus.STOP);
         String logId = resolveLogId(pipelineTask, historyId);
         updateSubLogStatus(logId, failedNodeId, ProcessStatus.FAIL.getType());
-        runningNodeIds.forEach(nodeId -> updateSubLogStatus(logId, nodeId, ProcessStatus.STOP.getType()));
-
-        StopDispatch stopDispatch = new StopDispatch();
-        stopDispatch.setLogType(LogType.PIPELINE);
-        stopDispatch.setTargetId(historyId);
-        clientInvoker.stopTaskLoopQuery(stopDispatch);
-        log.info("pipeline fail fast stop running nodes historyId={} failedNodeId={} stoppedNodes={}",
-                historyId, failedNodeId, runningNodeIds);
+        log.info("pipeline node failed, stop scheduling later nodes historyId={} failedNodeId={}",
+                historyId, failedNodeId);
     }
 
     private boolean isPrNode(TaskNode taskNode) {

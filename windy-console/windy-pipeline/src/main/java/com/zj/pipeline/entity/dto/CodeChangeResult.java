@@ -24,9 +24,4 @@ public class CodeChangeResult {
    * 本次是否新建了分支；分支已存在时复用，返回 false
    */
   private Boolean branchCreated;
-
-  /**
-   * 删除变更时是否同时删除了分支；分支被流水线绑定或在待发布队列时为 false
-   */
-  private Boolean branchDeleted;
 }

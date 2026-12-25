@@ -72,6 +72,11 @@ public class PipelineHistoryBO {
   private String executor;
 
   /**
+   * 执行人展示名称（昵称优先），查询时回填
+   * */
+  private String executorName;
+
+  /**
    * 运行分支的提交ID
    * */
   private String commitId;

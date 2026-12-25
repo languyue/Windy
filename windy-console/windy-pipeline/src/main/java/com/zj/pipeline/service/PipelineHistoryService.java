@@ -6,6 +6,7 @@ import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.model.rpc.PageSize;
+import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.entity.bo.pipeline.NodeStatus;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
@@ -15,6 +16,7 @@ import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageSnapshot;
 import com.zj.domain.entity.bo.pipeline.PipelineStageStatus;
+import com.zj.domain.repository.auth.IUserQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
@@ -46,23 +48,30 @@ public class PipelineHistoryService {
   private final IPipelineStageQueryRepository pipelineStageRepository;
   private final IPipelineNodeQueryRepository pipelineNodeRepository;
   private final IMasterCommand masterCommand;
+  private final IUserQueryRepository userRepository;
 
   public PipelineHistoryService(NodeRecordService recordService,
                                 IPipelineQueryRepository pipelineRepository,
                                 IPipelineHistoryQueryRepository pipelineHistoryRepository,
                                 IPipelineStageQueryRepository pipelineStageRepository,
                                 IPipelineNodeQueryRepository pipelineNodeRepository,
-                                IMasterCommand masterCommand) {
+                                IMasterCommand masterCommand,
+                                IUserQueryRepository userRepository) {
     this.recordService = recordService;
     this.pipelineRepository = pipelineRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
     this.pipelineStageRepository = pipelineStageRepository;
     this.pipelineNodeRepository = pipelineNodeRepository;
     this.masterCommand = masterCommand;
+    this.userRepository = userRepository;
   }
 
   public PipelineHistoryBO getPipelineHistory(String historyId) {
-    return pipelineHistoryRepository.getPipelineHistory(historyId);
+    PipelineHistoryBO history = pipelineHistoryRepository.getPipelineHistory(historyId);
+    if (Objects.nonNull(history)) {
+      fillExecutorNames(Collections.singletonList(history));
+    }
+    return history;
   }
 
   /**
@@ -88,7 +97,9 @@ public class PipelineHistoryService {
 
   public List<PipelineHistoryBO> listPipelineHistories(String pipelineId) {
     checkPipeline(pipelineId);
-    return pipelineHistoryRepository.listPipelineHistories(pipelineId);
+    List<PipelineHistoryBO> histories = pipelineHistoryRepository.listPipelineHistories(pipelineId);
+    fillExecutorNames(histories);
+    return histories;
   }
 
   /**
@@ -123,6 +134,7 @@ public class PipelineHistoryService {
     if (CollectionUtils.isEmpty(histories)) {
       return;
     }
+    fillExecutorNames(histories);
     List<String> historyIds = histories.stream().map(PipelineHistoryBO::getHistoryId)
         .filter(StringUtils::isNotBlank).collect(Collectors.toList());
     Map<String, List<NodeRecordBO>> historyRecords = recordService
@@ -143,6 +155,39 @@ public class PipelineHistoryService {
       }
       fillStageSummaryByTopology(history, records, nodeStatusMap, metaCache);
     });
+  }
+
+  /**
+   * 执行人落库的是用户ID，列表展示按昵称优先规则回填展示名
+   */
+  private void fillExecutorNames(List<PipelineHistoryBO> histories) {
+    if (CollectionUtils.isEmpty(histories)) {
+      return;
+    }
+    List<String> executorIds = histories.stream().map(PipelineHistoryBO::getExecutor)
+        .filter(StringUtils::isNotBlank).distinct().collect(Collectors.toList());
+    if (executorIds.isEmpty()) {
+      return;
+    }
+    Map<String, String> nameMap = userRepository.getUserByUserList(executorIds).stream()
+        .filter(user -> StringUtils.isNotBlank(user.getUserId()))
+        .collect(Collectors.toMap(UserBO::getUserId, this::displayName,
+            (oldValue, newValue) -> newValue));
+    histories.forEach(history -> {
+      if (StringUtils.isNotBlank(history.getExecutor())) {
+        history.setExecutorName(nameMap.getOrDefault(history.getExecutor(), history.getExecutor()));
+      }
+    });
+  }
+
+  private String displayName(UserBO user) {
+    if (StringUtils.isNotBlank(user.getNickName())) {
+      return user.getNickName();
+    }
+    if (StringUtils.isNotBlank(user.getUserName())) {
+      return user.getUserName();
+    }
+    return user.getUserId();
   }
 
   /**
