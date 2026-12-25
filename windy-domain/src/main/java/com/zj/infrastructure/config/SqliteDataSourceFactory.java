@@ -49,9 +49,9 @@ public final class SqliteDataSourceFactory {
      */
     private static final int MAX_POOL_SIZE = 4;
 
-    private static final String SCHEMA_SCRIPT = "db/sqlite/windy-sqlite-schema.sql";
+    private static final String SCHEMA_SCRIPT = "sql/sqlite/windy-sqlite-schema.sql";
 
-    private static final String DATA_SCRIPT = "db/sqlite/windy-sqlite-data.sql";
+    private static final String DATA_SCRIPT = "sql/sqlite/windy-sqlite-data.sql";
 
     private SqliteDataSourceFactory() {
     }

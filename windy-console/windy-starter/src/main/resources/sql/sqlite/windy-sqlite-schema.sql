@@ -1,6 +1,62 @@
 -- 由 shell/tools/gen_sqlite_schema.py 从 sql/windy.sql 生成，请勿手工修改
 -- 表名/列名保持与 MySQL 版本一致，索引名统一加表名前缀（SQLite 索引名全库唯一）
 
+CREATE TABLE IF NOT EXISTS `api_token` (
+  `id` INTEGER NOT NULL,
+  `token_id` TEXT NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `token_name` TEXT DEFAULT NULL,
+  `token_hash` TEXT NOT NULL,
+  `scope_type` INTEGER NOT NULL DEFAULT '1',
+  `scope_resources` TEXT DEFAULT NULL,
+  `scope_operate` TEXT DEFAULT NULL,
+  `expire_time` INTEGER DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `create_time` INTEGER NOT NULL,
+  `last_used_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `approval_request` (
+  `id` INTEGER NOT NULL,
+  `request_id` TEXT NOT NULL,
+  `record_id` TEXT NOT NULL,
+  `node_id` TEXT DEFAULT NULL,
+  `history_id` TEXT DEFAULT NULL,
+  `approver` TEXT DEFAULT NULL,
+  `approve_status` INTEGER DEFAULT NULL,
+  `comment` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `audit_log` (
+  `id` INTEGER NOT NULL,
+  `event_id` TEXT NOT NULL,
+  `trace_id` TEXT DEFAULT NULL,
+  `category` TEXT NOT NULL,
+  `action` TEXT NOT NULL,
+  `outcome` TEXT NOT NULL,
+  `risk_level` TEXT NOT NULL,
+  `actor_id` TEXT DEFAULT NULL,
+  `actor_name` TEXT DEFAULT NULL,
+  `actor_type` TEXT DEFAULT NULL,
+  `client_ip` TEXT DEFAULT NULL,
+  `user_agent` TEXT DEFAULT NULL,
+  `request_method` TEXT DEFAULT NULL,
+  `request_uri` TEXT DEFAULT NULL,
+  `target_type` TEXT DEFAULT NULL,
+  `target_id` TEXT DEFAULT NULL,
+  `target_name` TEXT DEFAULT NULL,
+  `error_code` TEXT DEFAULT NULL,
+  `error_message` TEXT DEFAULT NULL,
+  `detail` TEXT,
+  `duration_ms` INTEGER DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS `bind_branch` (
   `id` INTEGER NOT NULL,
   `bind_id` TEXT NOT NULL,
@@ -20,9 +76,9 @@ CREATE TABLE IF NOT EXISTS `bug` (
   `bug_name` TEXT NOT NULL DEFAULT '',
   `environment` TEXT DEFAULT NULL,
   `scene` TEXT NOT NULL DEFAULT '',
-  `replay_step` TEXT DEFAULT NULL,
-  `expect_result` TEXT DEFAULT NULL,
-  `real_result` TEXT DEFAULT NULL,
+  `replay_step` TEXT,
+  `expect_result` TEXT,
+  `real_result` TEXT,
   `proposer_name` TEXT DEFAULT '',
   `proposer` TEXT NOT NULL DEFAULT '',
   `acceptor_name` TEXT DEFAULT NULL,
@@ -65,6 +121,16 @@ CREATE TABLE IF NOT EXISTS `business_status` (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS `case_global_context` (
+  `id` INTEGER NOT NULL,
+  `union_id` TEXT NOT NULL,
+  `param_key` TEXT NOT NULL,
+  `param_value` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS `code_change` (
   `id` INTEGER NOT NULL,
   `change_id` TEXT NOT NULL,
@@ -97,7 +163,7 @@ CREATE TABLE IF NOT EXISTS `demand` (
   `demand_id` TEXT NOT NULL,
   `parent_id` TEXT DEFAULT NULL,
   `demand_name` TEXT DEFAULT NULL,
-  `demand_content` TEXT DEFAULT NULL,
+  `demand_content` TEXT,
   `customer_value` TEXT DEFAULT NULL,
   `proposer_name` TEXT NOT NULL DEFAULT '',
   `proposer` TEXT NOT NULL DEFAULT '',
@@ -436,7 +502,7 @@ CREATE TABLE IF NOT EXISTS `node_record` (
   `history_id` TEXT NOT NULL,
   `code` INTEGER DEFAULT NULL,
   `record_result` TEXT,
-  `context` TEXT DEFAULT NULL,
+  `context` TEXT,
   `status` INTEGER NOT NULL DEFAULT '1',
   `create_time` INTEGER NOT NULL,
   `update_time` INTEGER DEFAULT NULL,
@@ -454,13 +520,28 @@ CREATE TABLE IF NOT EXISTS `optimistic_lock` (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS `password_reset_request` (
+  `id` INTEGER NOT NULL,
+  `request_id` TEXT NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `user_name` TEXT NOT NULL,
+  `status` INTEGER NOT NULL DEFAULT '0',
+  `request_ip` TEXT DEFAULT NULL,
+  `handle_by` TEXT DEFAULT NULL,
+  `handle_by_name` TEXT DEFAULT NULL,
+  `remark` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS `pipeline` (
   `id` INTEGER NOT NULL,
   `pipeline_id` TEXT NOT NULL DEFAULT '',
   `pipeline_name` TEXT DEFAULT NULL,
   `service_id` TEXT NOT NULL,
   `pipeline_type` INTEGER DEFAULT NULL,
-  `config` TEXT DEFAULT NULL,
+  `config` TEXT,
   `execute_type` INTEGER DEFAULT NULL,
   `pipeline_status` INTEGER DEFAULT '1',
   `template_id` TEXT DEFAULT NULL,
@@ -520,6 +601,53 @@ CREATE TABLE IF NOT EXISTS `pipeline_action_env_var` (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS `pipeline_artifact` (
+  `id` INTEGER NOT NULL,
+  `artifact_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `version` TEXT NOT NULL,
+  `type` TEXT NOT NULL DEFAULT 'JAR',
+  `digest` TEXT DEFAULT NULL,
+  `size` INTEGER DEFAULT NULL,
+  `repo_url` TEXT DEFAULT NULL,
+  `file_path` TEXT DEFAULT NULL,
+  `image_name` TEXT DEFAULT NULL,
+  `commit_id` TEXT DEFAULT NULL,
+  `commit_user` TEXT DEFAULT NULL,
+  `commit_message` TEXT DEFAULT NULL,
+  `branch` TEXT DEFAULT NULL,
+  `pipeline_id` TEXT DEFAULT NULL,
+  `pipeline_name` TEXT DEFAULT NULL,
+  `history_id` TEXT DEFAULT NULL,
+  `change_id` TEXT DEFAULT NULL,
+  `change_name` TEXT DEFAULT NULL,
+  `relation_type` TEXT DEFAULT NULL,
+  `relation_id` TEXT DEFAULT NULL,
+  `relation_name` TEXT DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_deployment` (
+  `id` INTEGER NOT NULL,
+  `deployment_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `stage` TEXT NOT NULL,
+  `artifact_id` TEXT NOT NULL,
+  `artifact_version` TEXT NOT NULL,
+  `artifact_type` TEXT DEFAULT NULL,
+  `artifact_digest` TEXT DEFAULT NULL,
+  `status` INTEGER NOT NULL DEFAULT '1',
+  `deploy_time` INTEGER DEFAULT NULL,
+  `operator` TEXT DEFAULT NULL,
+  `history_id` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS `pipeline_history` (
   `id` INTEGER NOT NULL,
   `history_id` TEXT NOT NULL,
@@ -541,7 +669,7 @@ CREATE TABLE IF NOT EXISTS `pipeline_history` (
   `artifact_type` TEXT DEFAULT NULL,
   `artifact_digest` TEXT DEFAULT NULL,
   `current_stage_id` TEXT DEFAULT NULL,
-  `stage_snapshot` TEXT DEFAULT NULL,
+  `stage_snapshot` TEXT,
   `start_time` INTEGER DEFAULT NULL,
   `end_time` INTEGER DEFAULT NULL,
   `duration` INTEGER DEFAULT NULL,
@@ -563,6 +691,59 @@ CREATE TABLE IF NOT EXISTS `pipeline_node` (
   `update_time` INTEGER NOT NULL,
   `sort_order` INTEGER DEFAULT NULL,
   `parallel` INTEGER NOT NULL DEFAULT '0',
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_pr` (
+  `id` INTEGER NOT NULL,
+  `pr_id` TEXT NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `change_id` TEXT DEFAULT NULL,
+  `platform` TEXT NOT NULL DEFAULT '',
+  `repo_full_name` TEXT NOT NULL DEFAULT '',
+  `pr_number` INTEGER NOT NULL DEFAULT '0',
+  `title` TEXT DEFAULT NULL,
+  `description` TEXT,
+  `source_branch` TEXT NOT NULL DEFAULT '',
+  `target_branch` TEXT NOT NULL DEFAULT '',
+  `author` TEXT DEFAULT NULL,
+  `pr_url` TEXT DEFAULT NULL,
+  `state` TEXT NOT NULL DEFAULT 'OPEN',
+  `review_status` TEXT NOT NULL DEFAULT 'PENDING',
+  `required_cr_count` INTEGER NOT NULL DEFAULT '1',
+  `approved_count` INTEGER NOT NULL DEFAULT '0',
+  `approvers` TEXT DEFAULT NULL,
+  `head_sha` TEXT DEFAULT NULL,
+  `merge_commit_sha` TEXT DEFAULT NULL,
+  `draft` INTEGER NOT NULL DEFAULT '0',
+  `create_tag` INTEGER NOT NULL DEFAULT '0',
+  `delete_source_branch` INTEGER NOT NULL DEFAULT '0',
+  `tag_name` TEXT DEFAULT NULL,
+  `pipeline_id` TEXT DEFAULT NULL,
+  `pipeline_history_id` TEXT DEFAULT NULL,
+  `last_operator` TEXT DEFAULT NULL,
+  `last_action` TEXT DEFAULT NULL,
+  `last_message` TEXT DEFAULT NULL,
+  `last_action_time` INTEGER DEFAULT NULL,
+  `merged_by` TEXT DEFAULT NULL,
+  `merged_time` INTEGER DEFAULT NULL,
+  `closed_by` TEXT DEFAULT NULL,
+  `closed_time` INTEGER DEFAULT NULL,
+  `last_sync_time` INTEGER DEFAULT NULL,
+  `create_user` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `pipeline_service_binding` (
+  `id` INTEGER NOT NULL,
+  `service_id` TEXT NOT NULL,
+  `stage` TEXT NOT NULL,
+  `pipeline_id` TEXT NOT NULL DEFAULT '',
+  `node_params` TEXT,
+  `create_time` INTEGER DEFAULT NULL,
+  `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
 );
 
@@ -589,17 +770,6 @@ CREATE TABLE IF NOT EXISTS `pipeline_template` (
   `copy_count` INTEGER NOT NULL DEFAULT '0',
   `create_user` TEXT DEFAULT NULL,
   `create_user_name` TEXT DEFAULT NULL,
-  `create_time` INTEGER DEFAULT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `pipeline_service_binding` (
-  `id` INTEGER NOT NULL,
-  `service_id` TEXT NOT NULL,
-  `stage` TEXT NOT NULL,
-  `pipeline_id` TEXT NOT NULL DEFAULT '',
-  `node_params` TEXT DEFAULT NULL,
   `create_time` INTEGER DEFAULT NULL,
   `update_time` INTEGER DEFAULT NULL,
   PRIMARY KEY (id)
@@ -836,10 +1006,42 @@ CREATE TABLE IF NOT EXISTS `user` (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS `user_identity` (
+  `id` INTEGER NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `provider_type` TEXT NOT NULL,
+  `provider_id` TEXT NOT NULL,
+  `external_id` TEXT NOT NULL,
+  `display_name` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS `user_password_history` (
+  `id` INTEGER NOT NULL,
+  `user_id` TEXT NOT NULL,
+  `password_hash` TEXT NOT NULL,
+  `create_time` INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS `user_role` (
   `user_id` TEXT NOT NULL DEFAULT '',
   `role_id` TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id,role_id)
+);
+
+CREATE TABLE IF NOT EXISTS `webhook_delivery` (
+  `id` INTEGER NOT NULL,
+  `delivery_id` TEXT NOT NULL,
+  `platform` TEXT NOT NULL DEFAULT '',
+  `event_type` TEXT DEFAULT NULL,
+  `status` TEXT DEFAULT NULL,
+  `message` TEXT DEFAULT NULL,
+  `create_time` INTEGER NOT NULL,
+  `update_time` INTEGER DEFAULT NULL,
+  PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS `windy_group` (
@@ -869,209 +1071,18 @@ CREATE TABLE IF NOT EXISTS `work_task` (
   PRIMARY KEY (id)
 );
 
-CREATE TABLE IF NOT EXISTS `approval_request` (
-  `id` INTEGER NOT NULL,
-  `request_id` TEXT NOT NULL,
-  `record_id` TEXT NOT NULL,
-  `node_id` TEXT DEFAULT NULL,
-  `history_id` TEXT DEFAULT NULL,
-  `approver` TEXT DEFAULT NULL,
-  `approve_status` INTEGER DEFAULT NULL,
-  `comment` TEXT DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
 
-CREATE TABLE IF NOT EXISTS `case_global_context` (
-  `id` INTEGER NOT NULL,
-  `union_id` TEXT NOT NULL,
-  `param_key` TEXT NOT NULL,
-  `param_value` TEXT DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `api_token` (
-  `id` INTEGER NOT NULL,
-  `token_id` TEXT NOT NULL,
-  `user_id` TEXT NOT NULL,
-  `token_name` TEXT DEFAULT NULL,
-  `token_hash` TEXT NOT NULL,
-  `scope_type` INTEGER NOT NULL DEFAULT '1',
-  `scope_resources` TEXT DEFAULT NULL,
-  `scope_operate` TEXT DEFAULT NULL,
-  `expire_time` INTEGER DEFAULT NULL,
-  `status` INTEGER NOT NULL DEFAULT '1',
-  `create_time` INTEGER NOT NULL,
-  `last_used_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `user_identity` (
-  `id` INTEGER NOT NULL,
-  `user_id` TEXT NOT NULL,
-  `provider_type` TEXT NOT NULL,
-  `provider_id` TEXT NOT NULL,
-  `external_id` TEXT NOT NULL,
-  `display_name` TEXT DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `pipeline_artifact` (
-  `id` INTEGER NOT NULL,
-  `artifact_id` TEXT NOT NULL,
-  `service_id` TEXT NOT NULL,
-  `version` TEXT NOT NULL,
-  `type` TEXT NOT NULL DEFAULT 'JAR',
-  `digest` TEXT DEFAULT NULL,
-  `size` INTEGER DEFAULT NULL,
-  `repo_url` TEXT DEFAULT NULL,
-  `file_path` TEXT DEFAULT NULL,
-  `image_name` TEXT DEFAULT NULL,
-  `commit_id` TEXT DEFAULT NULL,
-  `commit_user` TEXT DEFAULT NULL,
-  `commit_message` TEXT DEFAULT NULL,
-  `branch` TEXT DEFAULT NULL,
-  `pipeline_id` TEXT DEFAULT NULL,
-  `pipeline_name` TEXT DEFAULT NULL,
-  `history_id` TEXT DEFAULT NULL,
-  `change_id` TEXT DEFAULT NULL,
-  `change_name` TEXT DEFAULT NULL,
-  `relation_type` TEXT DEFAULT NULL,
-  `relation_id` TEXT DEFAULT NULL,
-  `relation_name` TEXT DEFAULT NULL,
-  `status` INTEGER NOT NULL DEFAULT '1',
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `pipeline_deployment` (
-  `id` INTEGER NOT NULL,
-  `deployment_id` TEXT NOT NULL,
-  `service_id` TEXT NOT NULL,
-  `stage` TEXT NOT NULL,
-  `artifact_id` TEXT NOT NULL,
-  `artifact_version` TEXT NOT NULL,
-  `artifact_type` TEXT DEFAULT NULL,
-  `artifact_digest` TEXT DEFAULT NULL,
-  `status` INTEGER NOT NULL DEFAULT '1',
-  `deploy_time` INTEGER DEFAULT NULL,
-  `operator` TEXT DEFAULT NULL,
-  `history_id` TEXT DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `audit_log` (
-  `id` INTEGER NOT NULL,
-  `event_id` TEXT NOT NULL,
-  `trace_id` TEXT DEFAULT NULL,
-  `category` TEXT NOT NULL,
-  `action` TEXT NOT NULL,
-  `outcome` TEXT NOT NULL,
-  `risk_level` TEXT NOT NULL,
-  `actor_id` TEXT DEFAULT NULL,
-  `actor_name` TEXT DEFAULT NULL,
-  `actor_type` TEXT DEFAULT NULL,
-  `client_ip` TEXT DEFAULT NULL,
-  `user_agent` TEXT DEFAULT NULL,
-  `request_method` TEXT DEFAULT NULL,
-  `request_uri` TEXT DEFAULT NULL,
-  `target_type` TEXT DEFAULT NULL,
-  `target_id` TEXT DEFAULT NULL,
-  `target_name` TEXT DEFAULT NULL,
-  `error_code` TEXT DEFAULT NULL,
-  `error_message` TEXT DEFAULT NULL,
-  `detail` TEXT,
-  `duration_ms` INTEGER DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `user_password_history` (
-  `id` INTEGER NOT NULL,
-  `user_id` TEXT NOT NULL,
-  `password_hash` TEXT NOT NULL,
-  `create_time` INTEGER NOT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `password_reset_request` (
-  `id` INTEGER NOT NULL,
-  `request_id` TEXT NOT NULL,
-  `user_id` TEXT NOT NULL,
-  `user_name` TEXT NOT NULL,
-  `status` INTEGER NOT NULL DEFAULT '0',
-  `request_ip` TEXT DEFAULT NULL,
-  `handle_by` TEXT DEFAULT NULL,
-  `handle_by_name` TEXT DEFAULT NULL,
-  `remark` TEXT DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER NOT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `pipeline_pr` (
-  `id` INTEGER NOT NULL,
-  `pr_id` TEXT NOT NULL,
-  `service_id` TEXT NOT NULL,
-  `change_id` TEXT DEFAULT NULL,
-  `platform` TEXT NOT NULL DEFAULT '',
-  `repo_full_name` TEXT NOT NULL DEFAULT '',
-  `pr_number` INTEGER NOT NULL DEFAULT '0',
-  `title` TEXT DEFAULT NULL,
-  `description` TEXT,
-  `source_branch` TEXT NOT NULL DEFAULT '',
-  `target_branch` TEXT NOT NULL DEFAULT '',
-  `author` TEXT DEFAULT NULL,
-  `pr_url` TEXT DEFAULT NULL,
-  `state` TEXT NOT NULL DEFAULT 'OPEN',
-  `review_status` TEXT NOT NULL DEFAULT 'PENDING',
-  `required_cr_count` INTEGER NOT NULL DEFAULT '1',
-  `approved_count` INTEGER NOT NULL DEFAULT '0',
-  `approvers` TEXT DEFAULT NULL,
-  `head_sha` TEXT DEFAULT NULL,
-  `merge_commit_sha` TEXT DEFAULT NULL,
-  `draft` INTEGER NOT NULL DEFAULT '0',
-  `create_tag` INTEGER NOT NULL DEFAULT '0',
-  `delete_source_branch` INTEGER NOT NULL DEFAULT '0',
-  `tag_name` TEXT DEFAULT NULL,
-  `pipeline_id` TEXT DEFAULT NULL,
-  `pipeline_history_id` TEXT DEFAULT NULL,
-  `last_operator` TEXT DEFAULT NULL,
-  `last_action` TEXT DEFAULT NULL,
-  `last_message` TEXT DEFAULT NULL,
-  `last_action_time` INTEGER DEFAULT NULL,
-  `merged_by` TEXT DEFAULT NULL,
-  `merged_time` INTEGER DEFAULT NULL,
-  `closed_by` TEXT DEFAULT NULL,
-  `closed_time` INTEGER DEFAULT NULL,
-  `last_sync_time` INTEGER DEFAULT NULL,
-  `create_user` TEXT DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE IF NOT EXISTS `webhook_delivery` (
-  `id` INTEGER NOT NULL,
-  `delivery_id` TEXT NOT NULL,
-  `platform` TEXT NOT NULL DEFAULT '',
-  `event_type` TEXT DEFAULT NULL,
-  `status` TEXT DEFAULT NULL,
-  `message` TEXT DEFAULT NULL,
-  `create_time` INTEGER NOT NULL,
-  `update_time` INTEGER DEFAULT NULL,
-  PRIMARY KEY (id)
-);
-
-
+CREATE UNIQUE INDEX IF NOT EXISTS `api_token_uk_api_token_id` ON `api_token` (token_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `api_token_uk_api_token_hash` ON `api_token` (token_hash);
+CREATE INDEX IF NOT EXISTS `api_token_idx_api_token_user_id` ON `api_token` (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `approval_request_uk_approval_record_id` ON `approval_request` (record_id);
+CREATE INDEX IF NOT EXISTS `approval_request_idx_approval_history_id` ON `approval_request` (history_id);
+CREATE INDEX IF NOT EXISTS `approval_request_idx_approver_status` ON `approval_request` (approver,approve_status);
+CREATE UNIQUE INDEX IF NOT EXISTS `audit_log_uk_audit_event_id` ON `audit_log` (event_id);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_create_time` ON `audit_log` (create_time);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_actor` ON `audit_log` (actor_id,create_time);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_category_action` ON `audit_log` (category,action);
+CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_outcome` ON `audit_log` (outcome);
 CREATE INDEX IF NOT EXISTS `bind_branch_idx_pipeline_id` ON `bind_branch` (pipeline_id);
 CREATE INDEX IF NOT EXISTS `bind_branch_idx_bind_id` ON `bind_branch` (bind_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `bug_uk_bug_id` ON `bug` (bug_id);
@@ -1080,6 +1091,7 @@ CREATE INDEX IF NOT EXISTS `bug_idx_acceptor_status` ON `bug` (acceptor,status);
 CREATE INDEX IF NOT EXISTS `bug_idx_iteration_id` ON `bug` (iteration_id);
 CREATE INDEX IF NOT EXISTS `bug_idx_bug_parent_id` ON `bug` (parent_id);
 CREATE INDEX IF NOT EXISTS `bug_idx_bug_space_expect` ON `bug` (space_id,expect_time);
+CREATE UNIQUE INDEX IF NOT EXISTS `case_global_context_uk_case_global_param` ON `case_global_context` (union_id,param_key);
 CREATE UNIQUE INDEX IF NOT EXISTS `code_change_uk_change_id` ON `code_change` (change_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `code_change_uk_service_id_change_branch` ON `code_change` (service_id,change_branch);
 CREATE INDEX IF NOT EXISTS `code_change_idx_relation_id_type` ON `code_change` (relation_id,relation_type);
@@ -1134,23 +1146,40 @@ CREATE UNIQUE INDEX IF NOT EXISTS `node_record_uk_history_node` ON `node_record`
 CREATE INDEX IF NOT EXISTS `node_record_idx_record_id` ON `node_record` (record_id);
 CREATE INDEX IF NOT EXISTS `node_record_idx_node_id` ON `node_record` (node_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `optimistic_lock_uk_biz_code` ON `optimistic_lock` (biz_code);
+CREATE UNIQUE INDEX IF NOT EXISTS `password_reset_request_uk_request_id` ON `password_reset_request` (request_id);
+CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_user_id` ON `password_reset_request` (user_id);
+CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_status` ON `password_reset_request` (status);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_uk_pipeline_id` ON `pipeline` (pipeline_id);
 CREATE INDEX IF NOT EXISTS `pipeline_idx_service_id` ON `pipeline` (service_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_action_uk_action_id` ON `pipeline_action` (action_id);
 CREATE INDEX IF NOT EXISTS `pipeline_action_idx_node_id` ON `pipeline_action` (node_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_action_env_uk_pipeline_action_env_id` ON `pipeline_action_env` (env_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_action_env_var_uk_pipeline_action_env_var_key` ON `pipeline_action_env_var` (env_id,var_key);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_artifact_uk_artifact_id` ON `pipeline_artifact` (artifact_id);
+CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_service` ON `pipeline_artifact` (service_id,type,status);
+CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_history` ON `pipeline_artifact` (history_id);
+CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_change` ON `pipeline_artifact` (change_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_deployment_uk_deployment_id` ON `pipeline_deployment` (deployment_id);
+CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_service_stage` ON `pipeline_deployment` (service_id,stage);
+CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_artifact` ON `pipeline_deployment` (artifact_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_history_uk_history_id` ON `pipeline_history` (history_id);
 CREATE INDEX IF NOT EXISTS `pipeline_history_idx_pipeline_id_create_time` ON `pipeline_history` (pipeline_id,create_time);
 CREATE INDEX IF NOT EXISTS `pipeline_history_idx_create_time` ON `pipeline_history` (create_time);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_node_uk_node_id` ON `pipeline_node` (node_id);
 CREATE INDEX IF NOT EXISTS `pipeline_node_idx_pipeline_id` ON `pipeline_node` (pipeline_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_pr_uk_pr_id` ON `pipeline_pr` (pr_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_pr_uk_pr_repo_number` ON `pipeline_pr` (platform,repo_full_name,pr_number);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_service_state` ON `pipeline_pr` (service_id,state);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_source_branch` ON `pipeline_pr` (service_id,source_branch);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_history` ON `pipeline_pr` (pipeline_history_id);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_pipeline` ON `pipeline_pr` (pipeline_id);
+CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_change` ON `pipeline_pr` (change_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_service_binding_uk_service_stage` ON `pipeline_service_binding` (service_id,stage);
 CREATE INDEX IF NOT EXISTS `pipeline_stage_idx_pipeline_id_type` ON `pipeline_stage` (pipeline_id,type);
 CREATE INDEX IF NOT EXISTS `pipeline_stage_idx_stage_id` ON `pipeline_stage` (stage_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_template_uk_template_id` ON `pipeline_template` (template_id);
 CREATE INDEX IF NOT EXISTS `pipeline_template_idx_template_stage` ON `pipeline_template` (stage);
 CREATE INDEX IF NOT EXISTS `pipeline_template_idx_template_name` ON `pipeline_template` (template_name);
-CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_service_binding_uk_service_stage` ON `pipeline_service_binding` (service_id,stage);
 CREATE UNIQUE INDEX IF NOT EXISTS `plugin_info_uk_plugin_id` ON `plugin_info` (plugin_id);
 CREATE INDEX IF NOT EXISTS `plugin_info_idx_plugin_name_status` ON `plugin_info` (plugin_name,status);
 CREATE INDEX IF NOT EXISTS `plugin_info_idx_status` ON `plugin_info` (status);
@@ -1161,8 +1190,8 @@ CREATE INDEX IF NOT EXISTS `resource_member_idx_resource_member_type` ON `resour
 CREATE INDEX IF NOT EXISTS `resource_member_idx_relation_member_type` ON `resource_member` (relation_id,member_type);
 CREATE UNIQUE INDEX IF NOT EXISTS `role_uk_role_id` ON `role` (role_id);
 CREATE INDEX IF NOT EXISTS `role_resource_idx_role_id` ON `role_resource` (role_id);
-CREATE INDEX IF NOT EXISTS `service_api_idx_service_id` ON `service_api` (service_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `service_api_uk_api_id` ON `service_api` (api_id);
+CREATE INDEX IF NOT EXISTS `service_api_idx_service_id` ON `service_api` (service_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `space_uk_space_id` ON `space` (space_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `sub_dispatch_log_uk_log_execute` ON `sub_dispatch_log` (log_id,execute_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `system_config_uk_config_name` ON `system_config` (config_name);
@@ -1179,41 +1208,12 @@ CREATE INDEX IF NOT EXISTS `test_case_config_idx_union_id` ON `test_case_config`
 CREATE INDEX IF NOT EXISTS `test_case_config_idx_config_id` ON `test_case_config` (config_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `user_uk_user_id` ON `user` (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `user_uk_user_name` ON `user` (user_name);
+CREATE UNIQUE INDEX IF NOT EXISTS `user_identity_uk_user_identity_external` ON `user_identity` (provider_id,external_id);
+CREATE INDEX IF NOT EXISTS `user_identity_idx_user_identity_user_id` ON `user_identity` (user_id);
+CREATE INDEX IF NOT EXISTS `user_password_history_idx_pwd_history_user_time` ON `user_password_history` (user_id,create_time);
 CREATE INDEX IF NOT EXISTS `user_role_idx_role_id` ON `user_role` (role_id);
+CREATE UNIQUE INDEX IF NOT EXISTS `webhook_delivery_uk_platform_delivery` ON `webhook_delivery` (platform,delivery_id);
+CREATE INDEX IF NOT EXISTS `webhook_delivery_idx_delivery_create_time` ON `webhook_delivery` (create_time);
 CREATE UNIQUE INDEX IF NOT EXISTS `windy_group_uk_group_id` ON `windy_group` (group_id);
 CREATE UNIQUE INDEX IF NOT EXISTS `work_task_uk_task_id` ON `work_task` (task_id);
 CREATE INDEX IF NOT EXISTS `work_task_idx_creator_status` ON `work_task` (creator,status);
-CREATE UNIQUE INDEX IF NOT EXISTS `approval_request_uk_approval_record_id` ON `approval_request` (record_id);
-CREATE INDEX IF NOT EXISTS `approval_request_idx_approval_history_id` ON `approval_request` (history_id);
-CREATE INDEX IF NOT EXISTS `approval_request_idx_approver_status` ON `approval_request` (approver,approve_status);
-CREATE UNIQUE INDEX IF NOT EXISTS `case_global_context_uk_case_global_param` ON `case_global_context` (union_id, param_key);
-CREATE UNIQUE INDEX IF NOT EXISTS `api_token_uk_api_token_id` ON `api_token` (token_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `api_token_uk_api_token_hash` ON `api_token` (token_hash);
-CREATE INDEX IF NOT EXISTS `api_token_idx_api_token_user_id` ON `api_token` (user_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `user_identity_uk_user_identity_external` ON `user_identity` (provider_id, external_id);
-CREATE INDEX IF NOT EXISTS `user_identity_idx_user_identity_user_id` ON `user_identity` (user_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_artifact_uk_artifact_id` ON `pipeline_artifact` (artifact_id);
-CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_service` ON `pipeline_artifact` (service_id,type,status);
-CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_history` ON `pipeline_artifact` (history_id);
-CREATE INDEX IF NOT EXISTS `pipeline_artifact_idx_artifact_change` ON `pipeline_artifact` (change_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_deployment_uk_deployment_id` ON `pipeline_deployment` (deployment_id);
-CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_service_stage` ON `pipeline_deployment` (service_id,stage);
-CREATE INDEX IF NOT EXISTS `pipeline_deployment_idx_deployment_artifact` ON `pipeline_deployment` (artifact_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `audit_log_uk_audit_event_id` ON `audit_log` (event_id);
-CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_create_time` ON `audit_log` (create_time);
-CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_actor` ON `audit_log` (actor_id,create_time);
-CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_category_action` ON `audit_log` (category,action);
-CREATE INDEX IF NOT EXISTS `audit_log_idx_audit_outcome` ON `audit_log` (outcome);
-CREATE INDEX IF NOT EXISTS `user_password_history_idx_pwd_history_user_time` ON `user_password_history` (user_id,create_time);
-CREATE UNIQUE INDEX IF NOT EXISTS `password_reset_request_uk_request_id` ON `password_reset_request` (request_id);
-CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_user_id` ON `password_reset_request` (user_id);
-CREATE INDEX IF NOT EXISTS `password_reset_request_idx_request_status` ON `password_reset_request` (status);
-CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_pr_uk_pr_id` ON `pipeline_pr` (pr_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `pipeline_pr_uk_pr_repo_number` ON `pipeline_pr` (platform,repo_full_name,pr_number);
-CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_service_state` ON `pipeline_pr` (service_id,state);
-CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_source_branch` ON `pipeline_pr` (service_id,source_branch);
-CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_history` ON `pipeline_pr` (pipeline_history_id);
-CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_pipeline` ON `pipeline_pr` (pipeline_id);
-CREATE INDEX IF NOT EXISTS `pipeline_pr_idx_pr_change` ON `pipeline_pr` (change_id);
-CREATE UNIQUE INDEX IF NOT EXISTS `webhook_delivery_uk_platform_delivery` ON `webhook_delivery` (platform,delivery_id);
-CREATE INDEX IF NOT EXISTS `webhook_delivery_idx_delivery_create_time` ON `webhook_delivery` (create_time);

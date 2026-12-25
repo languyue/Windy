@@ -85,6 +85,16 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- 单机 SQLite 模式下 master 与 console 共用同一套建表/种子脚本，脚本统一维护在 windy-starter -->
+      <resource>
+        <directory>${project.basedir}/../windy-console/windy-starter/src/main/resources/sql/sqlite</directory>
+        <targetPath>sql/sqlite</targetPath>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>

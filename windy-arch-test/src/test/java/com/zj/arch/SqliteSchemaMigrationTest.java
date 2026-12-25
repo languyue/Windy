@@ -255,8 +255,8 @@ class SqliteSchemaMigrationTest {
         assertEquals(0, resultSet.getInt(1), "旧 environment 数据应被清空");
       }
       try (ResultSet resultSet = statement.executeQuery(
-          "SELECT count(*) FROM `environment` WHERE env_id='50ec1db3137d43b49fc7a1f3b447475f' "
-              + "AND env_code='demo-dev'")) {
+          "SELECT count(*) FROM `environment` WHERE env_id='1d2f6a32872b42688dddb6f6cbd29b6b' "
+              + "AND env_code='dev'")) {
         assertTrue(resultSet.next());
         assertEquals(1, resultSet.getInt(1), "升级后应补种默认 SSH 开发环境");
       }
@@ -293,12 +293,19 @@ class SqliteSchemaMigrationTest {
           + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,NULL,NULL,NULL,NULL,NULL)");
       statement.execute("CREATE TABLE `pipeline_history` ("
           + "`id` INTEGER NOT NULL, `history_id` TEXT NOT NULL, `pipeline_id` TEXT NOT NULL, "
-          + "`pipeline_name` TEXT DEFAULT NULL, `branch` TEXT NOT NULL, "
-          + "`config` TEXT DEFAULT '', `pipeline_status` INTEGER NOT NULL, "
-          + "`current_stage_id` TEXT DEFAULT NULL, `create_time` INTEGER NOT NULL, "
-          + "`update_time` INTEGER DEFAULT NULL, PRIMARY KEY (id))");
-      statement.execute("INSERT INTO `pipeline_history` VALUES "
-          + "(1,'h-legacy','p1','旧流水线','main','',2,'stage-1',1,1)");
+          + "`service_id` TEXT DEFAULT NULL, `scope` TEXT DEFAULT NULL, `stage` TEXT DEFAULT NULL, "
+          + "`pipeline_name` TEXT DEFAULT NULL, `branch` TEXT NOT NULL, `config` TEXT DEFAULT '', "
+          + "`pipeline_status` INTEGER NOT NULL, `executor` TEXT DEFAULT NULL, "
+          + "`commit_id` TEXT DEFAULT NULL, `commit_user` TEXT DEFAULT NULL, "
+          + "`commit_message` TEXT DEFAULT NULL, `artifact_id` TEXT DEFAULT NULL, "
+          + "`artifact_version` TEXT DEFAULT NULL, `artifact_type` TEXT DEFAULT NULL, "
+          + "`artifact_digest` TEXT DEFAULT NULL, `current_stage_id` TEXT DEFAULT NULL, "
+          + "`start_time` INTEGER DEFAULT NULL, `end_time` INTEGER DEFAULT NULL, "
+          + "`duration` INTEGER DEFAULT NULL, `trigger_type` INTEGER DEFAULT NULL, "
+          + "`create_time` INTEGER NOT NULL, `update_time` INTEGER DEFAULT NULL, PRIMARY KEY (id))");
+      statement.execute("INSERT INTO `pipeline_history` (`id`, `history_id`, `pipeline_id`, "
+          + "`pipeline_name`, `branch`, `config`, `pipeline_status`, `current_stage_id`, "
+          + "`create_time`, `update_time`) VALUES (1,'h-legacy','p1','旧流水线','main','',2,'stage-1',1,1)");
       statement.execute("PRAGMA user_version = 21");
     }
 
@@ -344,9 +351,20 @@ class SqliteSchemaMigrationTest {
           + "(1,'n1','s1','p1','代码构建',1,'{}',1,1,1)");
       statement.execute("CREATE TABLE `pipeline_history` ("
           + "`id` INTEGER NOT NULL, `history_id` TEXT NOT NULL, `pipeline_id` TEXT NOT NULL, "
-          + "`branch` TEXT NOT NULL, `pipeline_status` INTEGER NOT NULL, "
-          + "`create_time` INTEGER NOT NULL, `update_time` INTEGER, PRIMARY KEY (id))");
-      statement.execute("INSERT INTO `pipeline_history` VALUES (1,'h1','p1','main',2,1,1)");
+          + "`service_id` TEXT DEFAULT NULL, `scope` TEXT DEFAULT NULL, `stage` TEXT DEFAULT NULL, "
+          + "`pipeline_name` TEXT DEFAULT NULL, `branch` TEXT NOT NULL, `config` TEXT DEFAULT '', "
+          + "`pipeline_status` INTEGER NOT NULL, `executor` TEXT DEFAULT NULL, "
+          + "`commit_id` TEXT DEFAULT NULL, `commit_user` TEXT DEFAULT NULL, "
+          + "`commit_message` TEXT DEFAULT NULL, `artifact_id` TEXT DEFAULT NULL, "
+          + "`artifact_version` TEXT DEFAULT NULL, `artifact_type` TEXT DEFAULT NULL, "
+          + "`artifact_digest` TEXT DEFAULT NULL, `current_stage_id` TEXT DEFAULT NULL, "
+          + "`stage_snapshot` TEXT DEFAULT NULL, `start_time` INTEGER DEFAULT NULL, "
+          + "`end_time` INTEGER DEFAULT NULL, `duration` INTEGER DEFAULT NULL, "
+          + "`trigger_type` INTEGER DEFAULT NULL, `create_time` INTEGER NOT NULL, "
+          + "`update_time` INTEGER DEFAULT NULL, PRIMARY KEY (id))");
+      statement.execute("INSERT INTO `pipeline_history` (`id`, `history_id`, `pipeline_id`, "
+          + "`branch`, `pipeline_status`, `create_time`, `update_time`) "
+          + "VALUES (1,'h1','p1','main',2,1,1)");
       statement.execute("CREATE TABLE `node_bind` ("
           + "`id` INTEGER NOT NULL PRIMARY KEY, `node_id` TEXT NOT NULL, `node_name` TEXT NOT NULL, "
           + "`user_id` TEXT, `description` TEXT, `create_time` INTEGER NOT NULL, "
@@ -413,7 +431,7 @@ class SqliteSchemaMigrationTest {
       statement.execute("DELETE FROM `environment`");
       statement.execute("DELETE FROM `pipeline_template`");
       statement.execute("DELETE FROM `service_api`");
-      statement.execute("DELETE FROM `test_case` WHERE `test_case_id`='876b5f2d0a9e4181b20deac4782b21af'");
+      statement.execute("DELETE FROM `test_case` WHERE `test_case_id`='c7a057031c1d493e9c4a0cb8a331e456'");
       statement.execute("DELETE FROM `resource` "
           + "WHERE `resource_id`='perm:79052a820e9acb1bf9719fe67058bafe'");
       statement.execute("DELETE FROM `role_resource` "
@@ -436,14 +454,14 @@ class SqliteSchemaMigrationTest {
     try (Connection connection = dataSource.getConnection();
         Statement statement = connection.createStatement()) {
       assertEquals(1, queryInt(statement,
-          "SELECT count(*) FROM `environment` WHERE env_id='50ec1db3137d43b49fc7a1f3b447475f' "
-              + "AND env_code='demo-dev'"), "升级后应补种默认 SSH 开发环境");
+          "SELECT count(*) FROM `environment` WHERE env_id='1d2f6a32872b42688dddb6f6cbd29b6b' "
+              + "AND env_code='dev'"), "升级后应补种默认 SSH 开发环境");
       assertEquals(4, queryInt(statement, "SELECT count(*) FROM `pipeline_template`"),
           "升级后应补种标准流水线模版");
       assertEquals(2, queryInt(statement, "SELECT count(*) FROM `service_api` WHERE status=1"),
           "升级后应补种服务接口");
       assertEquals(1, queryInt(statement,
-          "SELECT count(*) FROM `test_case` WHERE test_case_id='876b5f2d0a9e4181b20deac4782b21af'"),
+          "SELECT count(*) FROM `test_case` WHERE test_case_id='c7a057031c1d493e9c4a0cb8a331e456'"),
           "升级后应补种演示测试集");
       assertEquals(1, queryInt(statement,
           "SELECT count(*) FROM `resource` WHERE content='system:write' "
@@ -461,7 +479,7 @@ class SqliteSchemaMigrationTest {
           "升级后历史内置角色的资源绑定应被清理");
       assertEquals(0, queryInt(statement,
           "SELECT count(*) FROM `node_bind` WHERE user_id='admin'"), "升级后节点类型不应再指向 admin");
-      assertEquals(9, queryInt(statement,
+      assertEquals(8, queryInt(statement,
           "SELECT count(*) FROM `node_bind` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753'"),
           "升级后节点类型应归属默认管理员 windy");
       assertEquals(0, queryInt(statement,
@@ -470,7 +488,7 @@ class SqliteSchemaMigrationTest {
       assertEquals(0, queryInt(statement,
           "SELECT count(*) FROM `resource_member` "
               + "WHERE resource_id='c803c94b2f8f45e8a09b56168d2d14b0'"), "升级后应清理悬空的服务成员");
-      assertEquals(2, queryInt(statement, "SELECT count(*) FROM `pipeline` WHERE stage='dev'"),
+      assertEquals(3, queryInt(statement, "SELECT count(*) FROM `pipeline` WHERE stage='dev'"),
           "升级后演示流水线应补齐 dev 阶段");
       assertEquals(29, queryInt(statement, "PRAGMA user_version"), "升级后库版本应为 29");
     } finally {

@@ -5,8 +5,8 @@
   python3 shell/tools/gen_sqlite_schema.py
 
 产物:
-  windy-domain/src/main/resources/db/sqlite/windy-sqlite-schema.sql
-  windy-domain/src/main/resources/db/sqlite/windy-sqlite-data.sql
+  windy-console/windy-starter/src/main/resources/sql/sqlite/windy-sqlite-schema.sql
+  windy-console/windy-starter/src/main/resources/sql/sqlite/windy-sqlite-data.sql
 
 SQLite 默认导入数据与 MySQL 版保持一致：windy.sql 中所有含 INSERT 的表全部迁入默认种子。
 脚本末尾会用临时 SQLite 库导入一遍产物做自检，任一校验失败以非 0 退出。
@@ -23,7 +23,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SOURCE = os.path.join(
     ROOT, "windy-console", "windy-starter", "src", "main", "resources", "sql", "windy.sql"
 )
-OUT_DIR = os.path.join(ROOT, "windy-domain", "src", "main", "resources", "db", "sqlite")
+OUT_DIR = os.path.join(
+    ROOT, "windy-console", "windy-starter", "src", "main", "resources", "sql", "sqlite"
+)
 SCHEMA_OUT = os.path.join(OUT_DIR, "windy-sqlite-schema.sql")
 DATA_OUT = os.path.join(OUT_DIR, "windy-sqlite-data.sql")
 
@@ -31,23 +33,36 @@ EXPECTED_TABLES = 71
 EXPECTED_INDEXES = 145
 
 # SQLite 默认种子与 MySQL 版保持一致：windy.sql 中所有含 INSERT 的表都在此清单内，
-# 包含账号/组织/角色权限、服务与 API、用例与任务、需求与空间、环境、流水线及模版等默认演示数据。
+# 包含账号/组织/角色权限、服务与 API、用例与任务、需求与空间、环境、流水线及模 版等默认数据。
+# 调度日志、乐观锁、令牌等运行态表已清空，表名保留在清单中以便按需恢复导出。
 # 新增带默认数据的表时必须同步加入清单，否则生成脚本会直接失败。
 SEED_TABLES = [
-    "bind_branch",
-    "build_tool",
+    "api_token",
+    "bug",
     "business_status",
-    "code_change",
+    "comment",
     "demand",
+    "dispatch_log",
     "environment",
+    "environment_app",
+    "environment_deploy_record",
     "execute_point",
     "execute_template",
     "feature_info",
+    "iteration",
     "microservice",
     "node_bind",
+    "node_record",
+    "optimistic_lock",
+    "password_reset_request",
     "pipeline",
     "pipeline_action",
+    "pipeline_action_env",
+    "pipeline_action_env_var",
+    "pipeline_deployment",
+    "pipeline_history",
     "pipeline_node",
+    "pipeline_pr",
     "pipeline_stage",
     "pipeline_template",
     "resource",
@@ -56,8 +71,9 @@ SEED_TABLES = [
     "role_resource",
     "service_api",
     "space",
-    "system_config",
+    "sub_dispatch_log",
     "task_info",
+    "task_record",
     "test_case",
     "test_case_config",
     "user",
@@ -401,45 +417,48 @@ def self_check(schema_sql, data_sql):
         if not user or not str(user[1]).startswith("$2a$"):
             raise AssertionError("default account windy password must be bcrypt hashed")
         if user[2] != 1:
-            raise AssertionError("default account windy must require password reset")
-
-        config = connection.execute(
-            "SELECT config_detail FROM `system_config` WHERE config_name='default_pipeline'"
-        ).fetchone()
-        if not config:
-            raise AssertionError("default_pipeline config missing")
-        outer = json.loads(config[0])
-        inner = json.loads(outer["configDetail"])
-        if not isinstance(inner, list) or not inner:
-            raise AssertionError("default_pipeline config is not a non-empty json list")
+            raise AssertionError("default account windy should require password reset")
 
         expected_rows = {
-            "bind_branch": 1,
-            "build_tool": 2,
+            "api_token": 2,
+            "bug": 0,
             "business_status": 34,
-            "code_change": 1,
-            "demand": 1,
+            "comment": 0,
+            "demand": 0,
+            "dispatch_log": 0,
             "environment": 1,
-            "execute_point": 3,
-            "execute_template": 13,
-            "feature_info": 8,
+            "environment_app": 1,
+            "environment_deploy_record": 3,
+            "execute_point": 2,
+            "execute_template": 15,
+            "feature_info": 2,
+            "iteration": 1,
             "microservice": 1,
-            "node_bind": 9,
-            "pipeline": 2,
-            "pipeline_action": 9,
-            "pipeline_node": 4,
-            "pipeline_stage": 8,
+            "node_bind": 8,
+            "node_record": 16,
+            "optimistic_lock": 0,
+            "password_reset_request": 0,
+            "pipeline": 7,
+            "pipeline_action": 10,
+            "pipeline_action_env": 1,
+            "pipeline_action_env_var": 2,
+            "pipeline_deployment": 4,
+            "pipeline_history": 6,
+            "pipeline_node": 19,
+            "pipeline_pr": 1,
+            "pipeline_stage": 23,
             "pipeline_template": 4,
-            "resource": 24,
-            "resource_member": 1,
+            "resource": 41,
+            "resource_member": 3,
             "role": 10,
             "role_resource": 155,
             "service_api": 2,
-            "space": 1,
-            "system_config": 1,
+            "space": 3,
+            "sub_dispatch_log": 0,
             "task_info": 1,
+            "task_record": 3,
             "test_case": 1,
-            "test_case_config": 1,
+            "test_case_config": 2,
             "user": 1,
             "user_role": 2,
             "windy_group": 1,
@@ -467,20 +486,11 @@ def self_check(schema_sql, data_sql):
 
 
 def check_dangling_references(connection):
-    """默认种子内部不能有悬空引用，演示数据应开箱可用。"""
+    """种子数据内部不能有悬空引用，演示数据应开箱可用。"""
     dangling_checks = {
-        "node_bind.user_id": "SELECT count(*) FROM `node_bind` WHERE NOT EXISTS ("
-            "SELECT 1 FROM `user` WHERE `user`.`user_id`=`node_bind`.`user_id`)",
-        "pipeline.service_id": "SELECT count(*) FROM `pipeline` WHERE `service_id` <> '' "
-            "AND NOT EXISTS (SELECT 1 FROM `microservice` "
-            "WHERE `microservice`.`service_id`=`pipeline`.`service_id`)",
         "resource_member.resource_id": "SELECT count(*) FROM `resource_member` "
             "WHERE `member_type`='service' AND NOT EXISTS (SELECT 1 FROM `microservice` "
             "WHERE `microservice`.`service_id`=`resource_member`.`resource_id`)",
-        "user_role.user_id": "SELECT count(*) FROM `user_role` WHERE NOT EXISTS ("
-            "SELECT 1 FROM `user` WHERE `user`.`user_id`=`user_role`.`user_id`) "
-            "AND NOT EXISTS (SELECT 1 FROM `windy_group` "
-            "WHERE `windy_group`.`group_id`=`user_role`.`user_id`)",
         "execute_point.feature_id": "SELECT count(*) FROM `execute_point` WHERE NOT EXISTS "
             "(SELECT 1 FROM `feature_info` "
             "WHERE `feature_info`.`feature_id`=`execute_point`.`feature_id`)",
@@ -493,12 +503,37 @@ def check_dangling_references(connection):
         "task_info.service_id": "SELECT count(*) FROM `task_info` WHERE `service_id` IS NOT NULL "
             "AND NOT EXISTS (SELECT 1 FROM `microservice` "
             "WHERE `microservice`.`service_id`=`task_info`.`service_id`)",
+        "demand.space_id": "SELECT count(*) FROM `demand` WHERE `space_id` IS NOT NULL AND NOT EXISTS "
+            "(SELECT 1 FROM `space` WHERE `space`.`space_id`=`demand`.`space_id`)",
+        "node_bind.user_id": "SELECT count(*) FROM `node_bind` WHERE NOT EXISTS ("
+            "SELECT 1 FROM `user` WHERE `user`.`user_id`=`node_bind`.`user_id`)",
+        "pipeline.service_id": "SELECT count(*) FROM `pipeline` WHERE `service_id` <> '' "
+            "AND NOT EXISTS (SELECT 1 FROM `microservice` "
+            "WHERE `microservice`.`service_id`=`pipeline`.`service_id`)",
+        "user_role.user_id": "SELECT count(*) FROM `user_role` WHERE NOT EXISTS ("
+            "SELECT 1 FROM `user` WHERE `user`.`user_id`=`user_role`.`user_id`) "
+            "AND NOT EXISTS (SELECT 1 FROM `windy_group` "
+            "WHERE `windy_group`.`group_id`=`user_role`.`user_id`)",
         "resource_member.relation_id": "SELECT count(*) FROM `resource_member` WHERE NOT EXISTS "
             "(SELECT 1 FROM `user` WHERE `user`.`user_id`=`resource_member`.`relation_id`)",
         "space.user_id": "SELECT count(*) FROM `space` WHERE NOT EXISTS "
             "(SELECT 1 FROM `user` WHERE `user`.`user_id`=`space`.`user_id`)",
-        "demand.space_id": "SELECT count(*) FROM `demand` WHERE `space_id` IS NOT NULL AND NOT EXISTS "
-            "(SELECT 1 FROM `space` WHERE `space`.`space_id`=`demand`.`space_id`)",
+        "comment.user_id": "SELECT count(*) FROM `comment` WHERE `user_id` IS NOT NULL "
+            "AND `user_id` <> '' AND NOT EXISTS (SELECT 1 FROM `user` "
+            "WHERE `user`.`user_id`=`comment`.`user_id`)",
+        "bug.proposer": "SELECT count(*) FROM `bug` WHERE `proposer` <> '' "
+            "AND NOT EXISTS (SELECT 1 FROM `user` WHERE `user`.`user_id`=`bug`.`proposer`)",
+        "bug.acceptor": "SELECT count(*) FROM `bug` WHERE `acceptor` <> '' "
+            "AND NOT EXISTS (SELECT 1 FROM `user` WHERE `user`.`user_id`=`bug`.`acceptor`)",
+        "demand.proposer": "SELECT count(*) FROM `demand` WHERE `proposer` <> '' "
+            "AND NOT EXISTS (SELECT 1 FROM `user` WHERE `user`.`user_id`=`demand`.`proposer`)",
+        "demand.acceptor": "SELECT count(*) FROM `demand` WHERE `acceptor` <> '' "
+            "AND NOT EXISTS (SELECT 1 FROM `user` WHERE `user`.`user_id`=`demand`.`acceptor`)",
+        "api_token.user_id": "SELECT count(*) FROM `api_token` WHERE NOT EXISTS "
+            "(SELECT 1 FROM `user` WHERE `user`.`user_id`=`api_token`.`user_id`)",
+        "password_reset_request.user_id": "SELECT count(*) FROM `password_reset_request` "
+            "WHERE NOT EXISTS (SELECT 1 FROM `user` "
+            "WHERE `user`.`user_id`=`password_reset_request`.`user_id`)",
     }
     for name, sql in dangling_checks.items():
         if connection.execute(sql).fetchone()[0] != 0:
@@ -519,7 +554,12 @@ def check_dangling_references(connection):
             value = param_list.get(key)
             if value and connection.execute(
                     "SELECT count(*) FROM `%s` WHERE `%s`=?" % (table, column), (value,)).fetchone()[0] == 0:
-                raise AssertionError("pipeline_node %s references missing %s=%s" % (node_name, key, value))
+                raise AssertionError("pipeline_node %s references missing %s=%s"
+                                     % (node_name, key, value))
+
+    if connection.execute(
+            "SELECT count(*) FROM `pipeline` WHERE `stage` IS NULL OR `stage`=''").fetchone()[0]:
+        raise AssertionError("pipeline stage missing")
 
     pr_template = connection.execute(
         "SELECT `stage_list` FROM `pipeline_template` WHERE `stage`='pr'").fetchall()
@@ -546,16 +586,13 @@ def check_dangling_references(connection):
                         raise AssertionError("%s pipeline template must not contain build node" % stage)
 
     env = connection.execute(
-        "SELECT `env_type`, `env_status` FROM `environment` "
-        "WHERE `env_id`='50ec1db3137d43b49fc7a1f3b447475f'").fetchone()
-    if not env or env[0] != 1 or env[1] != 2:
-        raise AssertionError("default SSH environment missing or invalid")
+        "SELECT count(*) FROM `environment` WHERE `env_type`=1 AND `env_status`=2").fetchone()
+    if env[0] == 0:
+        raise AssertionError("SSH environment missing or invalid")
 
-    service_config = connection.execute(
-        "SELECT `config` FROM `microservice` "
-        "WHERE `service_id`='d738e2841bc041a38cab9d3179dd0434'").fetchone()
-    if not service_config or "github_pat" in (service_config[0] or ""):
-        raise AssertionError("default service must not contain hardcoded access token")
+    if connection.execute(
+            "SELECT count(*) FROM `microservice` WHERE `config` LIKE '%github_pat%'").fetchone()[0]:
+        raise AssertionError("microservice config must not contain hardcoded access token")
     if connection.execute(
             "SELECT count(*) FROM `pipeline_node` WHERE `config` LIKE '%localhost:8888%'").fetchone()[0]:
         raise AssertionError("pipeline_node config still references localhost:8888")

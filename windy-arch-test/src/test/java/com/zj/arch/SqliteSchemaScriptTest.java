@@ -1,7 +1,5 @@
 package com.zj.arch;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
@@ -41,17 +39,15 @@ public class SqliteSchemaScriptTest {
 
   private static final int EXPECTED_INDEXES = 145;
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
-
   @Test
   void schemaAndSeedShouldBeImportableAndIdempotent() throws Exception {
     Path repositoryRoot = findRepositoryRoot();
     Path mysqlDump = repositoryRoot.resolve(
         "windy-console/windy-starter/src/main/resources/sql/windy.sql");
     Path schema = repositoryRoot.resolve(
-        "windy-domain/src/main/resources/db/sqlite/windy-sqlite-schema.sql");
+        "windy-console/windy-starter/src/main/resources/sql/sqlite/windy-sqlite-schema.sql");
     Path data = repositoryRoot.resolve(
-        "windy-domain/src/main/resources/db/sqlite/windy-sqlite-data.sql");
+        "windy-console/windy-starter/src/main/resources/sql/sqlite/windy-sqlite-data.sql");
     assertTrue(Files.isRegularFile(schema),
         "缺少 SQLite 建表脚本，请先执行 python3 shell/tools/gen_sqlite_schema.py: " + schema);
     assertTrue(Files.isRegularFile(data),
@@ -91,7 +87,7 @@ public class SqliteSchemaScriptTest {
 
       // 幂等：重复执行不会写重复种子
       assertEquals(1, queryLong(connection, "SELECT count(*) FROM `user`"), "种子用户被重复写入");
-      assertEquals(24, queryLong(connection, "SELECT count(*) FROM `resource`"), "种子菜单被重复写入");
+      assertEquals(41, queryLong(connection, "SELECT count(*) FROM `resource`"), "种子菜单被重复写入");
       assertEquals(0, queryLong(connection,
           "SELECT count(*) FROM `resource` WHERE content='/**'"), "所有接口兜底资源应已移除");
       assertEquals(1, queryLong(connection,
@@ -125,14 +121,34 @@ public class SqliteSchemaScriptTest {
       assertEquals(0, queryLong(connection,
           "SELECT count(*) FROM `user_role` WHERE user_id='8484171e0805487ca4afdb990c2a74d8'"),
           "悬空用户的角色绑定应被清理");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM `user_role` WHERE user_id='e834c948b5474666aac1d9aa12cb3a5a'"),
+          "已删除用户的角色绑定应已清理");
+      assertEquals(3, queryLong(connection,
+          "SELECT count(*) FROM `space` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753'"),
+          "种子空间应全部归属默认管理员 windy");
+      assertEquals(3, queryLong(connection, "SELECT count(*) FROM `resource_member`"),
+          "种子资源成员关系数量不符合预期");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM `resource_member` WHERE relation_id NOT IN "
+              + "(SELECT user_id FROM `user`)"), "资源成员关系不应指向不存在的用户");
       assertEquals(1, queryLong(connection,
-          "SELECT count(*) FROM `environment` WHERE env_id='50ec1db3137d43b49fc7a1f3b447475f' "
-              + "AND env_code='demo-dev' AND env_type=1 AND env_status=2"), "默认 SSH 开发环境缺失");
+          "SELECT count(*) FROM `environment` WHERE env_id='1d2f6a32872b42688dddb6f6cbd29b6b' "
+              + "AND env_code='dev' AND env_type=1 AND env_status=2"), "默认 SSH 开发环境缺失");
       assertEquals(4, queryLong(connection,
           "SELECT count(DISTINCT stage) FROM `pipeline_template` "
               + "WHERE stage IN ('dev','pr','staging','prod')"), "标准流水线模版应覆盖开发/PR/预发/生产四个阶段");
-      assertEquals(2, queryLong(connection,
+      assertEquals(3, queryLong(connection,
           "SELECT count(*) FROM `pipeline` WHERE stage='dev'"), "演示流水线应补齐阶段");
+      assertEquals(2, queryLong(connection,
+          "SELECT count(*) FROM `pipeline` WHERE pipeline_id IN "
+              + "('e9750851db224383b49a0952d8bf1245','4dd645438ba6496590be022af87e662b') "
+              + "AND service_id='db1734070f864206821a8b0ce3b6ccfe'"),
+          "演示流水线应归属当前演示服务 windy-demo");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM `pipeline_node` WHERE config LIKE '%50ec1db3137d43b49fc7a1f3b447475f%' "
+              + "OR config LIKE '%65f8105fa5184f0e9c4185cf0e5e3c1c%'"),
+          "流水线节点不应残留已删除环境/任务的引用");
       assertEquals(1, queryLong(connection,
           "SELECT count(*) FROM `microservice` WHERE service_name='windy-demo' "
               + "AND config NOT LIKE '%github_pat%'"), "演示服务配置不应残留明文访问令牌");
@@ -151,13 +167,19 @@ public class SqliteSchemaScriptTest {
           "默认账号 windy 的密码必须是 BCrypt 摘要，不能落库明文");
       assertEquals(1, queryLong(connection,
           "SELECT password_reset_required FROM `user` WHERE user_name='windy'"),
-          "默认账号首次登录必须强制重置密码");
-
-      String configDetail = queryString(connection,
-          "SELECT config_detail FROM `system_config` WHERE config_name='default_pipeline'");
-      JsonNode outer = MAPPER.readTree(configDetail);
-      JsonNode inner = MAPPER.readTree(outer.get("configDetail").asText());
-      assertTrue(inner.isArray() && inner.size() > 0, "默认流水线图必须是可解析的 JSON 数组");
+          "默认账号应处于初始化改密状态");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM `user` WHERE last_login_time IS NOT NULL OR last_login_ip IS NOT NULL"),
+          "默认账号不应残留登录记录");
+      assertEquals(2, queryLong(connection,
+          "SELECT count(*) FROM `api_token` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753' "
+              + "AND status=1"), "种子只应保留默认管理员正在使用的令牌");
+      String[] clearedTables = {"bug", "comment", "demand", "dispatch_log", "optimistic_lock",
+          "password_reset_request", "sub_dispatch_log"};
+      for (String table : clearedTables) {
+        assertEquals(0, queryLong(connection, "SELECT count(*) FROM `" + table + "`"),
+            table + " 属于已清理的业务或运行态数据，种子不应残留");
+      }
 
       assertEquals("BLOB", queryString(connection,
           "SELECT type FROM pragma_table_info('plugin_info') WHERE name='file_data'"),
@@ -206,11 +228,11 @@ public class SqliteSchemaScriptTest {
       assertEquals(1, queryLong(connection,
           "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='webhook_delivery'"),
           "缺少 webhook_delivery 表");
-      assertEquals(9, queryLong(connection, "SELECT count(*) FROM `node_bind`"), "种子节点类型数量不符合预期");
-      assertEquals(9, queryLong(connection,
+      assertEquals(8, queryLong(connection, "SELECT count(*) FROM `node_bind`"), "种子节点类型数量不符合预期");
+      assertEquals(8, queryLong(connection,
           "SELECT count(*) FROM `node_bind` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753'"),
-          "节点类型应全部归属默认管理员 windy");
-      assertEquals(9, queryLong(connection, "SELECT count(*) FROM `pipeline_action`"), "种子节点执行器数量不符合预期");
+          "节点类型应归属默认管理员 windy");
+      assertEquals(10, queryLong(connection, "SELECT count(*) FROM `pipeline_action`"), "种子节点执行器数量不符合预期");
     } finally {
       deleteQuietly(tempDatabase);
       deleteQuietly(Paths.get(tempDatabase + "-wal"));
