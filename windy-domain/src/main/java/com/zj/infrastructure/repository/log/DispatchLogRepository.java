@@ -3,8 +3,8 @@ package com.zj.infrastructure.repository.log;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.infrastructure.entity.po.log.DispatchLog;
@@ -32,7 +32,11 @@ public class DispatchLogRepository extends ServiceImpl<DispatchLogMapper, Dispat
 
   @Override
   public List<DispatchLogBO> getRunningDispatchLog() {
+    //定时兜底扫描不取大字段 source_id 以外的全量列，只查认领与恢复所需字段
     List<DispatchLog> dispatchLogs = list(Wrappers.lambdaQuery(DispatchLog.class)
+        .select(DispatchLog::getLogId, DispatchLog::getLogType, DispatchLog::getSourceId,
+            DispatchLog::getSourceName, DispatchLog::getNodeIp, DispatchLog::getLogStatus,
+            DispatchLog::getSourceRecordId, DispatchLog::getLockVersion, DispatchLog::getUpdateTime)
         .eq(DispatchLog::getLogStatus, ProcessStatus.RUNNING.getType()));
     return dispatchLogs.stream().map(this::convertDispatchLogBO).collect(Collectors.toList());
   }
@@ -95,6 +99,17 @@ public class DispatchLogRepository extends ServiceImpl<DispatchLogMapper, Dispat
   public DispatchLogBO getDispatchLog(String logId) {
     DispatchLog dispatchLog = getOne(
         Wrappers.lambdaQuery(DispatchLog.class).eq(DispatchLog::getLogId, logId));
+    return convertDispatchLogBO(dispatchLog);
+  }
+
+  @Override
+  public DispatchLogBO getDispatchLogBySourceRecordId(String sourceRecordId) {
+    if (StringUtils.isBlank(sourceRecordId)) {
+      return null;
+    }
+    DispatchLog dispatchLog = getOne(Wrappers.lambdaQuery(DispatchLog.class)
+        .eq(DispatchLog::getSourceRecordId, sourceRecordId)
+        .orderByDesc(DispatchLog::getCreateTime).last("limit 1"));
     return convertDispatchLogBO(dispatchLog);
   }
 

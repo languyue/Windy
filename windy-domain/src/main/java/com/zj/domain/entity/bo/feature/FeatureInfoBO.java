@@ -23,11 +23,6 @@ public class FeatureInfoBO {
     private String featureName;
 
     /**
-     * 用例的测试步骤
-     */
-    private String testStep;
-
-    /**
      * 父节点Id
      */
     private String parentId;

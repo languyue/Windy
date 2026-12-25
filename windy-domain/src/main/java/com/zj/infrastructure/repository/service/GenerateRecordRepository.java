@@ -1,10 +1,10 @@
 package com.zj.infrastructure.repository.service;
 
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.json.ContractJson;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.generate.GenerateDetail;
-import com.zj.common.entity.generate.GenerateRecordBO;
+import com.zj.contract.model.generate.GenerateDetail;
+import com.zj.domain.entity.bo.service.GenerateRecordBO;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.infrastructure.entity.po.service.GenerateRecord;
 import com.zj.infrastructure.mapper.service.GenerateRecordMapper;
@@ -46,6 +46,11 @@ public class GenerateRecordRepository extends ServiceImpl<GenerateRecordMapper, 
         generateRecord.setUpdateTime(System.currentTimeMillis());
         return update(generateRecord, Wrappers.lambdaUpdate(GenerateRecord.class).eq(GenerateRecord::getRecordId,
                 generateRecord.getRecordId()));
+    }
+
+    @Override
+    public boolean delete(String recordId) {
+        return remove(Wrappers.lambdaQuery(GenerateRecord.class).eq(GenerateRecord::getRecordId, recordId));
     }
 
     private static GenerateRecord convertGenerateRecord(GenerateRecordBO generateRecordBO) {

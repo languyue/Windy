@@ -1,5 +1,6 @@
 package com.zj.pipeline.entity.vo;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 /**
@@ -12,6 +13,10 @@ import lombok.Data;
 public class GiteaRepositoryVo {
 
   private String name;
+
+  @JsonProperty("full_name")
+  private String fullName;
+
   private Permissions permissions;
 
   @Data

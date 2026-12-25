@@ -40,11 +40,6 @@ public class FeatureInfo {
     private Integer status;
 
     /**
-     * 用例的测试步骤
-     */
-    private String testStep;
-
-    /**
      * 排序
      */
     private Integer sortOrder;

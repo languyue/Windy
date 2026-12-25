@@ -1,19 +1,20 @@
 package com.zj.feature.service;
 
-import com.zj.contract.feature.CompareDefine;
+import com.zj.contract.model.feature.CompareDefine;
 import com.zj.common.enums.CompareType;
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.enums.InvokerType;
-import com.zj.contract.enums.LogType;
+import com.zj.contract.support.enums.LogType;
 import com.zj.common.enums.TemplateType;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.port.IMasterApi;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.rpc.IMasterApi;
+import com.zj.contract.rpc.IMasterCommand;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.feature.ExecutePointBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.entity.bo.feature.TestCaseConfigBO;
@@ -35,6 +36,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -63,10 +65,14 @@ public class FeatureService {
     private final UniqueIdService uniqueIdService;
     private final IFeatureCommandRepository featureRepository;
     private final IMasterApi masterInvoker;
+    private final IMasterCommand masterCommand;
+    private final TransactionTemplate transactionTemplate;
 
     public FeatureService(ExecutePointService executePointService, TestCaseService testCaseService,
                           TestCaseConfigService testCaseConfigService, FeatureTagService featureTagService,
-                          UniqueIdService uniqueIdService, IFeatureCommandRepository featureRepository, IMasterApi masterInvoker) {
+                          UniqueIdService uniqueIdService, IFeatureCommandRepository featureRepository,
+                          IMasterApi masterInvoker, IMasterCommand masterCommand,
+                          TransactionTemplate transactionTemplate) {
         this.executePointService = executePointService;
         this.testCaseService = testCaseService;
         this.testCaseConfigService = testCaseConfigService;
@@ -74,6 +80,8 @@ public class FeatureService {
         this.uniqueIdService = uniqueIdService;
         this.featureRepository = featureRepository;
         this.masterInvoker = masterInvoker;
+        this.masterCommand = masterCommand;
+        this.transactionTemplate = transactionTemplate;
     }
 
     public List<FeatureNodeDto> getFeatureTreeList(String testCaseId) {
@@ -248,18 +256,44 @@ public class FeatureService {
         return addConfigCount > 0;
     }
 
-    @Transactional
     public boolean deleteByFeatureId(String featureId) {
         List<FeatureInfoBO> subFeatures = featureRepository.getSubFeatures(featureId);
         if (!CollectionUtils.isEmpty(subFeatures)) {
             throw new ApiException(ErrorCode.SUB_FEATURE_EXIST);
         }
-        executePointService.deleteByFeatureId(featureId);
-        return featureRepository.deleteByFeatureId(featureId);
+        // 执行历史与执行明细的写权在 master，必须先于本地事务下发：
+        // SQLite WAL 下本地事务先读后写、期间 master 提交了其它写，会因读快照过期报 database is locked
+        deleteFeatureHistories(Collections.singletonList(featureId));
+        Boolean result = transactionTemplate.execute(status -> {
+            executePointService.deleteByFeatureId(featureId);
+            featureTagService.deleteByFeatureId(featureId);
+            return featureRepository.deleteByFeatureId(featureId);
+        });
+        log.info("delete feature featureId={} result={}", featureId, result);
+        return Boolean.TRUE.equals(result);
     }
 
     public Boolean batchDeleteByFeatureId(BatchDeleteDto batchDeleteDto) {
-        return featureRepository.batchDeleteByFeatureId(batchDeleteDto.getFeatures());
+        List<String> featureIds = batchDeleteDto.getFeatures();
+        if (CollectionUtils.isEmpty(featureIds)) {
+            return false;
+        }
+        deleteFeatureHistories(featureIds);
+        Boolean result = transactionTemplate.execute(status -> {
+            executePointService.deleteByFeatureIds(featureIds);
+            featureTagService.deleteByFeatureIds(featureIds);
+            return featureRepository.batchDeleteByFeatureId(featureIds);
+        });
+        log.info("batch delete feature size={} result={}", featureIds.size(), result);
+        return Boolean.TRUE.equals(result);
+    }
+
+    private void deleteFeatureHistories(List<String> featureIds) {
+        boolean historyDeleted = masterCommand.deleteFeatureHistoriesByFeatureIds(featureIds);
+        if (!historyDeleted) {
+            log.info("delete feature histories failed featureIds={}", featureIds);
+            throw new ApiException(ErrorCode.DELETE_FEATURE_FAILED);
+        }
     }
 
     public List<FeatureNodeDto> filterFeaturesByTag(TagFilterDto tagFilterDTO) {

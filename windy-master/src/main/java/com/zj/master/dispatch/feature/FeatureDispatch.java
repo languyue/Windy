@@ -1,10 +1,10 @@
 package com.zj.master.dispatch.feature;
 
-import com.zj.contract.enums.LogType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.support.enums.LogType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.entity.bo.feature.TestCaseConfigBO;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
@@ -15,7 +15,7 @@ import com.zj.domain.repository.log.IDispatchLogCommandRepository;
 import com.zj.master.dispatch.IDispatchExecutor;
 import com.zj.master.dispatch.task.FeatureExecuteProxy;
 import com.zj.master.dispatch.task.FeatureTask;
-import com.zj.contract.feature.exec.ExecuteContext;
+import com.zj.contract.model.feature.exec.ExecuteContext;
 import com.zj.contract.support.ParamValueCaster;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -130,5 +130,10 @@ public class FeatureDispatch implements IDispatchExecutor {
     @Override
     public Integer getExecuteCount() {
         return featureExecuteProxy.getTaskSize();
+    }
+
+    @Override
+    public Integer getRunningCount() {
+        return featureExecuteProxy.getInFlightCount();
     }
 }

@@ -1,16 +1,16 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
 import com.alibaba.fastjson.JSON;
-import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.client.handler.feature.executor.vo.ScriptConfig;
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.FeatureResponse;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.common.enums.TemplateType;
-import com.zj.common.exception.ExecuteException;
-import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.support.exception.ExecuteException;
+import com.zj.contract.model.feature.ExecutorUnit;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -53,6 +53,7 @@ public class ScriptExecuteStrategy extends BaseExecuteStrategy {
                 featureExecuteContext.toMap().size());
         FeatureResponse response;
         ExecutorUnit executorUnit = executePoint.getExecutorUnit();
+        long startTime = System.currentTimeMillis();
         try {
             // 执行 JavaScript 代码
             String script = executorUnit.getService();
@@ -67,7 +68,8 @@ public class ScriptExecuteStrategy extends BaseExecuteStrategy {
             executeDetail.setResBody(result);
             executeDetail.setStatus(true);
             response = FeatureResponse.builder().name(executorUnit.getName()).pointId(executePoint.getPointId())
-                    .executeDetailVo(executeDetail).build();
+                    .executeDetailVo(executeDetail).startTime(startTime).build();
+            response.setStatus(response.getExecuteStatus());
 
             //如果配置了全局覆盖则将返回变量添加context中
             ScriptConfig scriptConfig = JSON.parseObject(executorUnit.getMethod(), ScriptConfig.class);
@@ -83,7 +85,8 @@ public class ScriptExecuteStrategy extends BaseExecuteStrategy {
             executeDetail.setErrorMessage(e.toString());
             executeDetail.setStatus(false);
             response = FeatureResponse.builder().name(executorUnit.getName()).pointId(executePoint.getPointId())
-                    .executeDetailVo(executeDetail).build();
+                    .executeDetailVo(executeDetail).startTime(startTime).build();
+            response.setStatus(response.getExecuteStatus());
         }
         return Collections.singletonList(response);
     }

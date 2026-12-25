@@ -1,14 +1,12 @@
 package com.zj.infrastructure.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.feature.exec.BatchFeatureVo;
-import com.zj.contract.json.ContractJson;
 import com.zj.domain.entity.bo.feature.TaskInfoBO;
 import com.zj.infrastructure.entity.po.feature.TaskInfo;
 import com.zj.infrastructure.mapper.feature.TaskInfoMapper;
@@ -85,14 +83,10 @@ public class TaskRepository extends ServiceImpl<TaskInfoMapper, TaskInfo> implem
   }
 
   private TaskInfo convertTaskInfo(TaskInfoBO taskInfoBO) {
-    TaskInfo taskInfo = OrikaUtil.convert(taskInfoBO, TaskInfo.class);
-    taskInfo.setTaskConfig(ContractJson.write(taskInfoBO.getExecuteConfig()));
-    return taskInfo;
+    return OrikaUtil.convert(taskInfoBO, TaskInfo.class);
   }
 
   private TaskInfoBO convertTaskInfoBO(TaskInfo taskInfo) {
-    TaskInfoBO taskInfoBO = OrikaUtil.convert(taskInfo, TaskInfoBO.class);
-    taskInfoBO.setExecuteConfig(ContractJson.read(taskInfo.getTaskConfig(), BatchFeatureVo.class));
-    return taskInfoBO;
+    return OrikaUtil.convert(taskInfo, TaskInfoBO.class);
   }
 }

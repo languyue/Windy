@@ -1,7 +1,7 @@
 package com.zj.master.dispatch.task;
 
 import com.zj.common.enums.FeatureStatus;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
@@ -9,7 +9,8 @@ import com.zj.domain.repository.feature.IFeatureHistoryQueryRepository;
 import com.zj.domain.repository.feature.IFeatureQueryRepository;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
-import com.zj.contract.feature.exec.BatchFeatureVo;
+import com.zj.contract.model.feature.exec.BatchFeatureVo;
+import com.zj.contract.support.json.ContractJson;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -56,7 +57,7 @@ public class TaskEndProcessor {
                         .collect(Collectors.toList());
         if (Objects.equals(taskRecord.getTestCaseId(), taskRecord.getTriggerId())) {
             //如果测试集ID与触发源Id一致证明是临时批量执行任务，需要根据任务选择的用例个数来判断最终状态
-            BatchFeatureVo batchFeatureVo = taskRecord.getExecuteConfig();
+            BatchFeatureVo batchFeatureVo = ContractJson.read(taskRecord.getTaskConfig(), BatchFeatureVo.class);
             featureIds = batchFeatureVo.getFeatureIds();
         }
 

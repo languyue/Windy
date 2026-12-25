@@ -1,6 +1,6 @@
 package com.zj.domain.repository.pipeline;
 
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;
@@ -42,11 +42,30 @@ public interface INodeRecordCommandRepository extends INodeRecordQueryRepository
   void updateRunningNodeStatus(String historyId, ProcessStatus stop);
 
   /**
+  * 按 (historyId, nodeId) 唯一键重置节点记录：切换为新 recordId、重置状态并清空旧结果与上下文。
+  * 用于失联恢复重发时复用同一行记录，避免新 recordId 插入触发唯一键冲突
+  * @param historyId 流水线历史ID
+  * @param nodeId 节点ID
+  * @param recordId 新的记录ID
+  * @param status 新状态
+  * @return 是否成功
+  */
+  boolean resetNodeRecord(String historyId, String nodeId, String recordId, Integer status);
+
+  /**
   * 删除流水线节点执行记录
   * @param historyId 流水线历史ID
   * @return 是否成功
   */
   boolean deleteRecordByHistoryId(String historyId);
+
+  /**
+  * 删除指定历史下指定节点的执行记录
+  * @param historyId 流水线历史ID
+  * @param nodeIds 节点ID列表
+  * @return 是否成功
+  */
+  boolean deleteRecordByHistoryAndNodeIds(String historyId, List<String> nodeIds);
 
   /**
   * 删除流水线节点执行记录

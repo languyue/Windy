@@ -1,6 +1,6 @@
 package com.zj.client.handler.pipeline.executer;
 
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;

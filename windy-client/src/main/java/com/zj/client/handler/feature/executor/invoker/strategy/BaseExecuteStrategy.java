@@ -1,17 +1,17 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.invoker.IExecuteStrategy;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.CompareDefine;
-import com.zj.contract.feature.CompareResult;
-import com.zj.contract.feature.ExecutePointDto;
-import com.zj.contract.feature.ExecutorUnit;
-import com.zj.contract.feature.FeatureResponse;
-import com.zj.contract.feature.VariableDefine;
+import com.zj.contract.model.feature.CompareDefine;
+import com.zj.contract.model.feature.CompareResult;
+import com.zj.contract.model.feature.ExecutePointDto;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.model.feature.FeatureResponse;
+import com.zj.contract.model.feature.VariableDefine;
 import com.zj.common.enums.InvokerType;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.plugin.loader.IAsyncNotifyListener;
@@ -75,9 +75,9 @@ public abstract class BaseExecuteStrategy implements IExecuteStrategy {
     Integer invokeType = Optional.ofNullable(executorUnit.getRelatedTemplate())
             .map(executor -> InvokerType.RELATED_TEMPLATE.getType()).orElseGet(executorUnit::getInvokeType);
     IExecuteInvoker executeInvoker = executeInvokerMap.get(invokeType);
-    long currentTime = System.currentTimeMillis();
+    long startTime = System.currentTimeMillis();
     ExecuteDetailVo executeDetailVo = (ExecuteDetailVo) executeInvoker.invoke(executorUnit, executeContext, listener);
-    long spendTime = System.currentTimeMillis() - currentTime;
+    long spendTime = System.currentTimeMillis() - startTime;
     log.info("step 2 execute invoker ={} invoke time={}", executeInvoker.type().name(), spendTime);
 
     //4 将执行之后的响应结果添加到context中，方便后面用例使用
@@ -102,7 +102,7 @@ public abstract class BaseExecuteStrategy implements IExecuteStrategy {
     //6 返回执行状态
     FeatureResponse response = FeatureResponse.builder().context(globalContext).name(executorUnit.getName())
             .pointId(executePoint.getPointId()).executeDetailVo(executeDetailVo).compareResult(compareResult)
-            .spendTime(spendTime)
+            .startTime(startTime).spendTime(spendTime)
             .build();
     response.setStatus(response.getExecuteStatus());
     return response;

@@ -47,6 +47,26 @@ public class Pipeline {
   private Integer pipelineStatus;
 
   /**
+   * 来源模版ID，手工创建为空
+   * */
+  private String templateId;
+
+  /**
+   * 模版名称快照
+   * */
+  private String templateName;
+
+  /**
+   * 流水线归属 system=全局默认 service=服务或应用专用
+   * */
+  private String scope;
+
+  /**
+   * 适用阶段 dev/staging/prod，手工流水线为空
+   * */
+  private String stage;
+
+  /**
    * 创建时间
    * */
   private Long createTime;

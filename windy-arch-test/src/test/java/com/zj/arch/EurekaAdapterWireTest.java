@@ -1,10 +1,10 @@
 package com.zj.arch;
 
 import com.zj.remote.invoker.BaseEurekaAdapter;
-import com.zj.contract.json.WireJson;
-import com.zj.contract.pipeline.node.HttpContext;
-import com.zj.contract.pipeline.node.RequestContext;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.contract.support.json.WireJson;
+import com.zj.contract.model.pipeline.node.HttpContext;
+import com.zj.contract.model.pipeline.node.RequestContext;
+import com.zj.contract.model.rpc.ResponseMeta;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;

@@ -1,6 +1,6 @@
 package com.zj.domain.repository.pipeline;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
 import java.util.List;
 
@@ -42,5 +42,13 @@ public interface ICodeChangeQueryRepository {
   * @return 代码变更列表
   */
   List<CodeChangeBO> getCodeChangeByRelationId(String relationId, Integer relationType);
+
+  /**
+  * 按服务与变更分支获取代码变更
+  * @param serviceId 服务ID
+  * @param changeBranch 变更分支
+  * @return 代码变更信息，不存在返回 null
+  */
+  CodeChangeBO getByServiceAndBranch(String serviceId, String changeBranch);
 
 }

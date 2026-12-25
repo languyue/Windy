@@ -29,6 +29,26 @@ if [ -z "$TOKEN_SECRET" ]; then
   TOKEN_SECRET=$(cat "$TOKEN_SECRET_FILE")
 fi
 
+# 敏感配置加密密钥: console 与 master 必须使用同一份, 优先使用环境变量 WINDY_SECRET_KEY
+# (或 WINDY_SECRET_KEY_FILE 指向的文件), 否则在本机生成并持久化, 保证容器重建后已有加密数据仍可解析
+WINDY_SAVED_KEY_FILE="$HOME/.windy/secret_key"
+if [ -z "$WINDY_SECRET_KEY" ] && [ -n "$WINDY_SECRET_KEY_FILE" ] && [ -s "$WINDY_SECRET_KEY_FILE" ]; then
+  WINDY_SECRET_KEY=$(cat "$WINDY_SECRET_KEY_FILE")
+fi
+if [ -z "$WINDY_SECRET_KEY" ]; then
+  if [ ! -s "$WINDY_SAVED_KEY_FILE" ]; then
+    mkdir -p "$(dirname "$WINDY_SAVED_KEY_FILE")"
+    if command -v openssl &> /dev/null; then
+      openssl rand -hex 32 > "$WINDY_SAVED_KEY_FILE"
+    else
+      head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$WINDY_SAVED_KEY_FILE"
+    fi
+    chmod 600 "$WINDY_SAVED_KEY_FILE"
+    echo "未配置 WINDY_SECRET_KEY, 已自动生成并保存到 $WINDY_SAVED_KEY_FILE"
+  fi
+  WINDY_SECRET_KEY=$(cat "$WINDY_SAVED_KEY_FILE")
+fi
+
 
 # 定义 Eureka 地址（固定为 windy-master 容器）
 EUREKA_ZONE="http://windy-master:9888/eureka"
@@ -91,11 +111,11 @@ redeploy_container() {
 
 # 部署 windy-master 容器
 redeploy_container "windy-master" "guyuelan/windy-master:latest" "9888:9888" \
-  "--env=DB_HOST=$DB_HOST_PORT --env=DB_USERNAME=$DB_USERNAME --env=DB_PASSWORD=$DB_PASSWORD --env=EUREKA_ZONE=$EUREKA_ZONE"
+  "--env=DB_HOST=$DB_HOST_PORT --env=DB_USERNAME=$DB_USERNAME --env=DB_PASSWORD=$DB_PASSWORD --env=EUREKA_ZONE=$EUREKA_ZONE --env=WINDY_SECRET_KEY=$WINDY_SECRET_KEY"
 
 # 部署 windy-console 容器
 redeploy_container "windy-console" "guyuelan/windy-console:latest" "9768:9768" \
-  "--env=DB_HOST=$DB_HOST_PORT --env=DB_USERNAME=$DB_USERNAME --env=DB_PASSWORD=$DB_PASSWORD --env=EUREKA_ZONE=$EUREKA_ZONE --env=TOKEN_SECRET=$TOKEN_SECRET"
+  "--env=DB_HOST=$DB_HOST_PORT --env=DB_USERNAME=$DB_USERNAME --env=DB_PASSWORD=$DB_PASSWORD --env=EUREKA_ZONE=$EUREKA_ZONE --env=TOKEN_SECRET=$TOKEN_SECRET --env=WINDY_SECRET_KEY=$WINDY_SECRET_KEY"
 
 # 部署 windy-client 容器
 redeploy_container "windy-client" "guyuelan/windy-client:latest" "8070:8070" \

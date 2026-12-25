@@ -14,4 +14,9 @@ public class FreemarkerContext {
   private List<ApiItem> paramList;
 
   private List<PropertyItem> properties;
+
+  /**
+   * 本次是否生成了 model 包下的实体类，没有实体时不能写 model 通配 import，否则 javac 报包不存在
+   */
+  private Boolean importModel;
 }

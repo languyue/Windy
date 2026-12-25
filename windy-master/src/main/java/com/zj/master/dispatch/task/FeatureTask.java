@@ -1,6 +1,6 @@
 package com.zj.master.dispatch.task;
 
-import com.zj.contract.feature.exec.ExecuteContext;
+import com.zj.contract.model.feature.exec.ExecuteContext;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import lombok.Data;

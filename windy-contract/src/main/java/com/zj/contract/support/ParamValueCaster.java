@@ -1,6 +1,6 @@
 package com.zj.contract.support;
 
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.plugin.loader.ParamValueType;
 
 import java.util.Objects;
@@ -27,10 +27,24 @@ public final class ParamValueCaster {
     if (Objects.isNull(value) || Objects.isNull(type)) {
       return value;
     }
-    if (!(value instanceof String)) {
-      return value;
+    if (value instanceof String) {
+      return cast((String) value, type);
     }
-    return cast((String) value, type);
+    // JSON 反序列化后的数字包装类型可能与声明类型不一致（如 Integer 与 Long），
+    // 按声明类型做一次归一，避免反射匹配方法签名时失败
+    if (ParamValueType.Long.name().equals(type) && value instanceof Number) {
+      return ((Number) value).longValue();
+    }
+    if (ParamValueType.Integer.name().equals(type) && value instanceof Number) {
+      return ((Number) value).intValue();
+    }
+    if (ParamValueType.Float.name().equals(type) && value instanceof Number) {
+      return ((Number) value).floatValue();
+    }
+    if (ParamValueType.Double.name().equals(type) && value instanceof Number) {
+      return ((Number) value).doubleValue();
+    }
+    return value;
   }
 
   public static Object cast(String value, String type) {

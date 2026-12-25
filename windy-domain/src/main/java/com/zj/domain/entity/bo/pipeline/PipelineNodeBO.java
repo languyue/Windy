@@ -2,7 +2,7 @@ package com.zj.domain.entity.bo.pipeline;
 
 import javax.validation.constraints.NotEmpty;
 
-import com.zj.contract.pipeline.ConfigDetail;
+import com.zj.contract.model.pipeline.ConfigDetail;
 import lombok.Data;
 
 /**
@@ -36,6 +36,11 @@ public class PipelineNodeBO {
    * 排序
    */
   private Integer sortOrder;
+
+  /**
+   * 是否并行执行，默认false
+   * */
+  private Boolean parallel;
 
   /**
    * 流水线Id

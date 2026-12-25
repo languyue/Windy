@@ -1,8 +1,9 @@
 package com.zj.client.handler;
 
-import com.zj.common.exception.CommonException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.digest.DigestAccess;
+import com.zj.contract.support.exception.CommonException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,11 @@ public class GlobalExceptionHandler {
     }
 
     log.error("get error", e);
+    if (e instanceof MethodArgumentNotValidException) {
+      DigestAccess.markReject(ErrorCode.PARAM_VALIDATE_ERROR.getCode(), message);
+    } else {
+      DigestAccess.markFailure(errorCode, message);
+    }
     return new ResponseEntity<>(new ResponseMeta(errorCode, message, null),
         HttpStatus.INTERNAL_SERVER_ERROR);
   }
@@ -54,6 +60,11 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(CommonException.class)
   public ResponseEntity<ResponseMeta> handleBusinessException(CommonException commonException) {
     log.warn("common error", commonException);
+    if (commonException.getHttpStatus() >= 500) {
+      DigestAccess.markFailure(commonException.getCode(), commonException.getMessage());
+    } else {
+      DigestAccess.markReject(commonException.getCode(), commonException.getMessage());
+    }
     return new ResponseEntity<>(new ResponseMeta(commonException.getCode(), commonException.getMessage()),
         HttpStatus.valueOf(commonException.getHttpStatus()));
   }

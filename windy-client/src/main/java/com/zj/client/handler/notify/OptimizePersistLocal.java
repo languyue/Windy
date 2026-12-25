@@ -1,7 +1,7 @@
 package com.zj.client.handler.notify;
 
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.support.json.ContractJson;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -71,7 +71,7 @@ public class OptimizePersistLocal implements DisposableBean {
    * 按唯一键去重，同 key 只保留最新一条；
    * LinkedHashMap 覆盖已有 key 时不会改变它的位置
    * */
-  private final Map<String, ResultEvent> pendingEvents = new LinkedHashMap<>();
+  private final Map<String, TaskExecutionNotifyEvent> pendingEvents = new LinkedHashMap<>();
 
   private final Environment environment;
   private File file;
@@ -144,7 +144,7 @@ public class OptimizePersistLocal implements DisposableBean {
     try (BufferedReader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String line = reader.readLine();
       while (Objects.nonNull(line)) {
-        ResultEvent event = readEvent(line);
+        TaskExecutionNotifyEvent event = readEvent(line);
         if (Objects.nonNull(event)) {
           pendingEvents.put(NotifyEventHub.eventKey(event), event);
           if (pendingEvents.size() > MAX_PENDING && Objects.nonNull(removeOldest())) {
@@ -167,12 +167,12 @@ public class OptimizePersistLocal implements DisposableBean {
     }
   }
 
-  private ResultEvent readEvent(String line) {
+  private TaskExecutionNotifyEvent readEvent(String line) {
     if (StringUtils.isBlank(line)) {
       return null;
     }
     try {
-      return ContractJson.read(line, ResultEvent.class);
+      return ContractJson.read(line, TaskExecutionNotifyEvent.class);
     } catch (Exception e) {
       //单行损坏不能影响其它事件的恢复
       log.warn("read persist event error, this line is ignored", e);
@@ -183,7 +183,7 @@ public class OptimizePersistLocal implements DisposableBean {
   /**
    * 记录一条发送失败的通知。同一记录只保留最新一条，达到阈值立即落盘
    * */
-  public void persistNotify(ResultEvent resultEvent) {
+  public void persistNotify(TaskExecutionNotifyEvent resultEvent) {
     if (Objects.isNull(resultEvent) || Objects.isNull(resultEvent.getNotifyType())) {
       log.warn("receive a notify event without type, skip persist");
       return;
@@ -253,13 +253,13 @@ public class OptimizePersistLocal implements DisposableBean {
   /**
    * 待重试事件的快照。发送期间队列可能被其它线程修改，必须给副本
    * */
-  public List<ResultEvent> getCacheList() {
+  public List<TaskExecutionNotifyEvent> getCacheList() {
     synchronized (pendingEvents) {
       return new ArrayList<>(pendingEvents.values());
     }
   }
 
-  public void removeCache(List<ResultEvent> handledEvents) {
+  public void removeCache(List<TaskExecutionNotifyEvent> handledEvents) {
     if (Objects.isNull(handledEvents) || handledEvents.isEmpty()) {
       return;
     }
@@ -290,7 +290,7 @@ public class OptimizePersistLocal implements DisposableBean {
     }
   }
 
-  private void appendEvent(StringBuilder content, ResultEvent event) {
+  private void appendEvent(StringBuilder content, TaskExecutionNotifyEvent event) {
     try {
       content.append(ContractJson.write(event)).append('\n');
     } catch (Exception e) {

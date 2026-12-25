@@ -38,3 +38,6 @@ tem/
 
 #python
 __pycache__/
+
+# perf tool reports
+scripts/perf/reports/

@@ -36,6 +36,11 @@ public class UserBO {
     private String salt;
 
     /**
+     * 登录后是否需要重置密码 1 是 0 否
+     */
+    private Integer passwordResetRequired;
+
+    /**
      * 用户状态 1 正常 0 冻结
      */
     private Integer status;
@@ -49,4 +54,30 @@ public class UserBO {
      * 修改时间
      */
     private Long updateTime;
+
+    /**
+     * 密码最后修改时间
+     */
+    private Long passwordUpdateTime;
+
+    /**
+     * 最后登录时间
+     */
+    private Long lastLoginTime;
+
+    /**
+     * 最后登录IP
+     */
+    private String lastLoginIp;
+
+    /**
+     * 账号锁定截止时间
+     */
+    private Long lockUntil;
+
+    /**
+     * 临时密码过期时间
+     */
+    private Long passwordExpireTime;
+
 }

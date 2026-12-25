@@ -19,10 +19,20 @@ public interface IScheduleLock {
   boolean hasLock(String bizCode);
 
   /**
-   * 尝试持有或续期该业务编码的锁
+   * 尝试持有该业务编码的锁，成功后必须与 {@link #unlock(String)} 成对调用。
+   *
+   * <p>同一节点内可重入：已持有时会续期并增加持有计数；其他节点只有在租约过期后才能接管，
+   * 关键判定以数据库租约为准，不依赖本地缓存。</p>
    *
    * @param bizCode 业务编码
    * @return 是否可以执行本机独占逻辑
    */
   boolean tryLock(String bizCode);
+
+  /**
+   * 释放该业务编码的锁，按 version + ip + node_name 精确删除，只删除本机当前持有的那一版
+   *
+   * @param bizCode 业务编码
+   */
+  void unlock(String bizCode);
 }

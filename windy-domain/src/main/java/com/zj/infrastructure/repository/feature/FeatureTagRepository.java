@@ -37,6 +37,14 @@ public class FeatureTagRepository extends ServiceImpl<FeatureTagMapper, FeatureT
   }
 
   @Override
+  public boolean deleteByFeatureIds(List<String> featureIds) {
+    if (CollectionUtils.isEmpty(featureIds)) {
+      return false;
+    }
+    return remove(Wrappers.lambdaQuery(FeatureTag.class).in(FeatureTag::getFeatureId, featureIds));
+  }
+
+  @Override
   public List<FeatureTagBO> getFeatureTags(String featureId) {
     List<FeatureTag> featureTags = list(
         Wrappers.lambdaQuery(FeatureTag.class).eq(FeatureTag::getFeatureId, featureId));

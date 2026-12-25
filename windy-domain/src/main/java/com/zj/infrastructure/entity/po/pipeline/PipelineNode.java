@@ -34,6 +34,11 @@ public class PipelineNode {
   private Integer sortOrder;
 
   /**
+   * 是否并行执行
+   * */
+  private Boolean parallel;
+
+  /**
    * 流水线Id
    * */
   private String pipelineId;

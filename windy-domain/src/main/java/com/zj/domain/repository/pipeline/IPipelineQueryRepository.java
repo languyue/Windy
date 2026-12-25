@@ -36,4 +36,27 @@ public interface IPipelineQueryRepository {
   */
   List<PipelineBO> getSchedulePipelines();
 
+  /**
+  * 获取阶段全局默认流水线
+  * @param stage 阶段 staging/prod
+  * @return 流水线信息，未配置返回 null
+  */
+  PipelineBO getSystemPipeline(String stage);
+
+  /**
+  * 获取服务在某阶段的流水线列表
+  * @param serviceId 服务ID
+  * @param stage 阶段
+  * @return 流水线列表
+  */
+  List<PipelineBO> getServiceStagePipelines(String serviceId, String stage);
+
+  /**
+  * 获取应用专用流水线列表
+  * @param stage 阶段，为空不过滤
+  * @param serviceId 服务ID，为空不过滤
+  * @return 流水线列表
+  */
+  List<PipelineBO> listDedicatedPipelines(String stage, String serviceId);
+
 }

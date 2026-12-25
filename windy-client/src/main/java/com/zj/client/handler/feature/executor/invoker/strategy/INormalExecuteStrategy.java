@@ -1,7 +1,7 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.FeatureResponse;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;

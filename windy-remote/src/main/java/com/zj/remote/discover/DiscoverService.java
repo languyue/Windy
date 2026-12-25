@@ -1,7 +1,7 @@
 package com.zj.remote.discover;
 
-import com.zj.common.adapter.discover.IInstanceDiscover;
-import com.zj.common.adapter.discover.ServiceInstance;
+import com.zj.contract.interaction.discover.IInstanceDiscover;
+import com.zj.contract.interaction.discover.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Service;
 

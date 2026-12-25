@@ -45,8 +45,28 @@ eureka:
       defaultZone: ${EUREKA_ZONE}
 
 windy:
+  digest:
+    enabled: true
+    app: windy-client
+    env: ${SPRING_PROFILES_ACTIVE:dev}
+    sample:
+      default-rate: 1.0
+    max-metrics-per-event: 20
+    max-attrs-per-event: 20
   client:
     version: @project.version@
   pipeline:
     maven:
       path: /opt/windy-client/maven
+      # maven 本地仓库根目录，留空使用 workspace/maven-repo；构建按槽位分片写入 shard-N
+      repository: ""
+    build:
+      # 同时执行的构建数，0 表示按 CPU 核数自动计算
+      max-concurrency: 0
+      # 构建/合并工作区保留天数，<=0 不清理
+      workspace-retain-days: 7
+      skip-tests: true
+      # maven -T 并行线程数，留空不启用
+      parallel-threads: ""
+      # 构建命令，留空使用 maven.path/bin/mvn，可配置为 mvnd
+      maven-executable: ""

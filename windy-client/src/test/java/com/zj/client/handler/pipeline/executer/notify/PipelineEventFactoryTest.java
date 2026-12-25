@@ -2,7 +2,7 @@ package com.zj.client.handler.pipeline.executer.notify;
 
 import com.google.common.eventbus.Subscribe;
 import com.zj.client.handler.pipeline.executer.vo.PipelineStatusEvent;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;

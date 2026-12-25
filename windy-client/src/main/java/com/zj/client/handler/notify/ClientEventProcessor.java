@@ -1,11 +1,17 @@
 package com.zj.client.handler.notify;
 
-import com.zj.common.adapter.monitor.InstanceMonitor;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.port.IMasterCallback;
+import com.zj.remote.discover.InstanceMonitor;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.rpc.IMasterCallback;
 import com.zj.remote.discover.DiscoverService;
 import lombok.extern.slf4j.Slf4j;
+import com.zj.common.digest.AccessSpec;
+import com.zj.common.digest.DigestAccess;
+import com.zj.common.digest.DigestMetrics;
+import com.zj.common.digest.Module;
+import com.zj.common.utils.TraceUtils;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -26,7 +32,7 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-public class ClientEventProcessor implements IResultEventNotify, InitializingBean, DisposableBean,
+public class ClientEventProcessor implements ITaskExecutionNotify, InitializingBean, DisposableBean,
     Runnable {
 
   /**
@@ -75,7 +81,11 @@ public class ClientEventProcessor implements IResultEventNotify, InitializingBea
   }
 
   @Override
-  public void submit(ResultEvent resultEvent) {
+  public void submit(TaskExecutionNotifyEvent resultEvent) {
+    if (Objects.nonNull(resultEvent) && StringUtils.isBlank(resultEvent.getTraceId())) {
+      //事件在独立消费线程发送，快照发起线程的 traceId 随事件带过去
+      resultEvent.setTraceId(TraceUtils.getTraceId());
+    }
     notifyEventHub.submit(resultEvent);
   }
 
@@ -114,18 +124,41 @@ public class ClientEventProcessor implements IResultEventNotify, InitializingBea
   }
 
   /**
-   * 直接发送一次通知。异常时交给本地缓存，由定时任务重试
+   * 直接发送一次通知。发送失败（含 master 返回 data=false、不可达、异常）一律交给本地缓存，
+   * 由定时任务重试；只在异常时落盘会让终态通知在 master 抖动时永久丢失
    * */
-  private boolean sendDirectly(ResultEvent resultEvent) {
+  private boolean sendDirectly(TaskExecutionNotifyEvent resultEvent) {
     log.info("send notify event type={} executeId={}", resultEvent.getNotifyType(),
         resultEvent.getExecuteId());
+    //消费线程没有业务上下文，从事件恢复发起时的 traceId，发完即清
+    if (StringUtils.isNotBlank(resultEvent.getTraceId())) {
+      TraceUtils.putTrace(resultEvent.getTraceId());
+    }
     try {
-      return masterInvoker.notifyExecuteEvent(resultEvent);
+      String notifyType = resultEvent.getNotifyType() == null
+          ? "" : resultEvent.getNotifyType().name();
+      AccessSpec spec = AccessSpec.of(Module.SYSTEM, "system.notify.send")
+          .bizKey("executeId:" + resultEvent.getExecuteId())
+          .subject("task_execution_event", resultEvent.getExecuteId(), notifyType);
+      boolean success = DigestAccess.execute(spec, context -> {
+        if (Objects.nonNull(context)) {
+          context.attr("notify_type", notifyType);
+        }
+        boolean notifySuccess = masterInvoker.notifyExecuteEvent(resultEvent);
+        DigestMetrics.set("notify_success", notifySuccess ? 1.0D : 0.0D);
+        return notifySuccess;
+      });
+      if (!success) {
+        optimizePersistLocal.persistNotify(resultEvent);
+      }
+      return success;
     } catch (Exception e) {
       log.error("notify event error save to file", e);
       optimizePersistLocal.persistNotify(resultEvent);
+      return false;
+    } finally {
+      TraceUtils.removeTrace();
     }
-    return false;
   }
 
   /**
@@ -181,12 +214,12 @@ public class ClientEventProcessor implements IResultEventNotify, InitializingBea
   }
 
   private void handleNotifyFromCache() {
-    List<ResultEvent> resultEvents = optimizePersistLocal.getCacheList();
+    List<TaskExecutionNotifyEvent> resultEvents = optimizePersistLocal.getCacheList();
     if (CollectionUtils.isEmpty(resultEvents)) {
       return;
     }
 
-    List<ResultEvent> handledEvents = resultEvents.stream().filter(this::sendDirectly)
+    List<TaskExecutionNotifyEvent> handledEvents = resultEvents.stream().filter(this::sendDirectly)
         .collect(Collectors.toList());
     optimizePersistLocal.removeCache(handledEvents);
   }

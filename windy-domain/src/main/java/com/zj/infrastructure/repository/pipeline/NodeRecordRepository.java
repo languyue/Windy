@@ -1,10 +1,10 @@
 package com.zj.infrastructure.repository.pipeline;
 
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.json.ContractJson;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.infrastructure.entity.po.pipeline.NodeRecord;
@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -64,6 +65,20 @@ public class NodeRecordRepository extends ServiceImpl<NodeRecordMapper, NodeReco
   }
 
   @Override
+  public List<NodeRecordBO> listRecordsByHistoryIds(List<String> pipelineHistoryIds) {
+    if (CollectionUtils.isEmpty(pipelineHistoryIds)) {
+      return Collections.emptyList();
+    }
+    // 进度聚合只需要状态字段，不加载执行日志与上下文等大字段
+    List<NodeRecord> nodeRecords = list(
+        Wrappers.lambdaQuery(NodeRecord.class)
+            .select(NodeRecord::getHistoryId, NodeRecord::getNodeId, NodeRecord::getStatus)
+            .in(NodeRecord::getHistoryId, pipelineHistoryIds));
+    return nodeRecords.stream().map(NodeRecordRepository::convertNodeRecordBO)
+        .collect(Collectors.toList());
+  }
+
+  @Override
   public NodeRecordBO getRecordById(String nodeRecordId) {
     NodeRecord nodeRecord = getOne(
         Wrappers.lambdaQuery(NodeRecord.class).eq(NodeRecord::getRecordId, nodeRecordId));
@@ -79,6 +94,18 @@ public class NodeRecordRepository extends ServiceImpl<NodeRecordMapper, NodeReco
   }
 
   @Override
+  public List<NodeRecordBO> listNodeRecordsBetween(long startTime, long endTime) {
+    List<NodeRecord> nodeRecords = list(
+        Wrappers.lambdaQuery(NodeRecord.class).ge(NodeRecord::getCreateTime, startTime)
+            .lt(NodeRecord::getCreateTime, endTime));
+    if (CollectionUtils.isEmpty(nodeRecords)) {
+      return Collections.emptyList();
+    }
+    return nodeRecords.stream().map(NodeRecordRepository::convertNodeRecordBO)
+        .collect(Collectors.toList());
+  }
+
+  @Override
   public void updateRunningNodeStatus(String historyId, ProcessStatus processStatus) {
     NodeRecord nodeRecord = new NodeRecord();
     nodeRecord.setStatus(processStatus.getType());
@@ -87,6 +114,31 @@ public class NodeRecordRepository extends ServiceImpl<NodeRecordMapper, NodeReco
     update(nodeRecord,
         Wrappers.lambdaUpdate(NodeRecord.class).eq(NodeRecord::getHistoryId, historyId)
             .eq(NodeRecord::getStatus, ProcessStatus.RUNNING.getType()));
+  }
+
+  @Override
+  public boolean resetNodeRecord(String historyId, String nodeId, String recordId, Integer status) {
+    if (StringUtils.isBlank(historyId) || StringUtils.isBlank(nodeId) || StringUtils.isBlank(recordId)) {
+      return false;
+    }
+    // update(entity, wrapper) 会显式写入空串清掉旧结果与上下文，避免复用记录时残留上一轮数据
+    NodeRecord nodeRecord = new NodeRecord();
+    nodeRecord.setRecordId(recordId);
+    nodeRecord.setStatus(status);
+    nodeRecord.setRecordResult("");
+    nodeRecord.setContext("");
+    nodeRecord.setUpdateTime(System.currentTimeMillis());
+    return update(nodeRecord, Wrappers.lambdaUpdate(NodeRecord.class)
+        .eq(NodeRecord::getHistoryId, historyId).eq(NodeRecord::getNodeId, nodeId));
+  }
+
+  @Override
+  public boolean deleteRecordByHistoryAndNodeIds(String historyId, List<String> nodeIds) {
+    if (StringUtils.isBlank(historyId) || CollectionUtils.isEmpty(nodeIds)) {
+      return false;
+    }
+    return remove(Wrappers.lambdaQuery(NodeRecord.class).eq(NodeRecord::getHistoryId, historyId)
+        .in(NodeRecord::getNodeId, nodeIds));
   }
 
   @Override

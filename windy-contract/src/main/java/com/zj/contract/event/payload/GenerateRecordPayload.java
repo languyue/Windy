@@ -1,6 +1,6 @@
 package com.zj.contract.event.payload;
 
-import com.zj.contract.generate.GenerateDetail;
+import com.zj.contract.model.generate.GenerateDetail;
 import java.util.List;
 import lombok.Data;
 
@@ -33,6 +33,11 @@ public class GenerateRecordPayload implements NotifyPayload {
    * 构建的版本号
    */
   private String version;
+
+  /**
+   * 版本描述
+   */
+  private String description;
 
   /**
    * 执行状态

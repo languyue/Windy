@@ -35,12 +35,31 @@ public class HttpFeature implements Feature {
 
     public ExecuteDetailVo startHttp(String url, String method, Map<String, String> headers,
                                      String body) {
-        boolean emptyHeader = headers.keySet().stream().anyMatch(this::isEmpty);
-        if (emptyHeader) {
-            headers = new HashMap<>();
+        if (Objects.isNull(url) || url.trim().isEmpty()) {
+            return failDetail("http url is empty");
         }
-        Request request = requestFactory(url, method, headers, body);
-        return startRequest(request, body);
+        String requestMethod = Objects.isNull(method) ? "" : method.trim();
+        if (requestMethod.isEmpty()) {
+            return failDetail("http method is empty");
+        }
+        Map<String, String> requestHeaders = Objects.isNull(headers) ? new HashMap<>() : headers;
+        boolean emptyHeader = requestHeaders.keySet().stream().anyMatch(this::isEmpty);
+        if (emptyHeader) {
+            requestHeaders = new HashMap<>();
+        }
+        String requestBody = Objects.isNull(body) ? "" : body;
+        Request request = requestFactory(url, requestMethod, requestHeaders, requestBody);
+        if (Objects.isNull(request)) {
+            return failDetail("unsupported http method: " + requestMethod);
+        }
+        return startRequest(request, requestBody);
+    }
+
+    private ExecuteDetailVo failDetail(String message) {
+        ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
+        executeDetailVo.setStatus(false);
+        executeDetailVo.setErrorMessage(message);
+        return executeDetailVo;
     }
 
     private boolean isEmpty(String headerKey) {
@@ -84,26 +103,29 @@ public class HttpFeature implements Feature {
 
     public static Request requestFactory(String url, String method, Map<String, String> headers,
                                          String body) {
-        method = method.toUpperCase();
+        String requestMethod = Objects.isNull(method) ? "" : method.trim().toUpperCase();
+        Map<String, String> requestHeaders = Objects.isNull(headers) ? new HashMap<>() : headers;
+        String requestBody = Objects.isNull(body) ? "" : body;
         Request request = null;
-        switch (method) {
+        switch (requestMethod) {
             case "GET":
-                request = new Request.Builder().url(url).headers(Headers.of(headers)).build();
+                request = new Request.Builder().url(url).headers(Headers.of(requestHeaders)).build();
                 break;
             case "POST":
-                request = new Request.Builder().url(url).post(RequestBody.create(mediaType, body))
-                        .headers(Headers.of(headers)).build();
+                request = new Request.Builder().url(url).post(RequestBody.create(mediaType, requestBody))
+                        .headers(Headers.of(requestHeaders)).build();
                 break;
             case "PUT":
-                request = new Request.Builder().url(url).put(RequestBody.create(mediaType, body))
-                        .headers(Headers.of(headers)).build();
+                request = new Request.Builder().url(url).put(RequestBody.create(mediaType, requestBody))
+                        .headers(Headers.of(requestHeaders)).build();
                 break;
             case "DELETE":
                 Request.Builder builder = new Request.Builder();
                 builder.delete();
-                Optional.ofNullable(body)
-                        .ifPresent(requestBody -> builder.delete(RequestBody.create(mediaType, requestBody)));
-                request = builder.url(url).headers(Headers.of(headers)).build();
+                if (Objects.nonNull(body)) {
+                    builder.delete(RequestBody.create(mediaType, requestBody));
+                }
+                request = builder.url(url).headers(Headers.of(requestHeaders)).build();
                 break;
             default:
                 break;

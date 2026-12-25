@@ -1,7 +1,7 @@
 package com.zj.arch;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zj.contract.json.WireJson;
+import com.zj.contract.support.json.WireJson;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

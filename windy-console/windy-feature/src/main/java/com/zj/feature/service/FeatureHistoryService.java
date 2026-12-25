@@ -1,6 +1,6 @@
 package com.zj.feature.service;
 
-import com.zj.contract.port.IMasterCommand;
+import com.zj.contract.rpc.IMasterCommand;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.repository.feature.IFeatureHistoryQueryRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +29,13 @@ public class FeatureHistoryService {
 
   public boolean deleteHistory(String historyId) {
     return masterCommand.deleteFeatureHistory(historyId);
+  }
+
+  public boolean batchDeleteHistories(List<String> historyIds) {
+    if (historyIds == null || historyIds.isEmpty()) {
+      return true;
+    }
+    return masterCommand.deleteFeatureHistories(historyIds);
   }
 
   public List<FeatureHistoryBO> getHistories(String taskId) {

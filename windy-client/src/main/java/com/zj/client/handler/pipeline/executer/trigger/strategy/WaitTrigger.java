@@ -2,11 +2,12 @@ package com.zj.client.handler.pipeline.executer.trigger.strategy;
 
 import com.zj.client.handler.pipeline.executer.trigger.INodeTrigger;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
-import com.zj.contract.pipeline.node.RefreshContext;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.common.concurrent.WrapperRunnable;
+import com.zj.contract.model.pipeline.node.RefreshContext;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import com.zj.common.enums.ExecuteType;
-import com.zj.contract.pipeline.node.WaitContext;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.model.pipeline.node.WaitContext;
+import com.zj.contract.support.enums.ProcessStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -53,8 +54,9 @@ public class WaitTrigger implements INodeTrigger<WaitContext> {
     try {
       //等待只是计时：交给调度线程在到点时唤醒，不占业务池线程，一个调度线程可以同时承载大量等待
       long waitSeconds = Optional.ofNullable(context.getWaitTime()).orElse(0);
-      delayScheduler.schedule(() -> completeWait(recordId, countDownLatch), waitSeconds,
-          TimeUnit.SECONDS);
+      // 延迟任务在裸调度线程上执行，包装后携带提交线程的 traceId
+      delayScheduler.schedule(WrapperRunnable.wrapper(() -> completeWait(recordId, countDownLatch)),
+          waitSeconds, TimeUnit.SECONDS);
     } catch (RejectedExecutionException e) {
       log.warn("wait task rejected, finish immediately recordId={}", taskNode.getRecordId());
       //没有计时器就不会再有人来移除，直接结束并从等待表摘掉

@@ -1,6 +1,6 @@
 package com.zj.pipeline.entity.dto;
 
-import com.zj.contract.pipeline.PipelineConfig;
+import com.zj.contract.model.pipeline.PipelineConfig;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.vo.Create;
 import com.zj.domain.entity.vo.Update;
@@ -43,7 +43,7 @@ public class PipelineDto {
      * 流水线类型
      */
     @Min(1)
-    @Max(3)
+    @Max(4)
     @NotNull(message = "流水线类型不能为空", groups = {Create.class})
     private Integer pipelineType;
 

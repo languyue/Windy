@@ -1,6 +1,6 @@
 package com.zj.contract.event.payload;
 
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.FeatureResponse;
 import java.util.List;
 import lombok.Data;
 

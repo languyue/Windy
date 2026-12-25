@@ -1,7 +1,7 @@
 package com.zj.metrics.calculate.strategy;
 
 import com.google.common.util.concurrent.AtomicDouble;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.demand.DemandBO;
 import com.zj.domain.entity.bo.metric.MetricDefinitionBO;
 import com.zj.domain.entity.bo.metric.MetricResultBO;

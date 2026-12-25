@@ -3,12 +3,12 @@ package com.zj.client.handler.pipeline.deploy.k8s;
 import com.zj.client.handler.pipeline.deploy.AbstractDeployMode;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.contract.enums.DeployType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.common.exception.ExecuteException;
-import com.zj.contract.pipeline.K8SAccessParams;
-import com.zj.contract.pipeline.ServiceConfig;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.support.enums.DeployType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ExecuteException;
+import com.zj.contract.model.pipeline.K8SAccessParams;
+import com.zj.contract.model.pipeline.ServiceConfig;
+import com.zj.contract.support.json.ContractJson;
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.ContainerPort;
@@ -37,7 +37,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -110,7 +112,7 @@ public class K8sDeploy extends AbstractDeployMode<K8sDeployContext> {
 
     private void deployNewApp(K8sDeployContext deployContext, KubernetesClient client, String appName) {
         ServiceConfig containerParams = deployContext.getServiceConfig();
-        List<EnvVar> envVars = buildEnvParams(containerParams.getEnvParams());
+        List<EnvVar> envVars = buildEnvParams(containerParams.getEnvParams(), deployContext.getEnvVars());
         //宿主机路径
         List<Volume> volumes = buildVolumes(containerParams.getVolumes());
         //容器路径
@@ -152,6 +154,8 @@ public class K8sDeploy extends AbstractDeployMode<K8sDeployContext> {
                                Deployment deployment) {
         int index = getContainerIndex(appName, deployment);
         String imageName = deployContext.getServiceConfig().getImageName();
+        List<EnvVar> envVars = buildEnvParams(deployContext.getServiceConfig().getEnvParams(),
+                deployContext.getEnvVars());
         client.apps().deployments().inNamespace(deployContext.getK8SAccessParams().getNamespace())
                 .withName(appName)
                 .edit(deploy ->
@@ -160,6 +164,7 @@ public class K8sDeploy extends AbstractDeployMode<K8sDeployContext> {
                                 .editSpec()
                                 .editContainer(index)
                                 .withImage(imageName)
+                                .withEnv(envVars)
                                 .endContainer().endSpec().endTemplate().endSpec().build());
     }
 
@@ -200,12 +205,31 @@ public class K8sDeploy extends AbstractDeployMode<K8sDeployContext> {
         return statusMap.get(recordId);
     }
 
-    private List<EnvVar> buildEnvParams(List<ServiceConfig.ContainerEnv> envParams) {
-        if (CollectionUtils.isEmpty(envParams)) {
+    private List<EnvVar> buildEnvParams(List<ServiceConfig.ContainerEnv> envParams,
+                                        Map<String, String> environmentVars) {
+        Map<String, EnvVar> merged = new LinkedHashMap<>();
+        if (CollectionUtils.isNotEmpty(envParams)) {
+            for (ServiceConfig.ContainerEnv containerEnv : envParams) {
+                if (Objects.isNull(containerEnv) || !containerEnv.notExistEmpty()) {
+                    continue;
+                }
+                merged.put(containerEnv.getName(), buildEnvItem(containerEnv));
+            }
+        }
+        if (Objects.nonNull(environmentVars)) {
+            for (Map.Entry<String, String> entry : environmentVars.entrySet()) {
+                String key = Objects.isNull(entry.getKey()) ? "" : entry.getKey().trim();
+                if (key.isEmpty()) {
+                    continue;
+                }
+                String value = Objects.isNull(entry.getValue()) ? "" : entry.getValue();
+                merged.put(key, new EnvVarBuilder().withName(key).withValue(value).build());
+            }
+        }
+        if (merged.isEmpty()) {
             return Collections.emptyList();
         }
-        return envParams.stream().filter(ServiceConfig.ContainerEnv::notExistEmpty).map(this::buildEnvItem)
-                .collect(Collectors.toList());
+        return new ArrayList<>(merged.values());
     }
 
     private EnvVar buildEnvItem(ServiceConfig.ContainerEnv containerEnv) {

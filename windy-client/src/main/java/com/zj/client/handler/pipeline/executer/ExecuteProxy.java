@@ -3,13 +3,13 @@ package com.zj.client.handler.pipeline.executer;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
 import com.zj.contract.event.payload.NodeRecordPayload;
-import com.zj.client.handler.notify.IResultEventNotify;
+import com.zj.client.handler.notify.ITaskExecutionNotify;
 import com.zj.client.handler.pipeline.executer.notify.IPipelineStatusListener;
 import com.zj.client.handler.pipeline.executer.vo.PipelineStatusEvent;
-import com.zj.contract.pipeline.node.TaskNode;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.model.pipeline.node.TaskNode;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.utils.IpUtils;
 import com.zj.common.utils.TraceUtils;
@@ -40,12 +40,12 @@ public class ExecuteProxy implements IPipelineStatusListener {
             ExecuteType.DEPLOY.name(), ExecuteType.MERGE.name()));
 
     private final NodeExecutor nodeExecutor;
-    private final IResultEventNotify resultEventNotify;
+    private final ITaskExecutionNotify resultEventNotify;
     private final NodeDispatchGuard dispatchGuard;
     private final Executor pipelineExecutor;
     private final Executor longRunningExecutor;
 
-    public ExecuteProxy(NodeExecutor nodeExecutor, IResultEventNotify resultEventNotify,
+    public ExecuteProxy(NodeExecutor nodeExecutor, ITaskExecutionNotify resultEventNotify,
                         NodeDispatchGuard dispatchGuard,
                         @Qualifier("pipelinePool") Executor pipelineExecutor,
                         @Qualifier("longRunningPool") Executor longRunningExecutor) {
@@ -117,7 +117,7 @@ public class ExecuteProxy implements IPipelineStatusListener {
         nodeRecord.setResult(Objects.isNull(event.getErrorMsg()) ? null
                 : new ArrayList<>(event.getErrorMsg()));
 
-        ResultEvent resultEvent = new ResultEvent().executeId(taskNode.getRecordId())
+        TaskExecutionNotifyEvent resultEvent = new TaskExecutionNotifyEvent().executeId(taskNode.getRecordId())
                 .notifyType(NotifyType.UPDATE_NODE_RECORD)
                 .status(processStatus)
                 .logId(taskNode.getLogId())

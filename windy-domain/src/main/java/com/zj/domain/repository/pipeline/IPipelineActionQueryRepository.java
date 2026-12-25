@@ -1,6 +1,6 @@
 package com.zj.domain.repository.pipeline;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
 import java.util.List;
 
@@ -32,5 +32,11 @@ public interface IPipelineActionQueryRepository {
   * @return 动作列表
   */
   List<PipelineActionBO> getActionsByNodeId(String nodeId);
+
+  /**
+  * 获取全部流水线动作（含完整定义），用于调用环境引用校验
+  * @return 动作列表
+  */
+  List<PipelineActionBO> getAllActions();
 
 }

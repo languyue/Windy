@@ -48,8 +48,30 @@ mybatis-plus:
     banner: false
 
 windy:
+  secret:
+    # 是否强制要求通过环境变量 WINDY_SECRET_KEY 或 WINDY_SECRET_KEY_FILE 注入敏感配置加密密钥（prod profile 下自动强制）
+    require-external-key: false
+  digest:
+    enabled: true
+    app: windy-master
+    env: ${SPRING_PROFILES_ACTIVE:dev}
+    sample:
+      default-rate: 1.0
+    max-metrics-per-event: 20
+    max-attrs-per-event: 20
+  artifact:
+    local:
+      # 未配置maven仓库时开发阶段构建制品的内置存储目录
+      path: ${user.home}/.windy/artifacts
   master:
     version: @project.version@
+  client-lost:
+    # 失联扫描周期（毫秒）：只扫本实例内存中的在途节点，不做 DB 查询
+    scan-interval-ms: 15000
+    # client 失联确认后的恢复窗口（秒）：窗口内保持 RUNNING 等终态通知，窗口结束才分级处置
+    recovery-window-seconds: 120
+    # 节点默认超时兜底（毫秒）：优先取 pollTimeoutMs / expireTime / ApprovalContext.maxWait
+    node-timeout-ms: 7200000
   clean:
     #用例执行历史记录删除时间默认7天，单位小时
     feature: 168

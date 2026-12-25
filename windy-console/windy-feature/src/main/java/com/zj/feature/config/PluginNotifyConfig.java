@@ -1,6 +1,6 @@
 package com.zj.feature.config;
 
-import com.zj.common.adapter.pool.WindyThreadPool;
+import com.zj.common.concurrent.WindyThreadPool;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 import org.springframework.context.annotation.Bean;

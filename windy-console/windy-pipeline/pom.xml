@@ -16,10 +16,18 @@
       <groupId>com.zj</groupId>
       <artifactId>windy-contract</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.zj</groupId>
+      <artifactId>windy-common</artifactId>
+    </dependency>
     <!--    内部模块依赖-->
     <dependency>
       <groupId>com.zj</groupId>
       <artifactId>windy-domain</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.zj</groupId>
+      <artifactId>windy-service</artifactId>
     </dependency>
     <!--    内部依赖模块结束-->
 

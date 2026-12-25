@@ -1,17 +1,17 @@
 package com.zj.feature.service;
 
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.contract.enums.LogType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.port.IMasterApi;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseStatusModel;
-import com.zj.contract.rpc.ResponseStatusModel.PercentStatics;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.support.enums.LogType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.rpc.IMasterApi;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseStatusModel;
+import com.zj.contract.model.rpc.ResponseStatusModel.PercentStatics;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.TaskInfoBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
@@ -37,7 +37,7 @@ public class TaskInfoService {
   private final ITaskCommandRepository taskRepository;
   private final IMasterApi masterInvoker;
   private final IAuthService authService;
-  public static final String FORMAT_TIPS = "任务执行状态: 总任务数:%s 成功数: %s 成功率百分比: %s %";
+  public static final String FORMAT_TIPS = "任务执行状态: 总任务数:%s 成功数: %s 成功率百分比: %s %%";
 
   public TaskInfoService(TaskRecordService taskRecordService,
                          FeatureHistoryService featureHistoryService, UniqueIdService uniqueIdService,
@@ -94,7 +94,7 @@ public class TaskInfoService {
     return taskRepository.getTaskDetail(taskId);
   }
 
-  public Boolean startTask(String taskId) {
+  public String startTask(String taskId) {
     TaskInfoBO taskDetail = getTaskDetail(taskId);
     if (Objects.isNull(taskDetail)) {
       log.info("can not find task={}", taskId);
@@ -111,11 +111,20 @@ public class TaskInfoService {
       log.info("run task failed taskId={} message={}", taskId, dispatchResult.getMessage());
       throw new ApiException(ErrorCode.TASK_RUN_FAILED);
     }
-    return true;
+    return dispatchResult.getRecordId();
   }
 
   public ResponseStatusModel getTaskStatus(String taskId) {
     List<TaskRecordBO> taskRecords = taskRecordService.getTaskRecordsByTaskId(taskId);
+    if (CollectionUtils.isEmpty(taskRecords)) {
+      ResponseStatusModel waiting = new ResponseStatusModel();
+      waiting.setStatus(ProcessStatus.RUNNING.getType());
+      PercentStatics percentStatics = new PercentStatics();
+      percentStatics.setPercent(0);
+      waiting.setData(percentStatics);
+      waiting.setMessage("任务执行记录尚未创建，请稍后重试");
+      return waiting;
+    }
     TaskRecordBO taskRecord = taskRecords.get(0);
     Integer status = taskRecord.getStatus();
     ResponseStatusModel responseStatusModel = new ResponseStatusModel();
@@ -128,11 +137,11 @@ public class TaskInfoService {
         .count();
 
     PercentStatics percentStatics = new PercentStatics();
-    Float percent = (successCount * 1F / histories.size()) * 100;
+    Float percent = histories.isEmpty() ? 0F : (successCount * 1F / histories.size()) * 100;
     percentStatics.setPercent(percent.intValue());
     responseStatusModel.setData(percentStatics);
 
-    String msg = String.format(FORMAT_TIPS, successCount, percent);
+    String msg = String.format(FORMAT_TIPS, histories.size(), successCount, percent);
     responseStatusModel.setMessage(msg);
     return responseStatusModel;
   }

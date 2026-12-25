@@ -1,9 +1,9 @@
 package com.zj.client.handler.feature.executor.interceptor;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.model.feature.ExecutorUnit;
 import java.util.List;
 import org.springframework.stereotype.Component;
 

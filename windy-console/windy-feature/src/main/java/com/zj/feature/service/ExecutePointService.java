@@ -1,9 +1,9 @@
 package com.zj.feature.service;
 
 import com.zj.common.enums.CompareType;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.feature.ExecutePointBO;
 import com.zj.domain.entity.bo.feature.ExecuteTemplateBO;
 import com.zj.domain.entity.bo.service.MicroserviceBO;
@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -50,6 +51,13 @@ public class ExecutePointService {
 
     public boolean deleteByFeatureId(String featureId) {
         return executePointRepository.deleteByFeatureId(featureId);
+    }
+
+    public boolean deleteByFeatureIds(List<String> featureIds) {
+        if (CollectionUtils.isEmpty(featureIds)) {
+            return true;
+        }
+        return executePointRepository.deleteByFeatureIds(featureIds);
     }
 
     private ExecutePointBO getExecutePointById(String executePointId) {
@@ -152,9 +160,14 @@ public class ExecutePointService {
             throw new ApiException(ErrorCode.EXECUTE_POINT_NOT_FIND);
         }
 
-        ExecuteTemplateBO executeTemplate = templateRepository.getExecuteTemplate(executePoint.getTemplateId());
+        String templateId = executePoint.getTemplateId();
+        if (!StringUtils.hasText(templateId)) {
+            log.info("execute point has no related template, pointId = {}", executePointId);
+            throw new ApiException(ErrorCode.TEMPLATE_NOT_FIND);
+        }
+        ExecuteTemplateBO executeTemplate = templateRepository.getExecuteTemplate(templateId);
         if (Objects.isNull(executeTemplate)) {
-            log.info("can not find template = {}", executePoint.getTemplateId());
+            log.info("can not find template = {}", templateId);
             throw new ApiException(ErrorCode.TEMPLATE_NOT_FIND);
         }
 

@@ -1,6 +1,6 @@
 package com.zj.domain.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;
@@ -43,5 +43,12 @@ public interface ITaskRecordCommandRepository extends ITaskRecordQueryRepository
   * @return 是否成功
   */
   boolean deleteTaskRecord(String recordId);
+
+  /**
+  * 批量删除任务记录（记录不存在时视为已删除，幂等）
+  * @param recordIds 记录ID列表
+  * @return 是否成功
+  */
+  boolean batchDeleteTaskRecords(List<String> recordIds);
 
 }

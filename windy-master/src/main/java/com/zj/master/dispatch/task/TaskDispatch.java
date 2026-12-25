@@ -1,12 +1,11 @@
 package com.zj.master.dispatch.task;
 
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.dispatch.FeatureDispatchResult;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.dispatch.FeatureDispatchResult;
 import com.zj.common.enums.FeatureStatus;
-import com.zj.contract.enums.LogType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.feature.exec.BatchFeatureVo;
+import com.zj.contract.support.enums.LogType;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.entity.bo.feature.TaskInfoBO;
@@ -20,7 +19,8 @@ import com.zj.domain.repository.feature.ITaskQueryRepository;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.master.dispatch.IDispatchExecutor;
-import com.zj.contract.feature.exec.ExecuteContext;
+import com.zj.contract.model.feature.exec.ExecuteContext;
+import com.zj.contract.support.json.ContractJson;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;
@@ -92,6 +92,11 @@ public class TaskDispatch implements IDispatchExecutor {
         TaskRecordBO taskRecordBO = buildTaskRecord(taskDetail, task.firstTriggerId(), task.getUser());
         boolean saveTask = taskRecordRepository.save(taskRecordBO);
         log.info("save task record result = {}", saveTask);
+        if (!saveTask) {
+            log.info("save task record failed taskId={} recordId={}", taskId,
+                    taskRecordBO.getRecordId());
+            return FeatureDispatchResult.rejected("任务记录创建失败");
+        }
 
         boolean updateLog = dispatchLogRepository.updateLogSourceRecord(logId, taskRecordBO.getRecordId());
         log.info("update log result = {}", updateLog);
@@ -127,7 +132,7 @@ public class TaskDispatch implements IDispatchExecutor {
     private FeatureTask buildFeatureTask(DispatchTaskModel task, String logId, List<String> featureIds,
                                          TaskRecordBO taskRecordBO) {
         FeatureTask featureTask = new FeatureTask();
-        ExecuteContext executeContext = buildTaskConfig(taskRecordBO.getExecuteConfig());
+        ExecuteContext executeContext = buildTaskConfig(taskRecordBO.getTaskConfig());
         featureTask.setExecuteContext(executeContext);
         featureTask.addAll(featureIds);
 
@@ -141,19 +146,23 @@ public class TaskDispatch implements IDispatchExecutor {
         return Objects.isNull(ids) ? null : String.join(",", ids);
     }
 
-    private ExecuteContext buildTaskConfig(BatchFeatureVo taskConfig) {
+    private ExecuteContext buildTaskConfig(String taskConfig) {
         ExecuteContext executeContext = new ExecuteContext();
-        if (Objects.isNull(taskConfig)) {
+        if (StringUtils.isBlank(taskConfig)) {
             return executeContext;
         }
 
-        executeContext.set("featureIds", taskConfig.getFeatureIds());
+        Map<String, Object> configMap = ContractJson.readMap(taskConfig);
+        if (Objects.isNull(configMap)) {
+            return executeContext;
+        }
+        configMap.forEach(executeContext::set);
         return executeContext;
     }
 
     private TaskRecordBO buildTaskRecord(TaskInfoBO taskDetail, String triggerId, String userId) {
         TaskRecordBO taskRecordBO = new TaskRecordBO();
-        taskRecordBO.setExecuteConfig(taskDetail.getExecuteConfig());
+        taskRecordBO.setTaskConfig(taskDetail.getTaskConfig());
         taskRecordBO.setTaskName(taskDetail.getTaskName());
         taskRecordBO.setTaskId(taskDetail.getTaskId());
         taskRecordBO.setRecordId(uniqueIdService.getUniqueId());
@@ -220,7 +229,7 @@ public class TaskDispatch implements IDispatchExecutor {
     private FeatureTask buildResumeFeatureTask(DispatchLogBO taskLog, TaskInfoBO taskDetail,
                                                List<FeatureInfoBO> featureList, List<String> completedFeatures) {
         FeatureTask featureTask = new FeatureTask();
-        ExecuteContext executeContext = buildTaskConfig(taskDetail.getExecuteConfig());
+        ExecuteContext executeContext = buildTaskConfig(taskDetail.getTaskConfig());
         featureTask.setExecuteContext(executeContext);
 
         //已执行完成状态的任务无需在恢复
@@ -236,6 +245,10 @@ public class TaskDispatch implements IDispatchExecutor {
         return featureTask;
     }
 
+    /**
+     * 任务型执行与测试集共用 FeatureExecuteProxy 的在途/队列状态，
+     * 由 FeatureDispatch 统一计数，这里返回 0 避免重复统计
+     */
     @Override
     public Integer getExecuteCount() {
         return 0;

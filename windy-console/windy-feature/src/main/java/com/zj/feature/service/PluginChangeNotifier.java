@@ -1,7 +1,7 @@
 package com.zj.feature.service;
 
-import com.zj.common.entity.event.PluginChangedEvent;
-import com.zj.contract.port.IMasterCommand;
+import com.zj.contract.event.PluginChangedEvent;
+import com.zj.contract.rpc.IMasterCommand;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;

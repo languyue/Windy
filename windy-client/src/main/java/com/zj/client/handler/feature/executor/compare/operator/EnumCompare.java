@@ -1,9 +1,9 @@
 package com.zj.client.handler.feature.executor.compare.operator;
 
-import com.zj.contract.feature.CompareResult;
+import com.zj.contract.model.feature.CompareResult;
 import com.zj.common.enums.CompareType;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.feature.CompareDefine;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.feature.CompareDefine;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Component;
 

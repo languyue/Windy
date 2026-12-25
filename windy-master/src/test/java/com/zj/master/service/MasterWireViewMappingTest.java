@@ -1,11 +1,11 @@
 package com.zj.master.service;
 
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.json.WireJson;
-import com.zj.contract.rpc.NodeRecordStatus;
-import com.zj.contract.rpc.PluginCatalog;
-import com.zj.contract.rpc.PluginInfo;
-import com.zj.contract.rpc.PluginSummary;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.json.WireJson;
+import com.zj.contract.model.rpc.NodeRecordStatus;
+import com.zj.contract.model.rpc.PluginCatalog;
+import com.zj.contract.model.rpc.PluginInfo;
+import com.zj.contract.model.rpc.PluginSummary;
 import com.zj.domain.entity.bo.feature.PluginInfoBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.repository.feature.IPluginQueryRepository;
@@ -157,6 +157,11 @@ public class MasterWireViewMappingTest {
     }
 
     @Override
+    public List<NodeRecordBO> listRecordsByHistoryIds(List<String> pipelineHistoryIds) {
+      return Collections.emptyList();
+    }
+
+    @Override
     public NodeRecordBO getRecordById(String nodeRecordId) {
       return record;
     }
@@ -164,6 +169,11 @@ public class MasterWireViewMappingTest {
     @Override
     public NodeRecordBO getRecordsByNodeIdAndHistory(String pipelineHistoryId, String nodeId) {
       return null;
+    }
+
+    @Override
+    public List<NodeRecordBO> listNodeRecordsBetween(long startTime, long endTime) {
+      return Collections.emptyList();
     }
   }
 }

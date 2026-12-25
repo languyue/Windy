@@ -29,12 +29,16 @@ get_java_version() {
 mkdir -p "$SCRIPT_DIR/client_log"
 
 WINDY_CLIENT_JAR=$(find_jar_file "$SCRIPT_DIR" 'windy-client*.jar')
-echo "启动 client..."
 
-JAVA_OPTS="-Dwindy.pipeline.maven.path=$MAVEN_PATH -DEUREKA_ZONE=$EUREKA_ZONE"
+# 本地快速启动参数: 仅 C1 编译 + 固定堆大小, 明显加快启动
+# WINDY_JVM_OPTS 未设置时使用默认值; 已设置(含空串)则完全以设置值为准
+JAVA_OPTS="${WINDY_JVM_OPTS--XX:TieredStopAtLevel=1 -Xms512m -Xmx512m} -Dwindy.pipeline.maven.path=$MAVEN_PATH -DEUREKA_ZONE=$EUREKA_ZONE"
+# 服务间调用走注册到 Eureka 的本机 IP; 该 IP 不在系统代理绕过名单时, JVM 请求会被送进本地代理导致超时
+# 显式声明内网与本机网段绕过代理, 不依赖各机器的系统代理例外配置
+NON_PROXY_HOSTS="${WINDY_NON_PROXY_HOSTS-localhost|127.*|10.*|172.*|192.168.*|30.*|*.local}"
 if (( $(get_java_version) >= 9 )); then
   JAVA_OPTS="--add-opens java.base/java.lang=ALL-UNNAMED $JAVA_OPTS"
 fi
 
 cd "$SCRIPT_DIR"
-nohup java $JAVA_OPTS -jar "$WINDY_CLIENT_JAR" > "$SCRIPT_DIR/client_log/client.log" 2>&1 &
+nohup java $JAVA_OPTS "-Dhttp.nonProxyHosts=$NON_PROXY_HOSTS" -jar "$WINDY_CLIENT_JAR" > "$SCRIPT_DIR/client_log/client.log" 2>&1 &

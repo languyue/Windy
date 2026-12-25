@@ -1,7 +1,7 @@
 package com.zj.infrastructure.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.json.ContractJson;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.support.json.ContractJson;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -22,6 +22,7 @@ import org.springframework.util.StringUtils;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -34,6 +35,9 @@ public class ExecuteTemplateRepository extends
 
   @Override
   public ExecuteTemplateBO getExecuteTemplate(String templateId) {
+    if (!StringUtils.hasText(templateId)) {
+      return null;
+    }
     ExecuteTemplate executeTemplate = getOne(
         Wrappers.lambdaQuery(ExecuteTemplate.class).eq(ExecuteTemplate::getTemplateId, templateId));
     return convertExecuteTemplateBO(executeTemplate);
@@ -153,6 +157,9 @@ public class ExecuteTemplateRepository extends
   }
 
   private ExecuteTemplateBO convertExecuteTemplateBO(ExecuteTemplate executeTemplate) {
+    if (Objects.isNull(executeTemplate)) {
+      return null;
+    }
     ExecuteTemplateBO executeTemplateBO = OrikaUtil.convert(executeTemplate, ExecuteTemplateBO.class);
     executeTemplateBO.setParameterDefines(ContractJson.readList(executeTemplate.getParam(), ParameterDefine.class));
     executeTemplateBO.setHeaders(ContractJson.read(executeTemplate.getHeader(),

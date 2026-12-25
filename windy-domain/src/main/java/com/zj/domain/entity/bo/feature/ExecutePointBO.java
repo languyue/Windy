@@ -1,8 +1,8 @@
 package com.zj.domain.entity.bo.feature;
 
-import com.zj.contract.feature.CompareDefine;
-import com.zj.contract.feature.ExecutorUnit;
-import com.zj.contract.feature.VariableDefine;
+import com.zj.contract.model.feature.CompareDefine;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.model.feature.VariableDefine;
 import lombok.Data;
 
 import java.util.List;

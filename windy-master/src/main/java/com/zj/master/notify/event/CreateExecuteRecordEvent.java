@@ -1,7 +1,7 @@
 package com.zj.master.notify.event;
 
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.domain.entity.bo.feature.ExecuteRecordBO;
 import com.zj.domain.repository.feature.IExecuteRecordCommandRepository;
 import com.zj.master.notify.INotifyEvent;
@@ -29,7 +29,7 @@ public class CreateExecuteRecordEvent implements INotifyEvent {
   }
 
   @Override
-  public boolean handle(ResultEvent resultEvent) {
+  public boolean handle(TaskExecutionNotifyEvent resultEvent) {
     log.info("receive execute record create event id = {} event={}", resultEvent.getExecuteId(),
         resultEvent.getParams());
     ExecuteRecordBO executeRecord = NotifyPayloadMapper.toExecuteRecordBO(resultEvent);

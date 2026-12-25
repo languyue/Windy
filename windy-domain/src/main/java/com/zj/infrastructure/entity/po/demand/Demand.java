@@ -13,6 +13,11 @@ public class Demand {
     private String demandId;
 
     /**
+     * 父需求Id，NULL/空表示顶层需求
+     * */
+    private String parentId;
+
+    /**
      * 需求名称
      * */
     private String demandName;

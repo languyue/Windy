@@ -1,8 +1,9 @@
 package com.zj.client.handler.feature.executor.invoker.invoke;
 
+import com.zj.client.handler.feature.ability.wait.WaitInvoker;
 import com.zj.client.handler.feature.executor.invoker.loader.PluginManager;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.model.feature.ExecutorUnit;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.plugin.loader.Feature;
 import com.zj.plugin.loader.FeatureDefine;
@@ -78,6 +79,65 @@ public class MethodInvokeTest {
   }
 
   @Test
+  void targetExceptionShouldBeUnwrappedInErrorMessage() throws Exception {
+    MethodInvoke methodInvoke = newMethodInvoke();
+
+    Object result = methodInvoke.invoke(unit("fail", "boom"), new FeatureExecuteContext());
+
+    assertTrue(result instanceof ExecuteDetailVo);
+    ExecuteDetailVo detail = (ExecuteDetailVo) result;
+    assertFalse(detail.responseStatus());
+    String errorMessage = detail.getResponseDetailVo().getErrorMessage();
+    assertTrue(errorMessage.contains("java.lang.IllegalStateException: boom"),
+        "错误信息应展示目标方法的真实异常，实际=" + errorMessage);
+    assertFalse(errorMessage.contains("InvocationTargetException"),
+        "不应把反射包装异常当作根因展示");
+  }
+
+  @Test
+  void typedLongParamShouldAcceptStringAndIntegerValues() throws Exception {
+    MethodInvoke methodInvoke = newMethodInvoke();
+
+    assertEquals("long:10", methodInvoke.invoke(
+        typedUnit("echoLong", "timeout", "Long", "10"), new FeatureExecuteContext()));
+    assertEquals("long:10", methodInvoke.invoke(
+        typedUnit("echoLong", "timeout", "Long", 10), new FeatureExecuteContext()));
+  }
+
+  @Test
+  void blankWaitTimeoutShouldReportParamErrorInsteadOfNoSuchMethod() throws Exception {
+    MethodInvoke methodInvoke = newMethodInvoke();
+    ExecutorUnit executorUnit = typedUnit("waitTimeout", "timeout", "Long", "");
+    executorUnit.setService(WaitInvoker.class.getName());
+
+    Object result = methodInvoke.invoke(executorUnit, new FeatureExecuteContext());
+
+    assertTrue(result instanceof ExecuteDetailVo);
+    ExecuteDetailVo detail = (ExecuteDetailVo) result;
+    assertFalse(detail.getResponseDetailVo().getResponseStatus());
+    String errorMessage = detail.getResponseDetailVo().getErrorMessage();
+    assertTrue(errorMessage.contains("参数[timeout]不能为空"),
+        "空等待时长应提示参数为空，实际=" + errorMessage);
+    assertFalse(errorMessage.contains("NoSuchMethodException"),
+        "不应再暴露反射方法找不到的底层错误，实际=" + errorMessage);
+  }
+
+  @Test
+  void invalidTypedParamShouldReportConvertError() throws Exception {
+    MethodInvoke methodInvoke = newMethodInvoke();
+
+    Object result = methodInvoke.invoke(
+        typedUnit("echoLong", "timeout", "Long", "abc"), new FeatureExecuteContext());
+
+    assertTrue(result instanceof ExecuteDetailVo);
+    ExecuteDetailVo detail = (ExecuteDetailVo) result;
+    assertFalse(detail.getResponseDetailVo().getResponseStatus());
+    String errorMessage = detail.getResponseDetailVo().getErrorMessage();
+    assertTrue(errorMessage.contains("参数[timeout]的值[abc]无法转换为Long类型"),
+        "非法参数值应提示类型转换失败，实际=" + errorMessage);
+  }
+
+  @Test
   void reloadPluginShouldDropMethodCache() throws Exception {
     MethodInvoke methodInvoke = newMethodInvoke();
     methodInvoke.invoke(unit("echo"), new FeatureExecuteContext());
@@ -127,6 +187,18 @@ public class MethodInvokeTest {
     return executorUnit;
   }
 
+  private static ExecutorUnit typedUnit(String method, String key, String type, Object value) {
+    ExecutorUnit executorUnit = new ExecutorUnit();
+    executorUnit.setService(EchoTarget.class.getName());
+    executorUnit.setMethod(method);
+    ParameterDefine paramDefine = new ParameterDefine();
+    paramDefine.setParamKey(key);
+    paramDefine.setType(type);
+    paramDefine.setValue(value);
+    executorUnit.setParams(new ArrayList<>(Collections.singletonList(paramDefine)));
+    return executorUnit;
+  }
+
   private static int methodCacheSize(MethodInvoke methodInvoke) throws Exception {
     Field field = MethodInvoke.class.getDeclaredField("methodCache");
     field.setAccessible(true);
@@ -153,6 +225,14 @@ public class MethodInvokeTest {
     public String echo(String value, String other) {
       calls.add("two");
       return "two:" + value + "," + other;
+    }
+
+    public String echoLong(Long timeout) {
+      return "long:" + timeout;
+    }
+
+    public String fail(String message) {
+      throw new IllegalStateException(message);
     }
 
     @Override

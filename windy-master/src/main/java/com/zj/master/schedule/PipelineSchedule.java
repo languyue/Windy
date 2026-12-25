@@ -1,10 +1,10 @@
 package com.zj.master.schedule;
 
-import com.zj.common.adapter.discover.IInstanceDiscover;
+import com.zj.contract.interaction.discover.IInstanceDiscover;
 import com.zj.remote.discover.DiscoverService;
-import com.zj.contract.dispatch.DispatchTaskModel;
-import com.zj.contract.pipeline.PipelineConfig;
-import com.zj.contract.enums.LogType;
+import com.zj.contract.model.dispatch.DispatchTaskModel;
+import com.zj.contract.model.pipeline.PipelineConfig;
+import com.zj.contract.support.enums.LogType;
 import com.zj.common.utils.TraceUtils;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
@@ -91,19 +91,23 @@ public class PipelineSchedule implements CommandLineRunner {
                         log.info("pipeline do not have lock pipelineId={}", pipeline.getPipelineId());
                         return;
                     }
-                    // 注册 cron 时 client 可能还没启动，但真到触发时刻必须有节点在线，
-                    // 否则会在没有执行者的情况下建出历史记录，流水线永久停在 RUNNING
-                    if (!instanceDiscover.hasInstance(DiscoverService.WINDY_Client)) {
-                        log.warn("no client online, skip scheduled pipeline pipelineId={}",
-                                pipeline.getPipelineId());
-                        return;
+                    try {
+                        // 注册 cron 时 client 可能还没启动，但真到触发时刻必须有节点在线，
+                        // 否则会在没有执行者的情况下建出历史记录，流水线永久停在 RUNNING
+                        if (!instanceDiscover.hasInstance(DiscoverService.WINDY_Client)) {
+                            log.warn("no client online, skip scheduled pipeline pipelineId={}",
+                                    pipeline.getPipelineId());
+                            return;
+                        }
+                        log.info("start dispatch pipeline task pipelineId={}", pipeline.getPipelineId());
+                        DispatchTaskModel dispatchPipeline = new DispatchTaskModel();
+                        dispatchPipeline.setType(LogType.PIPELINE.getType());
+                        dispatchPipeline.setSourceName(pipeline.getPipelineName());
+                        dispatchPipeline.setSourceIds(Collections.singletonList(pipeline.getPipelineId()));
+                        taskLogService.createTask(dispatchPipeline);
+                    } finally {
+                        lockRepository.unlock(PIPELINE_SCHEDULE);
                     }
-                    log.info("start dispatch pipeline task pipelineId={}", pipeline.getPipelineId());
-                    DispatchTaskModel dispatchPipeline = new DispatchTaskModel();
-                    dispatchPipeline.setType(LogType.PIPELINE.getType());
-                    dispatchPipeline.setSourceName(pipeline.getPipelineName());
-                    dispatchPipeline.setSourceIds(Collections.singletonList(pipeline.getPipelineId()));
-                    taskLogService.createTask(dispatchPipeline);
                 }, trigger);
 
                 ScheduleHolder scheduleHolder = new ScheduleHolder();

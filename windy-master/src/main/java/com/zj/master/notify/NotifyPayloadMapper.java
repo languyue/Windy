@@ -1,8 +1,8 @@
 package com.zj.master.notify;
 
-import com.zj.common.entity.generate.GenerateRecordBO;
-import com.zj.contract.event.ResultEvent;
-import com.zj.contract.json.ContractJson;
+import com.zj.domain.entity.bo.service.GenerateRecordBO;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
+import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.entity.bo.feature.ExecuteRecordBO;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
@@ -23,19 +23,19 @@ public final class NotifyPayloadMapper {
   private NotifyPayloadMapper() {
   }
 
-  public static NodeRecordBO toNodeRecordBO(ResultEvent event) {
+  public static NodeRecordBO toNodeRecordBO(TaskExecutionNotifyEvent event) {
     return ContractJson.convert(event.getParams(), NodeRecordBO.class);
   }
 
-  public static ExecuteRecordBO toExecuteRecordBO(ResultEvent event) {
+  public static ExecuteRecordBO toExecuteRecordBO(TaskExecutionNotifyEvent event) {
     return ContractJson.convert(event.getParams(), ExecuteRecordBO.class);
   }
 
-  public static FeatureHistoryBO toFeatureHistoryBO(ResultEvent event) {
+  public static FeatureHistoryBO toFeatureHistoryBO(TaskExecutionNotifyEvent event) {
     return ContractJson.convert(event.getParams(), FeatureHistoryBO.class);
   }
 
-  public static GenerateRecordBO toGenerateRecordBO(ResultEvent event) {
+  public static GenerateRecordBO toGenerateRecordBO(TaskExecutionNotifyEvent event) {
     return ContractJson.convert(event.getParams(), GenerateRecordBO.class);
   }
 }

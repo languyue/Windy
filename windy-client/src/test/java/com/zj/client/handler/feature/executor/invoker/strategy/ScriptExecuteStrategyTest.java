@@ -1,9 +1,9 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
-import com.zj.contract.feature.exec.ExecutePointVo;
-import com.zj.contract.feature.ExecutorUnit;
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.model.feature.FeatureResponse;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -52,6 +52,7 @@ public class ScriptExecuteStrategyTest {
     FeatureResponse response = strategy.execute(point(SUM_SCRIPT), context).get(0);
 
     assertNotNull(response.getExecuteDetailVo());
+    assertNotNull(response.getStartTime(), "脚本组件应记录开始执行时间");
     assertTrue(Boolean.TRUE.equals(response.getExecuteDetailVo().responseStatus()),
         "脚本应执行成功，错误=" + response.getExecuteDetailVo().getResponseDetailVo().getErrorMessage());
     assertEquals(2, ((Number) context.get("sum")).intValue());

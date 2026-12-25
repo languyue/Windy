@@ -1,6 +1,7 @@
 package com.zj.domain.repository.demand;
 
 import com.zj.domain.entity.bo.demand.BusinessStatusBO;
+import com.zj.domain.entity.enums.BusinessStatusType;
 import java.util.List;
 
 
@@ -46,15 +47,17 @@ public interface IBusinessStatusQueryRepository {
   List<BusinessStatusBO> getBugTags();
 
   /**
-  * 指定业务类型下的状态是否不可更改
-  * @return 是否不可更改
-  */
-  boolean isUnchangeableStatus(Integer status, String businessType);
-
-  /**
   * 获取客户价值标签列表
   * @return 返回标签字典列表
   */
   List<BusinessStatusBO> getCustomerValues();
+
+  /**
+  * 按业务类型与状态值查询字典项
+  * @param type 业务类型
+  * @param value 状态值
+  * @return 字典项，不存在时返回 null
+  */
+  BusinessStatusBO getStatus(BusinessStatusType type, Integer value);
 
 }

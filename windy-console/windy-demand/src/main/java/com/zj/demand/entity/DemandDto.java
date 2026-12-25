@@ -18,6 +18,12 @@ public class DemandDto {
     private String demandId;
 
     /**
+     * 父需求Id，为空表示顶层需求
+     */
+    @Length(max = 64)
+    private String parentId;
+
+    /**
      * 需求名称
      */
     @Length(min = 4, max = 50)
@@ -83,8 +89,9 @@ public class DemandDto {
     private Double workload;
 
     /**
-     * 需求标签
+     * 需求标签，英文逗号拼接
      * */
+    @Length(max = 255)
     private String tag;
 
     /**

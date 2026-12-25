@@ -1,14 +1,17 @@
 package com.zj.client.handler.notify;
 
-import com.zj.contract.enums.NotifyType;
-import com.zj.contract.enums.ProcessStatus;
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.support.NodeContextKeys;
+import com.zj.contract.support.enums.NotifyType;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,10 +26,10 @@ public class NotifyEventHubTest {
   void sameRecordShouldKeepTheLatestEvent() {
     NotifyEventHub hub = new NotifyEventHub();
     hub.submit(event("r1", NotifyType.UPDATE_NODE_RECORD, ProcessStatus.RUNNING));
-    ResultEvent latest = event("r1", NotifyType.UPDATE_NODE_RECORD, ProcessStatus.SUCCESS);
+    TaskExecutionNotifyEvent latest = event("r1", NotifyType.UPDATE_NODE_RECORD, ProcessStatus.SUCCESS);
     hub.submit(latest);
 
-    List<ResultEvent> events = hub.drainAll();
+    List<TaskExecutionNotifyEvent> events = hub.drainAll();
     assertEquals(1, events.size(), "同一记录只应保留一条");
     assertSame(latest, events.get(0), "应保留最后提交的那条");
   }
@@ -38,7 +41,7 @@ public class NotifyEventHubTest {
     hub.submit(event("r1", NotifyType.UPDATE_NODE_RECORD, ProcessStatus.RUNNING));
     hub.submit(event("r1", NotifyType.UPDATE_NODE_RECORD, ProcessStatus.SUCCESS));
 
-    List<ResultEvent> events = hub.drainAll();
+    List<TaskExecutionNotifyEvent> events = hub.drainAll();
     assertEquals(2, events.size(), "CREATE 与 UPDATE 是两个独立事件");
     assertEquals(NotifyType.CREATE_NODE_RECORD, events.get(0).getNotifyType(),
         "CREATE 必须先于 UPDATE 到达 master");
@@ -64,14 +67,26 @@ public class NotifyEventHubTest {
     IntStream.range(0, 5000).forEach(index ->
         hub.submit(event("p" + index, NotifyType.UPDATE_NODE_RECORD, ProcessStatus.RUNNING)));
 
-    List<ResultEvent> events = hub.drainAll();
+    List<TaskExecutionNotifyEvent> events = hub.drainAll();
     assertEquals(5000, events.size(), "超出上限后队列应稳定在上限");
     assertTrue(events.stream().anyMatch(event -> "final".equals(event.getExecuteId())),
         "终态事件不能被进度事件挤掉");
   }
 
-  private static ResultEvent event(String executeId, NotifyType notifyType, ProcessStatus status) {
-    return new ResultEvent().executeId(executeId).logId("log-" + executeId)
+  @Test
+  void resumeContextEventShouldUseSeparateKey() {
+    TaskExecutionNotifyEvent progress = event("r1", NotifyType.UPDATE_NODE_RECORD, ProcessStatus.RUNNING);
+    TaskExecutionNotifyEvent resume = event("r1", NotifyType.UPDATE_NODE_RECORD, ProcessStatus.RUNNING)
+        .context(Collections.singletonMap(NodeContextKeys.RESUME_CONTEXT,
+            Collections.singletonMap(NodeContextKeys.TYPE, NodeContextKeys.TYPE_HTTP)));
+
+    assertNotEquals(NotifyEventHub.eventKey(progress), NotifyEventHub.eventKey(resume),
+        "续查上下文通知不能被后续进度通知覆盖");
+    assertTrue(NotifyEventHub.eventKey(resume).endsWith("|resume"));
+  }
+
+  private static TaskExecutionNotifyEvent event(String executeId, NotifyType notifyType, ProcessStatus status) {
+    return new TaskExecutionNotifyEvent().executeId(executeId).logId("log-" + executeId)
         .notifyType(notifyType).status(status);
   }
 }

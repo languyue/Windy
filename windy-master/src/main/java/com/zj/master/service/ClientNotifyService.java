@@ -1,6 +1,6 @@
 package com.zj.master.service;
 
-import com.zj.contract.event.ResultEvent;
+import com.zj.contract.event.TaskExecutionNotifyEvent;
 import com.zj.master.notify.INotifyEvent;
 import com.zj.master.notify.INotifyInterceptor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,7 @@ public class ClientNotifyService {
         this.notifyInterceptors = notifyInterceptors;
     }
 
-    public Boolean notifyEvent(ResultEvent resultEvent) {
+    public Boolean notifyEvent(TaskExecutionNotifyEvent resultEvent) {
         log.info("receive notify event type={} executeId={}", resultEvent.getNotifyType(), resultEvent.getExecuteId());
         String notifyType = resultEvent.getNotifyType().name();
         INotifyEvent notifyEvent = notifyEventMap.get(notifyType);
@@ -46,7 +46,7 @@ public class ClientNotifyService {
         return notifyEvent.handle(resultEvent);
     }
 
-    private void handleBefore(ResultEvent resultEvent) {
+    private void handleBefore(TaskExecutionNotifyEvent resultEvent) {
         for (INotifyInterceptor notifyInterceptor : notifyInterceptors) {
             try {
                 notifyInterceptor.before(resultEvent);
@@ -57,7 +57,7 @@ public class ClientNotifyService {
         }
     }
 
-    private void handleAfter(ResultEvent resultEvent, boolean handleResult) {
+    private void handleAfter(TaskExecutionNotifyEvent resultEvent, boolean handleResult) {
         for (INotifyInterceptor notifyInterceptor : notifyInterceptors) {
             try {
                 notifyInterceptor.after(resultEvent, handleResult);

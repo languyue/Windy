@@ -1,8 +1,14 @@
 package com.zj.demand.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditOperation;
+import com.zj.common.audit.AuditRiskLevel;
+
+import com.zj.common.permission.PermissionPoint;
+import com.zj.common.permission.RequiresPermission;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.demand.entity.WorkTaskDto;
 import com.zj.demand.service.WorkTaskService;
 import com.zj.domain.entity.bo.demand.WorkTaskBO;
@@ -24,6 +30,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/v1/devops/work")
+@AuditOperation(category = AuditCategory.WORKITEM, action = "workitem.task", targetType = "WORK_TASK")
 public class WorkTaskRest {
     private final WorkTaskService workTaskService;
 
@@ -32,16 +39,19 @@ public class WorkTaskRest {
     }
 
     @PostMapping("/tasks")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<WorkTaskBO> createWorkTask(@Validated(Create.class) @RequestBody WorkTaskDto workTaskDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workTaskService.createWorkTask(workTaskDto));
     }
 
     @PutMapping("/task")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
     public ResponseMeta<Boolean> updateWorkTask(@Validated(Update.class) @RequestBody WorkTaskDto workTaskDto) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workTaskService.updateWorkTask(workTaskDto));
     }
 
     @GetMapping("/tasks")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<PageSize<WorkTaskBO>> getWorkTaskPage(@RequestParam(value = "page", defaultValue = "1") Integer page,
                                                               @RequestParam(value = "size", defaultValue = "10") Integer size,
                                                               @RequestParam(value = "name", required = false) String name,
@@ -50,16 +60,20 @@ public class WorkTaskRest {
     }
 
     @GetMapping("/tasks/{taskId}")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<WorkTaskBO> getWorkTask(@PathVariable("taskId") String taskId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workTaskService.getWorkTask(taskId));
     }
 
     @GetMapping("/task/statuses")
+    @RequiresPermission(PermissionPoint.DEMAND_READ)
     public ResponseMeta<List<BusinessStatusBO>> getWorkTaskStatuses() {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workTaskService.getWorkTaskStatuses());
     }
 
     @DeleteMapping("/tasks/{taskId}")
+    @RequiresPermission(PermissionPoint.DEMAND_WRITE)
+    @AuditOperation(category = AuditCategory.WORKITEM, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteWorkTask(@PathVariable("taskId") String taskId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, workTaskService.deleteWorkTask(taskId));
     }

@@ -1,5 +1,6 @@
 package com.zj.infrastructure.repository.demand;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.zj.common.utils.OrikaUtil;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Repository
@@ -65,7 +67,20 @@ public class IterationRepositoryImpl extends ServiceImpl<IterationMapper, Iterat
     @Override
     public IterationBO getIteration(String iterationId) {
         Iteration iteration = getOne(Wrappers.lambdaQuery(Iteration.class).eq(Iteration::getIterationId, iterationId));
+        if (Objects.isNull(iteration)) {
+            return null;
+        }
         return OrikaUtil.convert(iteration, IterationBO.class);
+    }
+
+    @Override
+    public List<IterationBO> getIterationsByIds(List<String> iterationIds) {
+        if (CollectionUtils.isEmpty(iterationIds)) {
+            return Collections.emptyList();
+        }
+        List<Iteration> iterations = list(Wrappers.lambdaQuery(Iteration.class)
+                .in(Iteration::getIterationId, iterationIds));
+        return OrikaUtil.convertList(iterations, IterationBO.class);
     }
 
     @Override
@@ -79,5 +94,15 @@ public class IterationRepositoryImpl extends ServiceImpl<IterationMapper, Iterat
         Iteration iteration = OrikaUtil.convert(iterationBO, Iteration.class);
         return update(iteration, Wrappers.lambdaQuery(Iteration.class).eq(Iteration::getIterationId,
                 iteration.getIterationId()));
+    }
+
+    @Override
+    public boolean updateIterationStatusIfMatch(String iterationId, Integer currentStatus, Integer targetStatus) {
+        LambdaUpdateWrapper<Iteration> wrapper = Wrappers.lambdaUpdate(Iteration.class)
+                .set(Iteration::getStatus, targetStatus)
+                .set(Iteration::getUpdateTime, System.currentTimeMillis())
+                .eq(Iteration::getIterationId, iterationId)
+                .eq(Iteration::getStatus, currentStatus);
+        return baseMapper.update(null, wrapper) > 0;
     }
 }

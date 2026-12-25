@@ -4,13 +4,14 @@ import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.invoker.loader.PluginManager;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.model.feature.ExecutorUnit;
 import com.zj.contract.support.ParamValueCaster;
 import com.zj.common.enums.InvokerType;
 import com.zj.plugin.loader.ExecuteDetailVo;
 import com.zj.plugin.loader.Feature;
 import com.zj.plugin.loader.FeatureDefine;
 import com.zj.plugin.loader.IAsyncNotifyListener;
+import com.zj.plugin.loader.ParamValueType;
 import com.zj.plugin.loader.ParameterDefine;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -129,11 +130,9 @@ public class MethodInvoke implements IExecuteInvoker {
             Object[] objects = null;
             List<ParameterDefine> paramDefines = executorUnit.getParams();
             if (!CollectionUtils.isEmpty(paramDefines)) {
-                int i = 0;
                 objects = new Object[paramDefines.size()];
-                for (ParameterDefine paramDefine : paramDefines) {
-                    objects[i] = convertDataToType(paramDefine);
-                    i++;
+                for (int i = 0; i < paramDefines.size(); i++) {
+                    objects[i] = convertDataToType(paramDefines.get(i));
                 }
             }
 
@@ -157,6 +156,10 @@ public class MethodInvoke implements IExecuteInvoker {
             Method method = findMethod(instance.getClass(), executorUnit.getMethod(),
                     ClassUtils.toClass(args));
             if (Objects.isNull(method)) {
+                String paramError = findInvalidParamError(paramDefines, args);
+                if (Objects.nonNull(paramError)) {
+                    throw new IllegalArgumentException(paramError);
+                }
                 throw new NoSuchMethodException("No such accessible method: " + executorUnit.getMethod()
                         + "() on object: " + instance.getClass().getName());
             }
@@ -165,7 +168,7 @@ public class MethodInvoke implements IExecuteInvoker {
             log.error("invoke method error", e);
             String stringBuilder =
                     "invoke[ " + executorUnit.getService() + " ] method [ " + executorUnit.getMethod() + " ]\r\n" +
-                            "\tat" + ExceptionUtils.getSimplifyError(e);
+                            "\tat" + ExceptionUtils.getSimplifyError(unwrapInvocationTarget(e));
             ExecuteDetailVo executeDetailVo = new ExecuteDetailVo();
             executeDetailVo.setStatus(false);
             executeDetailVo.setErrorMessage(stringBuilder);
@@ -175,6 +178,17 @@ public class MethodInvoke implements IExecuteInvoker {
             }
             return executeDetailVo;
         }
+    }
+
+    /**
+     * 反射调用会把目标方法抛出的异常包装成 InvocationTargetException，
+     * 直接展示外层异常只能看到反射栈，这里取真实原因作为执行错误信息
+     * */
+    private static Throwable unwrapInvocationTarget(Throwable e) {
+        if (e instanceof InvocationTargetException && Objects.nonNull(e.getCause())) {
+            return e.getCause();
+        }
+        return e;
     }
 
     private void bindListenerIfNeed(IAsyncNotifyListener notifyListener, Object instance)
@@ -204,6 +218,45 @@ public class MethodInvoke implements IExecuteInvoker {
             cache.putIfAbsent(key, method);
         }
         return method;
+    }
+
+    /**
+     * 参数声明为数字或布尔类型但值没能转换成功时，反射会按运行时 String 类型找不到方法，
+     * 直接抛 NoSuchMethodException 会掩盖真实原因，这里还原成可读的参数错误
+     * */
+    private static String findInvalidParamError(List<ParameterDefine> paramDefines, Object[] args) {
+        if (CollectionUtils.isEmpty(paramDefines) || Objects.isNull(args)) {
+            return null;
+        }
+        for (int i = 0; i < paramDefines.size() && i < args.length; i++) {
+            ParameterDefine paramDefine = paramDefines.get(i);
+            if (Objects.isNull(paramDefine) || !isScalarParamType(paramDefine.getType())) {
+                continue;
+            }
+            Object value = args[i];
+            if (Objects.isNull(value)) {
+                return "参数[" + paramDefine.getParamKey() + "]不能为空，期望类型为"
+                        + paramDefine.getType();
+            }
+            if (value instanceof String) {
+                String text = ((String) value).trim();
+                if (text.isEmpty()) {
+                    return "参数[" + paramDefine.getParamKey() + "]不能为空，期望类型为"
+                            + paramDefine.getType();
+                }
+                return "参数[" + paramDefine.getParamKey() + "]的值[" + value + "]无法转换为"
+                        + paramDefine.getType() + "类型";
+            }
+        }
+        return null;
+    }
+
+    private static boolean isScalarParamType(String type) {
+        return ParamValueType.Integer.name().equals(type)
+                || ParamValueType.Long.name().equals(type)
+                || ParamValueType.Float.name().equals(type)
+                || ParamValueType.Double.name().equals(type)
+                || ParamValueType.Boolean.name().equals(type);
     }
 
     /**

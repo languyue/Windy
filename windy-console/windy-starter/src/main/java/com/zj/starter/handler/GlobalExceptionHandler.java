@@ -1,9 +1,11 @@
 package com.zj.starter.handler;
 
-import com.zj.common.exception.CommonException;
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.digest.DigestAccess;
+import com.zj.contract.support.exception.CommonException;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.ResponseMeta;
 import java.util.List;
+import javax.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,17 +30,23 @@ public class GlobalExceptionHandler {
 
   @ResponseBody
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<ResponseMeta> handleException(Exception e) {
-    String errorCode = ErrorCode.ERROR.getCode();
-    String message = ErrorCode.ERROR.getMessage();
-    if (e instanceof MethodArgumentNotValidException) {
-      log.warn("param validate error", e);
-      message = resetParamErrorMsg(e);
-    }
-
-    log.error("get error", e);
-    return new ResponseEntity<>(new ResponseMeta(errorCode, message, null),
+  public ResponseEntity<ResponseMeta> handleException(Exception e, HttpServletRequest request) {
+    // 带出请求方法与 URI, 否则仅凭堆栈无法定位是哪个接口报错
+    log.error("get error method={} uri={} query={}", request.getMethod(), request.getRequestURI(),
+        request.getQueryString(), e);
+    DigestAccess.markFailure(ErrorCode.ERROR.getCode(), e.getMessage());
+    return new ResponseEntity<>(new ResponseMeta(ErrorCode.ERROR.getCode(), ErrorCode.ERROR.getMessage(), null),
         HttpStatus.INTERNAL_SERVER_ERROR);
+  }
+
+  @ResponseBody
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  public ResponseEntity<ResponseMeta> handleParamValidateException(MethodArgumentNotValidException e) {
+    log.warn("param validate error", e);
+    String message = resetParamErrorMsg(e);
+    DigestAccess.markReject(ErrorCode.PARAM_VALIDATE_ERROR.getCode(), message);
+    return new ResponseEntity<>(new ResponseMeta(ErrorCode.PARAM_VALIDATE_ERROR.getCode(),
+        message, null), HttpStatus.valueOf(ErrorCode.PARAM_VALIDATE_ERROR.getHttpStatus()));
   }
 
   private String resetParamErrorMsg(Exception e) {
@@ -54,6 +62,11 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(CommonException.class)
   public ResponseEntity<ResponseMeta> handleBusinessException(CommonException commonException) {
     log.warn("common error", commonException);
+    if (commonException.getHttpStatus() >= 500) {
+      DigestAccess.markFailure(commonException.getCode(), commonException.getMessage());
+    } else {
+      DigestAccess.markReject(commonException.getCode(), commonException.getMessage());
+    }
     return new ResponseEntity<>(new ResponseMeta(commonException.getCode(), commonException.getMessage()),
         HttpStatus.valueOf(commonException.getHttpStatus()));
   }

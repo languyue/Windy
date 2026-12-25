@@ -16,6 +16,10 @@ public class GitlabRepositoryVo {
   private Integer id;
   private String name;
   private String path;
+
+  @JsonProperty("path_with_namespace")
+  private String pathWithNamespace;
+
   private Permissions permissions;
 
   @Data

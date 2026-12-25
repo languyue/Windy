@@ -1,6 +1,6 @@
 package com.zj.domain.repository.service;
 
-import com.zj.common.entity.generate.GenerateRecordBO;
+import com.zj.domain.entity.bo.service.GenerateRecordBO;
 import java.util.List;
 import com.zj.domain.repository.marker.RuntimeCommandRepository;
 
@@ -23,5 +23,12 @@ public interface IGenerateRecordCommandRepository extends IGenerateRecordQueryRe
   * @return 是否成功
   */
   boolean update(GenerateRecordBO generateRecordBO);
+
+  /**
+  * 删除二方包生成记录
+  * @param recordId 记录ID
+  * @return 是否成功
+  */
+  boolean delete(String recordId);
 
 }

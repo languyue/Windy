@@ -1,16 +1,28 @@
 package com.zj.pipeline.service;
 
-import com.zj.common.entity.event.CodeChangePublishedEvent;
+import com.zj.contract.event.CodeChangePublishedEvent;
 import com.zj.contract.event.PipelineFinishedEvent;
 import com.zj.domain.entity.bo.pipeline.CodeChangeBO;
+import com.zj.domain.entity.bo.pipeline.PipelineArtifactBO;
+import com.zj.domain.entity.bo.pipeline.PipelineBO;
+import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.domain.entity.bo.pipeline.PublishBindBO;
+import com.zj.domain.entity.enums.DeployStatus;
 import com.zj.domain.repository.pipeline.ICodeChangeCommandRepository;
+import com.zj.domain.repository.pipeline.IPipelineArtifactQueryRepository;
+import com.zj.domain.repository.pipeline.IPipelineDeploymentQueryRepository;
+import com.zj.domain.repository.pipeline.IPipelineHistoryQueryRepository;
+import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.domain.repository.pipeline.IPublishBindCommandRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,13 +43,25 @@ public class PipelineFinishService {
     private final IPublishBindCommandRepository publishBindRepository;
     private final ICodeChangeCommandRepository codeChangeRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final IPipelineQueryRepository pipelineRepository;
+    private final IPipelineHistoryQueryRepository pipelineHistoryRepository;
+    private final IPipelineArtifactQueryRepository artifactRepository;
+    private final IPipelineDeploymentQueryRepository deploymentRepository;
 
     public PipelineFinishService(IPublishBindCommandRepository publishBindRepository,
         ICodeChangeCommandRepository codeChangeRepository,
-        ApplicationEventPublisher eventPublisher) {
+        ApplicationEventPublisher eventPublisher,
+        IPipelineQueryRepository pipelineRepository,
+        IPipelineHistoryQueryRepository pipelineHistoryRepository,
+        IPipelineArtifactQueryRepository artifactRepository,
+        IPipelineDeploymentQueryRepository deploymentRepository) {
         this.publishBindRepository = publishBindRepository;
         this.codeChangeRepository = codeChangeRepository;
         this.eventPublisher = eventPublisher;
+        this.pipelineRepository = pipelineRepository;
+        this.pipelineHistoryRepository = pipelineHistoryRepository;
+        this.artifactRepository = artifactRepository;
+        this.deploymentRepository = deploymentRepository;
     }
 
     /**
@@ -47,7 +71,15 @@ public class PipelineFinishService {
      * @return 是否处理完成
      */
     public boolean handlePublishFinished(PipelineFinishedEvent event) {
-        if (Objects.isNull(event) || Objects.isNull(event.getServiceId())) {
+        if (Objects.isNull(event)) {
+            log.info("pipeline finished event is null, ignore");
+            return false;
+        }
+        PipelineBO pipeline = pipelineRepository.getPipeline(event.getPipelineId());
+        if (Objects.nonNull(pipeline) && Objects.equals(pipeline.getStage(), PipelineBO.STAGE_PROD)) {
+            return handleProdDeployFinished(event);
+        }
+        if (Objects.isNull(event.getServiceId())) {
             log.info("pipeline finished event has no serviceId, ignore");
             return false;
         }
@@ -90,5 +122,61 @@ public class PipelineFinishService {
         publishedEvent.setRelationMap(relationMap);
         publishedEvent.setPublishBranches(publishBranches);
         eventPublisher.publishEvent(publishedEvent);
+    }
+
+    /**
+     * 生产阶段部署成功后，按制品快照里的变更关联推进需求/缺陷状态
+     */
+    private boolean handleProdDeployFinished(PipelineFinishedEvent event) {
+        PipelineHistoryBO history = pipelineHistoryRepository.getPipelineHistory(event.getHistoryId());
+        if (Objects.isNull(history) || StringUtils.isBlank(history.getArtifactId())) {
+            log.info("prod deploy history has no artifact, skip finish event historyId={}",
+                event.getHistoryId());
+            return false;
+        }
+        boolean deployed = deploymentRepository.getDeploymentsByHistoryId(event.getHistoryId()).stream()
+            .anyMatch(item -> Objects.equals(item.getStatus(), DeployStatus.DEPLOYED.getType()));
+        if (!deployed) {
+            log.info("prod deploy not success, skip finish event historyId={}", event.getHistoryId());
+            return false;
+        }
+        PipelineArtifactBO artifact = artifactRepository.getArtifact(history.getArtifactId());
+        if (Objects.isNull(artifact) || StringUtils.isBlank(artifact.getRelationId())
+            || StringUtils.isBlank(artifact.getRelationType())) {
+            log.info("artifact has no relation snapshot, skip historyId={} artifactId={}",
+                event.getHistoryId(), history.getArtifactId());
+            return true;
+        }
+        Integer relationType;
+        try {
+            relationType = Integer.valueOf(artifact.getRelationType().trim());
+        } catch (NumberFormatException e) {
+            log.warn("invalid relation type snapshot={} artifactId={}", artifact.getRelationType(),
+                artifact.getArtifactId());
+            return true;
+        }
+        String serviceId = StringUtils.defaultIfBlank(event.getServiceId(), history.getServiceId());
+        List<String> branches = new ArrayList<>();
+        List<CodeChangeBO> changes = codeChangeRepository.getCodeChangeByRelationId(
+            artifact.getRelationId(), relationType);
+        changes.forEach(change -> {
+            if (StringUtils.isNotBlank(change.getChangeBranch())
+                && !branches.contains(change.getChangeBranch())) {
+                branches.add(change.getChangeBranch());
+            }
+        });
+        if (StringUtils.isNotBlank(artifact.getBranch()) && !branches.contains(artifact.getBranch())) {
+            branches.add(artifact.getBranch());
+        }
+        Map<Integer, List<String>> relationMap = new HashMap<>();
+        relationMap.put(relationType, Collections.singletonList(artifact.getRelationId()));
+        CodeChangePublishedEvent publishedEvent = new CodeChangePublishedEvent();
+        publishedEvent.setServiceId(serviceId);
+        publishedEvent.setRelationMap(relationMap);
+        publishedEvent.setPublishBranches(branches);
+        eventPublisher.publishEvent(publishedEvent);
+        log.info("prod deploy finished, publish code change event serviceId={} relationType={} relationId={}",
+            serviceId, relationType, artifact.getRelationId());
+        return true;
     }
 }

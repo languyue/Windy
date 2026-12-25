@@ -28,5 +28,17 @@ public enum ExecuteType {
   /**
    * 合并代码到master
    * */
-  MERGE
+  MERGE,
+  /**
+   * 上传构建产物为制品
+   * */
+  ARTIFACT,
+  /**
+   * PR审核（与Git平台CR状态同步）
+   * */
+  PR_REVIEW,
+  /**
+   * PR合并
+   * */
+  PR_MERGE
 }

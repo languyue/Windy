@@ -1,6 +1,6 @@
 package com.zj.metrics.calculate.strategy;
 
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.demand.BugBO;
 import com.zj.domain.entity.bo.demand.DemandBO;
 import com.zj.domain.entity.bo.metric.MetricDefinitionBO;
@@ -55,7 +55,7 @@ public class SystemHealthyMetric extends BaseMetric {
         }
         //计算需求完成率
         List<DemandBO> completeDemands = allDemands.stream().filter(demandBO -> Objects.equals(demandBO.getStatus(),
-                DemandStatus.PUBLISHED.getType())).collect(Collectors.toList());
+                DemandStatus.ACCEPT_PASSED.getType())).collect(Collectors.toList());
         double demandCompletePercent = MetricUtils.scaleTo1Decimal(completeDemands.size() * 100d / allDemands.size());
         MetricResultBO demandPercentMetric = createMetricResult(MetricNameType.DEMAND_COMPLETE_PERCENT.getMetricName(),
                 metricDefinition.getMetricId(), getMetricType(), demandCompletePercent);
@@ -71,7 +71,7 @@ public class SystemHealthyMetric extends BaseMetric {
 
         //计算需求逾期率
         List<DemandBO> overdueDemands = allDemands.stream().filter(demandBO ->
-                !Objects.equals(demandBO.getStatus(), DemandStatus.PUBLISHED.getType())
+                !Objects.equals(demandBO.getStatus(), DemandStatus.ACCEPT_PASSED.getType())
                 && System.currentTimeMillis() > demandBO.getExpectTime())
                 .collect(Collectors.toList());
         double overduePercent = MetricUtils.scaleTo1Decimal(overdueDemands.size() * 100d / allDemands.size());

@@ -3,12 +3,12 @@ package com.zj.client.handler.pipeline.executer.trigger.strategy;
 import com.zj.client.entity.dto.CodeBuildParamDto;
 import com.zj.client.handler.pipeline.executer.trigger.INodeTrigger;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
-import com.zj.contract.pipeline.node.RefreshContext;
-import com.zj.contract.pipeline.node.TaskNode;
+import com.zj.contract.model.pipeline.node.RefreshContext;
+import com.zj.contract.model.pipeline.node.TaskNode;
 import com.zj.client.service.CodeBuildService;
 import com.zj.common.enums.ExecuteType;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.pipeline.node.BuildCodeContext;
+import com.zj.contract.model.pipeline.node.BuildCodeContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

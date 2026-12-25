@@ -1,15 +1,18 @@
 package com.zj.client.handler.feature.executor.invoker.strategy;
 
-import com.zj.contract.feature.exec.ExecutePointVo;
-import com.zj.contract.feature.FeatureResponse;
+import com.zj.contract.model.feature.exec.ExecutePointVo;
+import com.zj.contract.model.feature.FeatureResponse;
 import com.zj.client.handler.feature.executor.compare.CompareHandler;
 import com.zj.client.handler.feature.executor.interceptor.InterceptorProxy;
 import com.zj.client.handler.feature.executor.invoker.IExecuteInvoker;
 import com.zj.client.handler.feature.executor.vo.FeatureExecuteContext;
 import com.zj.common.enums.TemplateType;
-import com.zj.contract.feature.ExecutePointDto;
-import com.zj.contract.feature.ExecutorUnit;
+import com.zj.contract.model.feature.ExecutePointDto;
+import com.zj.contract.model.feature.ExecutorUnit;
+import com.zj.contract.support.exception.ExecuteException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -40,9 +43,12 @@ public class ForExecuteStrategy extends BaseExecuteStrategy{
   public List<FeatureResponse> execute(ExecutePointVo executePoint, FeatureExecuteContext featureExecuteContext) {
     log.info("start execute ForExecuteStrategy");
     ExecutorUnit executorUnit = executePoint.getExecutorUnit();
-    List<FeatureResponse> responses = new ArrayList<>();
     List<ExecutePointDto> executePoints = executorUnit.getExecutePoints();
-    int size = Integer.parseInt(executorUnit.getMethod());
+    if (CollectionUtils.isEmpty(executePoints)) {
+      throw new ExecuteException("for loop body execute points is empty, check the loop configuration");
+    }
+    int size = parseLoopSize(executorUnit.getMethod());
+    List<FeatureResponse> responses = new ArrayList<>();
     for (int i = 0; i < size; i++) {
       featureExecuteContext.set("$index", i);
       List<FeatureResponse> responseList = executePoints.stream().map(executePointDto -> {
@@ -54,5 +60,24 @@ public class ForExecuteStrategy extends BaseExecuteStrategy{
       responses.addAll(responseList);
     }
     return responses;
+  }
+
+  private int parseLoopSize(String method) {
+    if (StringUtils.isBlank(method)) {
+      log.warn("for loop count is empty, fallback to 1");
+      return 1;
+    }
+    int size;
+    try {
+      size = Integer.parseInt(method.trim());
+    } catch (NumberFormatException e) {
+      log.warn("for loop count is invalid: {}, fallback to 1", method);
+      return 1;
+    }
+    if (size <= 0) {
+      log.warn("for loop count is not positive: {}, fallback to 1", method);
+      return 1;
+    }
+    return size;
   }
 }

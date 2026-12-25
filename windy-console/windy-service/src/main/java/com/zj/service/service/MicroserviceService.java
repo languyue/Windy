@@ -1,22 +1,23 @@
 package com.zj.service.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.contract.git.GitAccessInfo;
-import com.zj.common.adapter.git.IGitRepositoryHandler;
-import com.zj.contract.port.IClientInvoker;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.contract.interaction.git.GitAccessInfo;
+import com.zj.contract.interaction.git.IGitRepositoryHandler;
+import com.zj.contract.rpc.IClientInvoker;
+import com.zj.common.id.UniqueIdService;
 import com.zj.common.entity.WindyConstants;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.pipeline.ServiceConfig;
-import com.zj.contract.service.ToolLoadResult;
-import com.zj.contract.service.ToolVersionDto;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.model.pipeline.ServiceConfig;
+import com.zj.contract.model.service.ToolLoadResult;
+import com.zj.contract.model.service.ToolVersionDto;
 import com.zj.common.enums.ApiType;
+import com.zj.common.enums.GitType;
 import com.zj.common.enums.InvokerType;
 import com.zj.common.enums.TemplateType;
-import com.zj.common.exception.ApiException;
-import com.zj.common.exception.CommonException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.CommonException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.bo.feature.ExecutePointBO;
@@ -141,7 +142,12 @@ public class MicroserviceService {
 
     @Transactional
     public String createService(ServiceDto serviceDto) {
-        IGitRepositoryHandler repositoryBranch = getRepositoryBranch(chooseGitType(serviceDto));
+        String gitType = chooseGitType(serviceDto);
+        if (StringUtils.isBlank(gitType)) {
+            log.info("system git config is not configured, can not choose git type");
+            throw new ApiException(ErrorCode.SYSTEM_GIT_NOT_CONFIGURED);
+        }
+        IGitRepositoryHandler repositoryBranch = getRepositoryBranch(gitType);
         if (Objects.isNull(repositoryBranch)) {
             log.info("can not find git repository config ={}", serviceDto.getServiceName());
             throw new ApiException(ErrorCode.NOT_FIND_REPO_CONFIG);
@@ -150,8 +156,8 @@ public class MicroserviceService {
         GitAccessInfo gitAccessInfo =
                 Optional.ofNullable(serviceDto.getServiceConfig()).map(ServiceConfig::getGitAccessInfo)
                         .filter(access -> StringUtils.isNotBlank(access.getAccessToken()))
-                        .orElseGet(systemConfig::getGitAccess);
-        if (StringUtils.isBlank(gitAccessInfo.getGitDomain())|| StringUtils.isBlank(gitAccessInfo.getAccessToken())) {
+                        .orElseGet(this::getSystemGitAccess);
+        if (StringUtils.isBlank(gitAccessInfo.getGitDomain()) || StringUtils.isBlank(gitAccessInfo.getAccessToken())) {
             log.info("can not find git config, pls check");
             throw new ApiException(ErrorCode.NOT_FIND_REPO_CONFIG);
         }
@@ -167,10 +173,36 @@ public class MicroserviceService {
 
     private String chooseGitType(ServiceDto serviceDto) {
         ServiceConfig serviceConfig = serviceDto.getServiceConfig();
-        if ( Objects.isNull(serviceConfig.getGitAccessInfo())) {
-            return systemConfig.getGitAccess().getGitType();
+        if (Objects.isNull(serviceConfig) || Objects.isNull(serviceConfig.getGitAccessInfo())
+                || StringUtils.isBlank(serviceConfig.getGitAccessInfo().getGitType())) {
+            GitAccessInfo gitAccessInfo = systemConfig.getGitAccess();
+            return Objects.isNull(gitAccessInfo) ? null : gitAccessInfo.getGitType();
         }
         return serviceConfig.getGitAccessInfo().getGitType();
+    }
+
+    /**
+     * 获取系统级Git配置，未配置或缺少必要字段时返回明确错误码，前端据此引导用户去系统配置完善
+     */
+    private GitAccessInfo getSystemGitAccess() {
+        GitAccessInfo gitAccessInfo = systemConfig.getGitAccess();
+        if (isSystemGitNotConfigured(gitAccessInfo)) {
+            log.info("system git access config is not configured");
+            throw new ApiException(ErrorCode.SYSTEM_GIT_NOT_CONFIGURED);
+        }
+        return gitAccessInfo;
+    }
+
+    private boolean isSystemGitNotConfigured(GitAccessInfo gitAccessInfo) {
+        if (Objects.isNull(gitAccessInfo)
+                || StringUtils.isBlank(gitAccessInfo.getGitType())
+                || StringUtils.isBlank(gitAccessInfo.getGitDomain())
+                || StringUtils.isBlank(gitAccessInfo.getAccessToken())) {
+            return true;
+        }
+        // GitHub/Gitea 访问仓库需要 owner，GitLab 可不配置
+        return !GitType.Gitlab.name().equalsIgnoreCase(gitAccessInfo.getGitType())
+                && StringUtils.isBlank(gitAccessInfo.getOwner());
     }
 
     public String updateService(ServiceDto update) {

@@ -58,6 +58,11 @@ public class ServiceApi {
   private Integer apiType;
 
   /**
+   * 维护状态 1 开发中 2 已完成 3 已废弃
+   * */
+  private Integer status;
+
+  /**
    * 请求参数
    * */
   private String requestParameter;

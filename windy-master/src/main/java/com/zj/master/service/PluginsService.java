@@ -1,8 +1,8 @@
 package com.zj.master.service;
 
-import com.zj.contract.rpc.PluginCatalog;
-import com.zj.contract.rpc.PluginInfo;
-import com.zj.contract.rpc.PluginSummary;
+import com.zj.contract.model.rpc.PluginCatalog;
+import com.zj.contract.model.rpc.PluginInfo;
+import com.zj.contract.model.rpc.PluginSummary;
 import com.zj.domain.entity.bo.feature.PluginInfoBO;
 import com.zj.domain.repository.feature.IPluginQueryRepository;
 import lombok.extern.slf4j.Slf4j;

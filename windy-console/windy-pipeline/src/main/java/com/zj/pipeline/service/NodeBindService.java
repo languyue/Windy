@@ -1,9 +1,9 @@
 package com.zj.pipeline.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.zj.common.adapter.auth.IAuthService;
-import com.zj.common.adapter.uuid.UniqueIdService;
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.interaction.auth.IAuthService;
+import com.zj.common.id.UniqueIdService;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.pipeline.NodeBindBO;
 import com.zj.domain.entity.bo.pipeline.PipelineActionBO;
 import com.zj.domain.repository.pipeline.INodeBindCommandRepository;

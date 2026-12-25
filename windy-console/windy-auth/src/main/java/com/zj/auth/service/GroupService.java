@@ -2,10 +2,10 @@ package com.zj.auth.service;
 
 import com.zj.auth.entity.GroupTree;
 import com.zj.auth.entity.GroupUserTree;
-import com.zj.common.exception.ApiException;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.common.adapter.uuid.UniqueIdService;
+import com.zj.common.id.UniqueIdService;
 import com.zj.domain.entity.bo.auth.GroupBO;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.repository.auth.IGroupCommandRepository;
@@ -89,7 +89,7 @@ public class GroupService {
     }
 
     // 构建树的方法
-    public GroupUserTree buildGroupUserTree(GroupTree groupTree) {
+    private GroupUserTree buildGroupUserTree(GroupTree groupTree) {
         // 构建当前组织节点
         GroupUserTree groupUserNode = new GroupUserTree();
         groupUserNode.setUserId(groupTree.getGroupId());

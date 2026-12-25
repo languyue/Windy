@@ -1,8 +1,11 @@
 package com.zj.pipeline.rest;
 
-import com.zj.contract.rpc.ResponseMeta;
+import com.zj.common.audit.AuditCategory;
+import com.zj.common.audit.AuditIgnore;
+import com.zj.common.audit.AuditOperation;
+import com.zj.contract.model.rpc.ResponseMeta;
 import com.zj.contract.event.PipelineFinishedEvent;
-import com.zj.contract.exception.ErrorCode;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.pipeline.service.PipelineFinishService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/v1/devops/pipeline")
+@AuditOperation(category = AuditCategory.PIPELINE, action = "pipeline.finished", targetType = "PIPELINE")
 public class PipelineFinishedRest {
 
   private final PipelineFinishService pipelineFinishService;
@@ -25,6 +29,7 @@ public class PipelineFinishedRest {
   }
 
   @PostMapping("/finished")
+  @AuditIgnore
   public ResponseMeta<Boolean> pipelineFinished(@RequestBody PipelineFinishedEvent event) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, pipelineFinishService.handlePublishFinished(event));
   }

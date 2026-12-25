@@ -25,6 +25,12 @@ public class BugDto {
     private String bugId;
 
     /**
+     * 父缺陷Id，为空表示顶层缺陷
+     * */
+    @Length(max = 64)
+    private String parentId;
+
+    /**
      * bug发生环境
      * */
     @Length(max = 100)
@@ -72,8 +78,9 @@ public class BugDto {
     private Long startTime;
 
     /**
-     * 标签
+     * 标签，英文逗号拼接
      * */
+    @Length(max = 255)
     private String tags;
 
     /**
@@ -81,6 +88,11 @@ public class BugDto {
      * */
     @NotNull(groups = Create.class)
     private Integer level;
+
+    /**
+     * 预计结束时间（毫秒时间戳），为空表示未设置
+     * */
+    private Long expectTime;
 
     /**
      * bug状态

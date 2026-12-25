@@ -22,7 +22,7 @@ public enum BugStatus {
     }
 
     public static List<BugStatus> getNotHandleBugs() {
-        return Arrays.asList(NOT_HANDLE, WORKING, REJECT, TESTING);
+        return Arrays.asList(NOT_HANDLE, WORKING, REJECT, TESTING, PASS);
     }
 
     public static BugStatus convertType(Integer status) {

@@ -8,8 +8,8 @@ import com.jcraft.jsch.Session;
 import com.zj.client.handler.pipeline.deploy.AbstractDeployMode;
 import com.zj.client.handler.pipeline.executer.vo.QueryResponseModel;
 import com.zj.client.utils.ExceptionUtils;
-import com.zj.contract.enums.DeployType;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.support.enums.DeployType;
+import com.zj.contract.support.enums.ProcessStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.filefilter.TrueFileFilter;
@@ -25,8 +25,10 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * jar包部署
@@ -37,6 +39,8 @@ import java.util.Optional;
 @Slf4j
 @Component
 public class JarDeploy extends AbstractDeployMode<JarDeployContext> {
+
+  private static final Pattern ENV_KEY_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
   private final JSch jsch = new JSch();
 
@@ -104,11 +108,34 @@ public class JarDeploy extends AbstractDeployMode<JarDeployContext> {
 
   private void executeShell(JarDeployContext deployContext, String shFileName, ChannelExec channelExec) throws JSchException {
     String port = Optional.ofNullable(deployContext.getServicePort()).map(String::valueOf).orElse("");
-    String shellCommand = "cd " + deployContext.getRemotePath() + " && sh " + shFileName + " " + port;
+    String shellCommand = "cd " + deployContext.getRemotePath() + " && "
+        + buildExportCommand(deployContext.getEnvVars()) + "sh " + shFileName + " " + port;
     channelExec.setCommand(shellCommand);
     channelExec.connect();
     updateDeployStatus(deployContext.getRecordId(), ProcessStatus.RUNNING, Collections.singletonList(
             "=====已执行启动脚本"));
+  }
+
+  /**
+   * 将环境变量拼入启动命令前缀，敏感值不落盘也不输出日志
+   */
+  private String buildExportCommand(Map<String, String> envVars) {
+    if (Objects.isNull(envVars) || envVars.isEmpty()) {
+      return "";
+    }
+    StringBuilder builder = new StringBuilder();
+    for (Map.Entry<String, String> entry : envVars.entrySet()) {
+      String key = entry.getKey();
+      if (Objects.isNull(key) || !ENV_KEY_PATTERN.matcher(key).matches()) {
+        log.warn("skip invalid environment variable key when deploy jar");
+        continue;
+      }
+      String value = Objects.isNull(entry.getValue()) ? "" : entry.getValue();
+      value = value.replace("\r", " ").replace("\n", " ");
+      builder.append("export ").append(key).append("='")
+          .append(value.replace("'", "'\\''")).append("' && ");
+    }
+    return builder.toString();
   }
 
   private String uploadFiles(JarDeployContext deployContext, ChannelSftp channelSftp) throws Exception {

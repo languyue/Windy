@@ -1,7 +1,7 @@
 package com.zj.client.config;
 
-import com.zj.common.adapter.monitor.collector.PoolMetricsCollector;
-import com.zj.common.adapter.pool.WindyThreadPool;
+import com.zj.remote.monitor.collector.PoolMetricsCollector;
+import com.zj.common.concurrent.WindyThreadPool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +25,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Slf4j
 @Configuration
 public class ThreadPoolConfig {
+
+  private final GlobalEnvConfig globalEnvConfig;
+
+  public ThreadPoolConfig(GlobalEnvConfig globalEnvConfig) {
+    this.globalEnvConfig = globalEnvConfig;
+  }
 
   /**
    * 编译与代码生成都是 CPU 密集型，池上限跟着核数走；容器里核数可能报的是宿主机核数，再设个顶
@@ -91,6 +97,69 @@ public class ThreadPoolConfig {
     windyThreadPool.setAllowCoreThreadTimeOut(true);
     windyThreadPool.setQueueSize(50);
     windyThreadPool.setThreadNamePrefix("cpu-bound-");
+    return windyThreadPool;
+  }
+
+  /**
+   * 二方包生成池：代码生成后要同步跑 mvn deploy（阻塞分钟级），必须与编译池隔离，
+   * 避免生成部署的长任务把流水线编译线程占满；队列满时由调用方快速失败并回写记录
+   */
+  @Bean("generatePool")
+  public WindyThreadPool getGeneratePool() {
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(2);
+    windyThreadPool.setMaxPoolSize(4);
+    windyThreadPool.setTimeout(30 * 60L);
+    windyThreadPool.setAllowCoreThreadTimeOut(true);
+    windyThreadPool.setQueueSize(20);
+    windyThreadPool.setThreadNamePrefix("generate-");
+    return windyThreadPool;
+  }
+
+  /**
+   * 代码构建编译池：并发数由构建槽位上限决定，核心线程与最大线程相同，
+   * 真正的并发闸门在 BuildSlotPool（占满即排队），这里只负责提供工作线程
+   */
+  @Bean("buildPool")
+  public WindyThreadPool getBuildPool() {
+    int maxConcurrency = globalEnvConfig.getBuildMaxConcurrency();
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(maxConcurrency);
+    windyThreadPool.setMaxPoolSize(maxConcurrency);
+    windyThreadPool.setAllowCoreThreadTimeOut(false);
+    windyThreadPool.setQueueSize(50);
+    windyThreadPool.setThreadNamePrefix("build-worker-");
+    return windyThreadPool;
+  }
+
+  /**
+   * 构建准备池：git 拉取/克隆与产物定位都在等待远端或磁盘的阻塞 IO，
+   * 不能占用编译线程，否则还在拉代码的构建会把编译槽位全部占掉
+   */
+  @Bean("buildIoPool")
+  public WindyThreadPool getBuildIoPool() {
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(4);
+    windyThreadPool.setMaxPoolSize(8);
+    windyThreadPool.setTimeout(60L);
+    windyThreadPool.setAllowCoreThreadTimeOut(true);
+    windyThreadPool.setQueueSize(100);
+    windyThreadPool.setThreadNamePrefix("build-io-");
+    return windyThreadPool;
+  }
+
+  /**
+   * docker 构建与推送池：阻塞等待 docker daemon 与镜像仓库，和编译/编排完全隔离
+   */
+  @Bean("dockerBuildPool")
+  public WindyThreadPool getDockerBuildPool() {
+    WindyThreadPool windyThreadPool = new WindyThreadPool();
+    windyThreadPool.setCorePoolSize(2);
+    windyThreadPool.setMaxPoolSize(2);
+    windyThreadPool.setTimeout(60L);
+    windyThreadPool.setAllowCoreThreadTimeOut(true);
+    windyThreadPool.setQueueSize(50);
+    windyThreadPool.setThreadNamePrefix("docker-build-");
     return windyThreadPool;
   }
 
@@ -174,7 +243,7 @@ public class ThreadPoolConfig {
   }
 
   /**
-   * 池指标采集器：显式声明而不是靠 @Component。console 也扫 com.zj.common，
+   * 池指标采集器：显式声明而不是靠 @Component。console 也扫 com.zj.remote，
    * 自动装配会让它拿到一个空采集器并白跑 30 秒一次的采样
    */
   @Bean

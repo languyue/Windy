@@ -2,8 +2,18 @@ package com.zj.domain.entity.bo.demand;
 
 import lombok.Data;
 
+import java.util.Objects;
+
 @Data
 public class BusinessStatusBO {
+
+    /**
+     * 业务操作类型：不可变更（终态）起始值。
+     *
+     * <p>字典约定 1 为可变更状态，2 为不可变更状态；种子数据中另有 3（需求已拒绝、迭代已关闭），
+     * 同属终态，因此统一按 operateType >= 2 判定。</p>
+     */
+    public static final int UNCHANGEABLE_OPERATE_TYPE = 2;
 
     private Long id;
 
@@ -36,4 +46,8 @@ public class BusinessStatusBO {
      * 业务状态颜色值
      */
     private String statusColor;
+
+    public boolean isUnchangeable() {
+        return Objects.nonNull(operateType) && operateType >= UNCHANGEABLE_OPERATE_TYPE;
+    }
 }

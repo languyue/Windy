@@ -1,6 +1,6 @@
 package com.zj.starter.config;
 
-import com.zj.contract.json.WireJson;
+import com.zj.contract.support.json.WireJson;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;

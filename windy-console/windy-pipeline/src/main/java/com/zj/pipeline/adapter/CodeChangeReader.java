@@ -1,7 +1,7 @@
 package com.zj.pipeline.adapter;
 
-import com.zj.common.port.codechange.CodeChangeView;
-import com.zj.common.port.codechange.ICodeChangeReader;
+import com.zj.contract.interaction.codechange.CodeChangeView;
+import com.zj.contract.interaction.codechange.ICodeChangeReader;
 import com.zj.common.utils.OrikaUtil;
 import com.zj.domain.repository.pipeline.ICodeChangeQueryRepository;
 import org.springframework.stereotype.Service;

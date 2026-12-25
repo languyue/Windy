@@ -33,6 +33,11 @@ public class User {
     private String salt;
 
     /**
+     * 登录后是否需要重置密码 1 是 0 否
+     */
+    private Integer passwordResetRequired;
+
+    /**
      * 组织ID
      */
     private String groupId;
@@ -51,4 +56,30 @@ public class User {
      * 修改时间
      */
     private Long updateTime;
+
+    /**
+     * 密码最后修改时间
+     */
+    private Long passwordUpdateTime;
+
+    /**
+     * 最后登录时间
+     */
+    private Long lastLoginTime;
+
+    /**
+     * 最后登录IP
+     */
+    private String lastLoginIp;
+
+    /**
+     * 账号锁定截止时间
+     */
+    private Long lockUntil;
+
+    /**
+     * 临时密码过期时间
+     */
+    private Long passwordExpireTime;
+
 }

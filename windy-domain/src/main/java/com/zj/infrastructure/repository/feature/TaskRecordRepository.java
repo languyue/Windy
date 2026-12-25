@@ -4,11 +4,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.zj.contract.rpc.PageSize;
-import com.zj.contract.enums.ProcessStatus;
+import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.common.utils.OrikaUtil;
-import com.zj.contract.feature.exec.BatchFeatureVo;
-import com.zj.contract.json.ContractJson;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import com.zj.domain.entity.enums.TaskRecordType;
 import com.zj.infrastructure.entity.po.feature.TaskRecord;
@@ -16,7 +14,10 @@ import com.zj.infrastructure.mapper.feature.TaskRecordMapper;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
+import org.springframework.util.CollectionUtils;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -29,6 +30,11 @@ import java.util.stream.Collectors;
 @Repository
 public class TaskRecordRepository extends ServiceImpl<TaskRecordMapper, TaskRecord> implements
     ITaskRecordCommandRepository {
+
+  /**
+   * 单次 IN 删除的 ID 数量上限，避免记录很多时 SQL 参数超限
+   */
+  private static final int DELETE_BATCH_SIZE = 200;
 
   @Override
   public boolean save(TaskRecordBO taskRecordBO) {
@@ -80,6 +86,37 @@ public class TaskRecordRepository extends ServiceImpl<TaskRecordMapper, TaskReco
   }
 
   @Override
+  public boolean batchDeleteTaskRecords(List<String> recordIds) {
+    if (CollectionUtils.isEmpty(recordIds)) {
+      return true;
+    }
+    // 记录不存在时视为已删除（幂等），SQL 异常会向上抛出触发事务回滚
+    for (int i = 0; i < recordIds.size(); i += DELETE_BATCH_SIZE) {
+      List<String> batchIds = recordIds.subList(i,
+          Math.min(i + DELETE_BATCH_SIZE, recordIds.size()));
+      boolean removed = remove(
+          Wrappers.lambdaQuery(TaskRecord.class).in(TaskRecord::getRecordId, batchIds));
+      log.info("batch delete task records size={} removed={}", batchIds.size(), removed);
+    }
+    return true;
+  }
+
+  @Override
+  public List<TaskRecordBO> getTaskRecordsByIds(List<String> recordIds) {
+    if (CollectionUtils.isEmpty(recordIds)) {
+      return Collections.emptyList();
+    }
+    List<TaskRecord> taskRecords = new ArrayList<>();
+    for (int i = 0; i < recordIds.size(); i += DELETE_BATCH_SIZE) {
+      List<String> batchIds = recordIds.subList(i,
+          Math.min(i + DELETE_BATCH_SIZE, recordIds.size()));
+      taskRecords.addAll(list(
+          Wrappers.lambdaQuery(TaskRecord.class).in(TaskRecord::getRecordId, batchIds)));
+    }
+    return convertTaskRecordBOList(taskRecords);
+  }
+
+  @Override
   public List<TaskRecordBO> getTaskRecords(String taskId) {
     List<TaskRecord> taskRecords = list(
         Wrappers.lambdaQuery(TaskRecord.class).eq(TaskRecord::getTaskId, taskId)
@@ -127,17 +164,13 @@ public class TaskRecordRepository extends ServiceImpl<TaskRecordMapper, TaskReco
   }
 
   private static TaskRecord convertTaskRecord(TaskRecordBO taskRecordBO) {
-    TaskRecord taskRecord = OrikaUtil.convert(taskRecordBO, TaskRecord.class);
-    taskRecord.setTaskConfig(ContractJson.write(taskRecordBO.getExecuteConfig()));
-    return taskRecord;
+    return OrikaUtil.convert(taskRecordBO, TaskRecord.class);
   }
 
   private static TaskRecordBO convertTaskRecordBO(TaskRecord taskRecord) {
     if (Objects.isNull(taskRecord)) {
       return null;
     }
-    TaskRecordBO taskRecordBO = OrikaUtil.convert(taskRecord, TaskRecordBO.class);
-    taskRecordBO.setExecuteConfig(ContractJson.read(taskRecord.getTaskConfig(), BatchFeatureVo.class));
-    return taskRecordBO;
+    return OrikaUtil.convert(taskRecord, TaskRecordBO.class);
   }
 }

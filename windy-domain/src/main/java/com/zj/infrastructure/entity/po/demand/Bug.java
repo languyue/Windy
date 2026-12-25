@@ -18,6 +18,11 @@ public class Bug {
     private String bugId;
 
     /**
+     * 父缺陷Id，NULL/空表示顶层缺陷
+     * */
+    private String parentId;
+
+    /**
      * bug发生环境
      * */
     private String environment;
@@ -81,6 +86,11 @@ public class Bug {
      * bug级别
      * */
     private Integer level;
+
+    /**
+     * 预计结束时间（毫秒时间戳），NULL表示未设置
+     * */
+    private Long expectTime;
 
     /**
      * bug状态

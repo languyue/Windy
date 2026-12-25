@@ -1,9 +1,9 @@
 package com.zj.master.rest;
 
-import com.zj.contract.exception.ErrorCode;
-import com.zj.contract.rpc.NodeRecordStatus;
-import com.zj.contract.rpc.ResponseMeta;
-import com.zj.contract.rpc.ResponseStatusModel;
+import com.zj.contract.support.exception.ErrorCode;
+import com.zj.contract.model.rpc.NodeRecordStatus;
+import com.zj.contract.model.rpc.ResponseMeta;
+import com.zj.contract.model.rpc.ResponseStatusModel;
 import com.zj.master.service.RecordQueryService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

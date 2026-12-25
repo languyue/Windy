@@ -1,6 +1,6 @@
 package com.zj.domain.repository.feature;
 
-import com.zj.contract.rpc.PageSize;
+import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
 import java.util.List;
 
@@ -26,6 +26,13 @@ public interface ITaskRecordQueryRepository {
   * @return 任务记录
   */
   TaskRecordBO getTaskRecord(String recordId);
+
+  /**
+  * 根据记录ID列表批量获取任务记录
+  * @param recordIds 记录ID列表
+  * @return 任务记录列表
+  */
+  List<TaskRecordBO> getTaskRecordsByIds(List<String> recordIds);
 
   /**
   * 获取任务记录列表

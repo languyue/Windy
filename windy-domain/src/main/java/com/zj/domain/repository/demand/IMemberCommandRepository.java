@@ -28,6 +28,15 @@ public interface IMemberCommandRepository extends IMemberQueryRepository, Config
   boolean deleteResourceMember(String resourceId, String relationId);
 
   /**
+  * 删除指定类型的资源成员
+  * @param resourceId 资源ID
+  * @param relationId 用户ID
+  * @param memberType 成员类型
+  * @return 是否成功
+  */
+  boolean deleteResourceMember(String resourceId, String relationId, MemberType memberType);
+
+  /**
   * 删除资源成员
   * @param resourceId 资源ID
   * @param memberType 成员类型

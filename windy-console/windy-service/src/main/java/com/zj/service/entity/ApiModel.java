@@ -3,6 +3,7 @@ package com.zj.service.entity;
 import java.util.List;
 import java.util.Map;
 
+import com.zj.common.enums.ApiStatus;
 import com.zj.common.enums.ApiType;
 import com.zj.domain.entity.vo.Create;
 import com.zj.domain.entity.vo.Update;
@@ -51,6 +52,13 @@ public class ApiModel {
   @Max(1)
   @Min(0)
   private Integer apiType;
+
+  /**
+   * 维护状态 1 开发中 2 已完成 3 已废弃 {@link ApiStatus}
+   */
+  @Max(3)
+  @Min(1)
+  private Integer status;
 
   /**
    * http方法
