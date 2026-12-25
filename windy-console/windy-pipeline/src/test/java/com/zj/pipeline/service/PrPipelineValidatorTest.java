@@ -51,6 +51,26 @@ public class PrPipelineValidatorTest {
         Collections.emptyList(), actionRepository));
   }
 
+  @Test
+  void nonPrStageWithArtifactNodeShouldFail() {
+    IPipelineActionQueryRepository actionRepository = mock(IPipelineActionQueryRepository.class);
+    when(actionRepository.getAction("a-artifact")).thenReturn(action("a-artifact", "ARTIFACT"));
+    assertThrows(ApiException.class, () -> PrPipelineValidator.validate(PipelineBO.STAGE_DEV,
+        Collections.singletonList(stage(node("n1", "a-artifact"))), actionRepository));
+  }
+
+  @Test
+  void prStageShouldAllowArtifactNode() {
+    IPipelineActionQueryRepository actionRepository = mock(IPipelineActionQueryRepository.class);
+    when(actionRepository.getAction("a-review")).thenReturn(action("a-review", "PR_REVIEW"));
+    when(actionRepository.getAction("a-merge")).thenReturn(action("a-merge", "PR_MERGE"));
+    when(actionRepository.getAction("a-artifact")).thenReturn(action("a-artifact", "ARTIFACT"));
+    assertDoesNotThrow(() -> PrPipelineValidator.validate(PipelineBO.STAGE_PR,
+        Collections.singletonList(
+            stage(node("n1", "a-review"), node("n2", "a-merge"), node("n3", "a-artifact"))),
+        actionRepository));
+  }
+
   private PipelineActionBO action(String actionId, String executeType) {
     PipelineActionBO action = new PipelineActionBO();
     action.setActionId(actionId);

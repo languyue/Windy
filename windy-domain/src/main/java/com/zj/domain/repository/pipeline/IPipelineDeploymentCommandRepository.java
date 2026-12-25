@@ -27,4 +27,12 @@ public interface IPipelineDeploymentCommandRepository extends IPipelineDeploymen
    * @return 是否成功
    */
   boolean updateDeploymentStatus(String deploymentId, Integer status);
+
+  /**
+   * 删除部署记录
+   *
+   * @param deploymentId 部署记录ID
+   * @return 是否成功
+   */
+  boolean deleteDeployment(String deploymentId);
 }

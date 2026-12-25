@@ -97,4 +97,10 @@ public class PipelineDeploymentRepository extends
     return update(deployment, Wrappers.lambdaUpdate(PipelineDeployment.class)
         .eq(PipelineDeployment::getDeploymentId, deploymentId));
   }
+
+  @Override
+  public boolean deleteDeployment(String deploymentId) {
+    return remove(Wrappers.lambdaQuery(PipelineDeployment.class)
+        .eq(PipelineDeployment::getDeploymentId, deploymentId));
+  }
 }

@@ -79,6 +79,8 @@ public enum ErrorCode {
   ACTION_ENV_VARIABLE_DUPLICATE(400, "Pipeline.000066", "调用环境变量已存在"),
   ACTION_TEST_FAILED(400, "Pipeline.000067", "Action 连接测试失败：%s"),
   ACTION_ENV_IN_USE(400, "Pipeline.000068", "调用环境仍被 Action 引用，无法删除"),
+  ARTIFACT_NODE_NOT_ALLOWED_IN_STAGE(400, "Pipeline.000069", "制品上传节点仅允许在PR发布流水线中使用"),
+  CURRENT_DEPLOYMENT_UNDELETABLE(400, "Pipeline.000070", "当前生效的部署记录不可删除"),
   /*==================Service服务==================*/
   NOT_FIND_REPO_CONFIG(400, "Service.000001", "git访问失败，请检查Git配置是否正确"),
   REPO_NOT_EXIST(400, "Service.000002", "未发现用户可访问的仓库列表"),

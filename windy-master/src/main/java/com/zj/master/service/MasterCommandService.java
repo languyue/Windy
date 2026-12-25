@@ -25,6 +25,7 @@ import com.zj.domain.repository.auth.IUserQueryRepository;
 import com.zj.domain.repository.log.IDispatchLogCommandRepository;
 import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineActionQueryRepository;
+import com.zj.domain.repository.pipeline.IPipelineDeploymentCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.master.dispatch.listener.InternalEvent;
 import com.zj.master.dispatch.listener.InternalEventFactory;
@@ -77,6 +78,7 @@ public class MasterCommandService {
   private final ISubDispatchLogCommandRepository subDispatchLogRepository;
   private final IDispatchLogCommandRepository dispatchLogRepository;
   private final PipelineExecuteProxy pipelineExecuteProxy;
+  private final IPipelineDeploymentCommandRepository deploymentRepository;
 
   public MasterCommandService(INodeRecordCommandRepository nodeRecordRepository,
       IApprovalRequestCommandRepository approvalRequestRepository,
@@ -92,7 +94,8 @@ public class MasterCommandService {
       IPipelineActionQueryRepository actionRepository,
       ISubDispatchLogCommandRepository subDispatchLogRepository,
       IDispatchLogCommandRepository dispatchLogRepository,
-      PipelineExecuteProxy pipelineExecuteProxy) {
+      PipelineExecuteProxy pipelineExecuteProxy,
+      IPipelineDeploymentCommandRepository deploymentRepository) {
     this.nodeRecordRepository = nodeRecordRepository;
     this.approvalRequestRepository = approvalRequestRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
@@ -108,6 +111,7 @@ public class MasterCommandService {
     this.subDispatchLogRepository = subDispatchLogRepository;
     this.dispatchLogRepository = dispatchLogRepository;
     this.pipelineExecuteProxy = pipelineExecuteProxy;
+    this.deploymentRepository = deploymentRepository;
   }
 
   /**
@@ -204,6 +208,13 @@ public class MasterCommandService {
     log.info("delete pipeline history pipelineId={} history={} approvalCount={}", pipelineId, deleteHistory,
         historyIds.size());
     return deleteHistory;
+  }
+
+  public boolean deleteDeployment(String deploymentId) {
+    if (Objects.isNull(deploymentId) || deploymentId.trim().isEmpty()) {
+      return false;
+    }
+    return deploymentRepository.deleteDeployment(deploymentId);
   }
 
   public boolean deleteNodeRecords(List<String> nodeIds) {

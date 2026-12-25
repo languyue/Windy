@@ -51,6 +51,11 @@ public class MasterCommandRest {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deletePipelineHistory(pipelineId));
   }
 
+  @DeleteMapping("/deployment/{deploymentId}")
+  public ResponseMeta<Boolean> deleteDeployment(@PathVariable("deploymentId") String deploymentId) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteDeployment(deploymentId));
+  }
+
   @PostMapping("/history/{historyId}/retry")
   public ResponseMeta<Boolean> retryPipelineHistory(@PathVariable("historyId") String historyId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.retryPipelineHistory(historyId));

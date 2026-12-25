@@ -1,6 +1,7 @@
 package com.zj.pipeline.service;
 
 import com.zj.contract.model.rpc.PageSize;
+import com.zj.contract.rpc.IMasterCommand;
 import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.pipeline.PipelineArtifactBO;
@@ -31,11 +32,14 @@ public class PipelineArtifactService {
 
   private final IPipelineArtifactQueryRepository artifactRepository;
   private final IPipelineDeploymentQueryRepository deploymentRepository;
+  private final IMasterCommand masterCommand;
 
   public PipelineArtifactService(IPipelineArtifactQueryRepository artifactRepository,
-                                 IPipelineDeploymentQueryRepository deploymentRepository) {
+                                 IPipelineDeploymentQueryRepository deploymentRepository,
+                                 IMasterCommand masterCommand) {
     this.artifactRepository = artifactRepository;
     this.deploymentRepository = deploymentRepository;
+    this.masterCommand = masterCommand;
   }
 
   public PageSize<PipelineArtifactBO> listArtifacts(String serviceId, String version, String type,
@@ -74,5 +78,25 @@ public class PipelineArtifactService {
     deployments.forEach(deployment ->
         latestByStage.putIfAbsent(deployment.getStage(), deployment));
     return new ArrayList<>(latestByStage.values());
+  }
+
+  /**
+   * 删除部署记录：仅允许删除当前阶段非生效的历史记录，当前生效记录不可删除
+   */
+  public boolean deleteDeployment(String serviceId, String deploymentId) {
+    PipelineDeploymentBO deployment = deploymentRepository.getDeployment(deploymentId);
+    if (Objects.isNull(deployment) || !Objects.equals(serviceId, deployment.getServiceId())) {
+      throw new ApiException(ErrorCode.NOT_FOUND_DEPLOYMENT);
+    }
+    boolean current = deploymentRepository
+        .listDeployments(serviceId, deployment.getStage(), DeployStatus.DEPLOYED.getType())
+        .stream()
+        .findFirst()
+        .map(item -> Objects.equals(item.getDeploymentId(), deploymentId))
+        .orElse(false);
+    if (current) {
+      throw new ApiException(ErrorCode.CURRENT_DEPLOYMENT_UNDELETABLE);
+    }
+    return masterCommand.deleteDeployment(deploymentId);
   }
 }

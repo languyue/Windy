@@ -99,4 +99,11 @@ public interface IMasterCommand {
      * @return master 是否受理
      */
     boolean syncPrNode(PrNodeSyncCommand command);
+
+    /**
+     * 删除指定部署记录
+     *
+     * @return master 是否受理
+     */
+    boolean deleteDeployment(String deploymentId);
 }

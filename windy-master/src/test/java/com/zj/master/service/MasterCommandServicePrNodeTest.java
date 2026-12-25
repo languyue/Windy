@@ -19,6 +19,7 @@ import com.zj.domain.repository.log.ISubDispatchLogCommandRepository;
 import com.zj.domain.repository.pipeline.IApprovalRequestCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineActionQueryRepository;
+import com.zj.domain.repository.pipeline.IPipelineDeploymentCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.domain.repository.service.IEnvironmentPortCommandRepository;
@@ -27,6 +28,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +41,7 @@ public class MasterCommandServicePrNodeTest {
 
   private StubHandler nodeRecordHandler;
   private StubHandler historyHandler;
+  private StubHandler approvalHandler;
   private StubHandler nodeHandler;
   private StubHandler actionHandler;
   private StubHandler dispatchLogHandler;
@@ -50,6 +53,7 @@ public class MasterCommandServicePrNodeTest {
   void setUp() {
     nodeRecordHandler = new StubHandler();
     historyHandler = new StubHandler();
+    approvalHandler = new StubHandler();
     nodeHandler = new StubHandler();
     actionHandler = new StubHandler();
     dispatchLogHandler = new StubHandler();
@@ -57,7 +61,7 @@ public class MasterCommandServicePrNodeTest {
     pipelineExecuteProxy = new RecordingExecuteProxy();
     masterCommandService = new MasterCommandService(
         stub(INodeRecordCommandRepository.class, nodeRecordHandler),
-        stub(IApprovalRequestCommandRepository.class, new StubHandler()),
+        stub(IApprovalRequestCommandRepository.class, approvalHandler),
         stub(IPipelineHistoryCommandRepository.class, historyHandler),
         stub(ITaskRecordCommandRepository.class, new StubHandler()),
         stub(IFeatureHistoryCommandRepository.class, new StubHandler()),
@@ -68,7 +72,8 @@ public class MasterCommandServicePrNodeTest {
         stub(IPipelineActionQueryRepository.class, actionHandler),
         stub(ISubDispatchLogCommandRepository.class, subLogHandler),
         stub(IDispatchLogCommandRepository.class, dispatchLogHandler),
-        pipelineExecuteProxy);
+        pipelineExecuteProxy,
+        stub(IPipelineDeploymentCommandRepository.class, new StubHandler()));
   }
 
   @Test
@@ -116,6 +121,36 @@ public class MasterCommandServicePrNodeTest {
   }
 
   @Test
+  void syncPrNodeStopAfterPipelineFailedShouldStillMarkRunningPrNodeStopped() {
+    mockHistoryAndReviewNode();
+    historyHandler.on("getPipelineHistory", args -> {
+      PipelineHistoryBO failed = new PipelineHistoryBO();
+      failed.setHistoryId("h-1");
+      failed.setPipelineId("p-1");
+      failed.setPipelineStatus(ProcessStatus.FAIL.getType());
+      return failed;
+    });
+    NodeRecordBO review = record("n-review", "r-1", ProcessStatus.RUNNING.getType());
+    NodeRecordBO failedNode = record("n-test", "r-2", ProcessStatus.FAIL.getType());
+    nodeRecordHandler.on("getRecordsByHistoryId", args -> Arrays.asList(review, failedNode));
+    nodeRecordHandler.on("updateNodeRecordStatus", args -> true);
+    List<String> messages = Collections.singletonList(
+        "PR已被 bob 关闭（动作：关闭PR，时间：2026-01-01 00:00:00）");
+
+    PrNodeSyncCommand command = command(ProcessStatus.STOP, messages, true);
+    boolean result = masterCommandService.syncPrNode(command);
+
+    assertTrue(result);
+    List<Object[]> updateCalls = nodeRecordHandler.recordedCalls("updateNodeRecordStatus");
+    assertEquals(1, updateCalls.size());
+    assertEquals("r-1", updateCalls.get(0)[0]);
+    assertEquals(ProcessStatus.STOP.getType(), updateCalls.get(0)[1]);
+    assertEquals(messages, updateCalls.get(0)[2]);
+    assertTrue(pipelineExecuteProxy.statusChanges.isEmpty(),
+        "终止历史不能触发后续节点推进");
+  }
+
+  @Test
   void syncPrNodeRunningShouldOnlyUpdateRunningProgress() {
     mockHistoryAndReviewNode();
     NodeRecordBO record = record("n-review", "r-1", ProcessStatus.RUNNING.getType());
@@ -135,6 +170,29 @@ public class MasterCommandServicePrNodeTest {
     assertEquals(Collections.singletonList("等待CR审核：已通过CR 0/1"), updateCalls.get(0)[2]);
     assertTrue(pipelineExecuteProxy.statusChanges.isEmpty(),
         "运行中进度更新不能推进后续节点");
+  }
+
+  @Test
+  void deletePipelineHistoryShouldCleanApprovalsBeforeDeletingHistories() {
+    PipelineHistoryBO first = new PipelineHistoryBO();
+    first.setHistoryId("h-1");
+    PipelineHistoryBO second = new PipelineHistoryBO();
+    second.setHistoryId("h-2");
+    historyHandler.on("listPipelineHistories", args -> Arrays.asList(first, second));
+    historyHandler.on("deleteByPipelineId", args -> {
+      assertEquals(2, approvalHandler.recordedCalls("deleteByHistoryId").size(),
+          "审批工单必须在删除历史前按 historyId 清理");
+      return true;
+    });
+
+    boolean result = masterCommandService.deletePipelineHistory("p-1");
+
+    assertTrue(result);
+    List<Object[]> approvalCalls = approvalHandler.recordedCalls("deleteByHistoryId");
+    assertEquals(2, approvalCalls.size());
+    assertEquals("h-1", approvalCalls.get(0)[0]);
+    assertEquals("h-2", approvalCalls.get(1)[0]);
+    assertEquals(1, historyHandler.recordedCalls("deleteByPipelineId").size());
   }
 
   private void mockHistoryAndReviewNode() {

@@ -42,6 +42,8 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
             "http://WindyMaster/v1/devops/master/command/environment/%s/ports/release";
     private static final String SYNC_PR_NODE =
             "http://WindyMaster/v1/devops/master/command/pr/node/sync";
+    private static final String DELETE_DEPLOYMENT =
+            "http://WindyMaster/v1/devops/master/command/deployment/%s";
 
     private static final ParameterizedTypeReference<ResponseMeta<Boolean>> META_BOOLEAN =
             new ParameterizedTypeReference<ResponseMeta<Boolean>>() {};
@@ -122,6 +124,11 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
     @Override
     public boolean syncPrNode(PrNodeSyncCommand command) {
         return postBoolean(SYNC_PR_NODE, command);
+    }
+
+    @Override
+    public boolean deleteDeployment(String deploymentId) {
+        return deleteBoolean(String.format(DELETE_DEPLOYMENT, deploymentId));
     }
 
     private boolean postBoolean(String url, Object body) {

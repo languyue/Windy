@@ -17,6 +17,7 @@ import com.zj.pipeline.entity.dto.PipelineRollbackDto;
 import com.zj.pipeline.entity.dto.PipelineRollbackResultDto;
 import com.zj.pipeline.service.PipelineArtifactService;
 import com.zj.pipeline.service.PipelineService;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -90,6 +91,17 @@ public class PipelineArtifactRest {
       @RequestParam(value = "size", defaultValue = "10") Integer size) {
     return new ResponseMeta<>(ErrorCode.SUCCESS,
         artifactService.listDeploymentHistories(serviceId, stage, page, size));
+  }
+
+  @ResponseBody
+  @DeleteMapping("/{serviceId}/deployment/{deploymentId}")
+  @RequiresPermission(PermissionPoint.PIPELINE_WRITE)
+  @AuditOperation(category = AuditCategory.PIPELINE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p1")
+  public ResponseMeta<Boolean> deleteDeployment(
+      @NotNull @PathVariable("serviceId") String serviceId,
+      @NotNull @PathVariable("deploymentId") String deploymentId) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS,
+        artifactService.deleteDeployment(serviceId, deploymentId));
   }
 
   @ResponseBody
