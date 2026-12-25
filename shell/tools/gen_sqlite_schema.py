@@ -2,13 +2,13 @@
 """把 windy.sql（MySQL mysqldump）转成 SQLite 的建表脚本与种子数据。
 
 用法:
-  python3 shell/tools/gen_sqlite_schema.py            # 只迁可登录/可使用的最小种子
-  python3 shell/tools/gen_sqlite_schema.py --include-demo   # 额外迁入示例业务数据
+  python3 shell/tools/gen_sqlite_schema.py
 
 产物:
   windy-domain/src/main/resources/db/sqlite/windy-sqlite-schema.sql
   windy-domain/src/main/resources/db/sqlite/windy-sqlite-data.sql
 
+SQLite 默认导入数据与 MySQL 版保持一致：windy.sql 中所有含 INSERT 的表全部迁入默认种子。
 脚本末尾会用临时 SQLite 库导入一遍产物做自检，任一校验失败以非 0 退出。
 """
 
@@ -30,26 +30,39 @@ DATA_OUT = os.path.join(OUT_DIR, "windy-sqlite-data.sql")
 EXPECTED_TABLES = 71
 EXPECTED_INDEXES = 145
 
-# 开箱可用需要的种子：账号、组织、菜单、角色、权限关联、默认流水线图、状态字典、构建工具、用例模板，
-# 以及内置算子与两条演示流水线（pipeline/pipeline_stage/pipeline_node/pipeline_action）。
-# 注意：演示流水线引用的演示服务（microservice）与演示环境（environment）不在种子内，引用会悬空。
+# SQLite 默认种子与 MySQL 版保持一致：windy.sql 中所有含 INSERT 的表都在此清单内，
+# 包含账号/组织/角色权限、服务与 API、用例与任务、需求与空间、环境、流水线及模版等默认演示数据。
+# 新增带默认数据的表时必须同步加入清单，否则生成脚本会直接失败。
 SEED_TABLES = [
-    "windy_group",
-    "user",
-    "role",
-    "resource",
-    "role_resource",
-    "user_role",
-    "system_config",
-    "business_status",
+    "bind_branch",
     "build_tool",
-    "execute_template",
+    "business_status",
+    "code_change",
+    "demand",
+    "environment",
     "execute_point",
+    "execute_template",
+    "feature_info",
+    "microservice",
     "node_bind",
     "pipeline",
-    "pipeline_stage",
-    "pipeline_node",
     "pipeline_action",
+    "pipeline_node",
+    "pipeline_stage",
+    "pipeline_template",
+    "resource",
+    "resource_member",
+    "role",
+    "role_resource",
+    "service_api",
+    "space",
+    "system_config",
+    "task_info",
+    "test_case",
+    "test_case_config",
+    "user",
+    "user_role",
+    "windy_group",
 ]
 
 TYPE_MAP = {
@@ -401,27 +414,42 @@ def self_check(schema_sql, data_sql):
             raise AssertionError("default_pipeline config is not a non-empty json list")
 
         expected_rows = {
-            "windy_group": 1,
-            "user": 1,
-            "role": 7,
-            "resource": 24,
-            "role_resource": 24,
-            "user_role": 8,
-            "system_config": 1,
-            "business_status": 34,
+            "bind_branch": 1,
             "build_tool": 2,
-            "execute_template": 13,
+            "business_status": 34,
+            "code_change": 1,
+            "demand": 1,
+            "environment": 1,
             "execute_point": 3,
+            "execute_template": 13,
+            "feature_info": 8,
+            "microservice": 1,
             "node_bind": 9,
             "pipeline": 2,
-            "pipeline_stage": 8,
-            "pipeline_node": 4,
             "pipeline_action": 9,
+            "pipeline_node": 4,
+            "pipeline_stage": 8,
+            "pipeline_template": 4,
+            "resource": 24,
+            "resource_member": 1,
+            "role": 10,
+            "role_resource": 155,
+            "service_api": 2,
+            "space": 1,
+            "system_config": 1,
+            "task_info": 1,
+            "test_case": 1,
+            "test_case_config": 1,
+            "user": 1,
+            "user_role": 2,
+            "windy_group": 1,
         }
         for table, expected in expected_rows.items():
             actual = connection.execute("SELECT count(*) FROM `%s`" % table).fetchone()[0]
             if actual != expected:
                 raise AssertionError("row count of %s is %d, expected %d" % (table, actual, expected))
+
+        check_dangling_references(connection)
 
         blob_type = connection.execute(
             "SELECT type FROM pragma_table_info('plugin_info') WHERE name='file_data'"
@@ -438,10 +466,109 @@ def self_check(schema_sql, data_sql):
         os.rmdir(workdir)
 
 
+def check_dangling_references(connection):
+    """默认种子内部不能有悬空引用，演示数据应开箱可用。"""
+    dangling_checks = {
+        "node_bind.user_id": "SELECT count(*) FROM `node_bind` WHERE NOT EXISTS ("
+            "SELECT 1 FROM `user` WHERE `user`.`user_id`=`node_bind`.`user_id`)",
+        "pipeline.service_id": "SELECT count(*) FROM `pipeline` WHERE `service_id` <> '' "
+            "AND NOT EXISTS (SELECT 1 FROM `microservice` "
+            "WHERE `microservice`.`service_id`=`pipeline`.`service_id`)",
+        "resource_member.resource_id": "SELECT count(*) FROM `resource_member` "
+            "WHERE `member_type`='service' AND NOT EXISTS (SELECT 1 FROM `microservice` "
+            "WHERE `microservice`.`service_id`=`resource_member`.`resource_id`)",
+        "user_role.user_id": "SELECT count(*) FROM `user_role` WHERE NOT EXISTS ("
+            "SELECT 1 FROM `user` WHERE `user`.`user_id`=`user_role`.`user_id`) "
+            "AND NOT EXISTS (SELECT 1 FROM `windy_group` "
+            "WHERE `windy_group`.`group_id`=`user_role`.`user_id`)",
+        "execute_point.feature_id": "SELECT count(*) FROM `execute_point` WHERE NOT EXISTS "
+            "(SELECT 1 FROM `feature_info` "
+            "WHERE `feature_info`.`feature_id`=`execute_point`.`feature_id`)",
+        "feature_info.test_case_id": "SELECT count(*) FROM `feature_info` WHERE NOT EXISTS "
+            "(SELECT 1 FROM `test_case` "
+            "WHERE `test_case`.`test_case_id`=`feature_info`.`test_case_id`)",
+        "task_info.test_case_id": "SELECT count(*) FROM `task_info` WHERE `test_case_id` IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM `test_case` "
+            "WHERE `test_case`.`test_case_id`=`task_info`.`test_case_id`)",
+        "task_info.service_id": "SELECT count(*) FROM `task_info` WHERE `service_id` IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM `microservice` "
+            "WHERE `microservice`.`service_id`=`task_info`.`service_id`)",
+        "resource_member.relation_id": "SELECT count(*) FROM `resource_member` WHERE NOT EXISTS "
+            "(SELECT 1 FROM `user` WHERE `user`.`user_id`=`resource_member`.`relation_id`)",
+        "space.user_id": "SELECT count(*) FROM `space` WHERE NOT EXISTS "
+            "(SELECT 1 FROM `user` WHERE `user`.`user_id`=`space`.`user_id`)",
+        "demand.space_id": "SELECT count(*) FROM `demand` WHERE `space_id` IS NOT NULL AND NOT EXISTS "
+            "(SELECT 1 FROM `space` WHERE `space`.`space_id`=`demand`.`space_id`)",
+    }
+    for name, sql in dangling_checks.items():
+        if connection.execute(sql).fetchone()[0] != 0:
+            raise AssertionError("dangling reference in %s" % name)
+
+    for node_name, config_text in connection.execute(
+            "SELECT `node_name`, `config` FROM `pipeline_node`"):
+        config = json.loads(config_text or "{}")
+        action_id = config.get("actionId")
+        if action_id and connection.execute(
+                "SELECT count(*) FROM `pipeline_action` WHERE `action_id`=?",
+                (action_id,)).fetchone()[0] == 0:
+            raise AssertionError("pipeline_node %s references missing action %s" % (node_name, action_id))
+        param_list = config.get("paramList") or {}
+        refs = (("envId", "environment", "env_id"),
+                ("taskId", "task_info", "task_id"))
+        for key, table, column in refs:
+            value = param_list.get(key)
+            if value and connection.execute(
+                    "SELECT count(*) FROM `%s` WHERE `%s`=?" % (table, column), (value,)).fetchone()[0] == 0:
+                raise AssertionError("pipeline_node %s references missing %s=%s" % (node_name, key, value))
+
+    pr_template = connection.execute(
+        "SELECT `stage_list` FROM `pipeline_template` WHERE `stage`='pr'").fetchall()
+    if not pr_template:
+        raise AssertionError("pr pipeline template missing")
+    for (stage_list,) in pr_template:
+        action_ids = [node.get("configDetail", {}).get("actionId")
+                      for stage in json.loads(stage_list)
+                      for node in stage.get("nodes") or []]
+        if "a1b2c3d4e5f64789a0b1c2d3e4f5b601" not in action_ids \
+                or "a1b2c3d4e5f64789a0b1c2d3e4f5b602" not in action_ids:
+            raise AssertionError("pr pipeline template must contain PR_REVIEW and PR_MERGE nodes")
+    for stage in ("staging", "prod"):
+        rows = connection.execute(
+            "SELECT `stage_list` FROM `pipeline_template` WHERE `stage`=?", (stage,)).fetchall()
+        if not rows:
+            raise AssertionError("%s pipeline template missing" % stage)
+        for (stage_list,) in rows:
+            for item in json.loads(stage_list):
+                for node in item.get("nodes") or []:
+                    action_id = node.get("configDetail", {}).get("actionId")
+                    if action_id in ("62a0f23ab666417e9a7116d4e78a70a4",
+                                     "5f8e2a1c9d3b4e6f8a1c3e5d7b9f2a4c"):
+                        raise AssertionError("%s pipeline template must not contain build node" % stage)
+
+    env = connection.execute(
+        "SELECT `env_type`, `env_status` FROM `environment` "
+        "WHERE `env_id`='50ec1db3137d43b49fc7a1f3b447475f'").fetchone()
+    if not env or env[0] != 1 or env[1] != 2:
+        raise AssertionError("default SSH environment missing or invalid")
+
+    service_config = connection.execute(
+        "SELECT `config` FROM `microservice` "
+        "WHERE `service_id`='d738e2841bc041a38cab9d3179dd0434'").fetchone()
+    if not service_config or "github_pat" in (service_config[0] or ""):
+        raise AssertionError("default service must not contain hardcoded access token")
+    if connection.execute(
+            "SELECT count(*) FROM `pipeline_node` WHERE `config` LIKE '%localhost:8888%'").fetchone()[0]:
+        raise AssertionError("pipeline_node config still references localhost:8888")
+    if connection.execute(
+            "SELECT count(*) FROM `test_case_config` WHERE `param_value` LIKE '%localhost:8888%'").fetchone()[0]:
+        raise AssertionError("test_case_config still references localhost:8888")
+    if connection.execute(
+            "SELECT count(*) FROM `task_info` WHERE `task_config` LIKE '%localhost:8888%'").fetchone()[0]:
+        raise AssertionError("task_info still references localhost:8888")
+
+
 def main():
-    include_demo = "--include-demo" in sys.argv
-    # include-demo 时不做表过滤，全量迁移 windy.sql 中的业务数据
-    allowed = None if include_demo else set(SEED_TABLES)
+    allowed = set(SEED_TABLES)
 
     schema_lines = [
         "-- 由 shell/tools/gen_sqlite_schema.py 从 sql/windy.sql 生成，请勿手工修改",
@@ -451,13 +578,12 @@ def main():
     index_lines = []
     data_lines = [
         "-- 由 shell/tools/gen_sqlite_schema.py 从 sql/windy.sql 生成，请勿手工修改",
-        "-- 仅保留开箱可用所需的最小种子数据，重复执行安全（INSERT OR IGNORE）",
+        "-- 与 MySQL 版 windy.sql 默认导入数据保持一致，重复执行安全（INSERT OR IGNORE）",
         "",
     ]
     tables = []
     table_columns = {}
     seed_tables = []
-    skipped_seed = []
 
     for stmt in iter_statements(load_source()):
         upper = stmt.lstrip().upper()
@@ -470,9 +596,9 @@ def main():
             index_lines.extend(indexes)
         elif upper.startswith("INSERT INTO"):
             table, insert_sql = convert_insert(stmt, table_columns)
-            if allowed is not None and table not in allowed:
-                skipped_seed.append(table)
-                continue
+            if table not in allowed:
+                raise AssertionError(
+                    "table %s has default data in windy.sql but is not listed in SEED_TABLES" % table)
             if table not in seed_tables:
                 seed_tables.append(table)
             data_lines.append(insert_sql)
@@ -498,8 +624,6 @@ def main():
 
     print("created tables: %s" % ", ".join(tables))
     print("seed tables (rows kept): %s" % ", ".join(seed_tables))
-    if skipped_seed:
-        print("skipped demo tables: %s" % ", ".join(skipped_seed))
     print("written: %s" % SCHEMA_OUT)
     print("written: %s" % DATA_OUT)
 

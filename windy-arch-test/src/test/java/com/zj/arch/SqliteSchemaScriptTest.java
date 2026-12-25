@@ -92,12 +92,58 @@ public class SqliteSchemaScriptTest {
       // 幂等：重复执行不会写重复种子
       assertEquals(1, queryLong(connection, "SELECT count(*) FROM `user`"), "种子用户被重复写入");
       assertEquals(24, queryLong(connection, "SELECT count(*) FROM `resource`"), "种子菜单被重复写入");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM `resource` WHERE content='/**'"), "所有接口兜底资源应已移除");
       assertEquals(1, queryLong(connection,
           "SELECT count(*) FROM `resource` WHERE content='m10021'"), "系统审计菜单资源缺失");
-      assertEquals(1, queryLong(connection,
+      assertEquals(2, queryLong(connection,
           "SELECT count(*) FROM `role_resource` WHERE resource_id='perm:df76e87fe9ac561770cf9d3146cb6034'"),
-          "系统审计权限点应授予系统管理菜单角色");
-      assertEquals(8, queryLong(connection, "SELECT count(*) FROM `user_role`"), "种子用户角色被重复写入");
+          "系统审计权限点应授予平台超级管理员与审计员角色");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `resource` WHERE resource_id='perm:79052a820e9acb1bf9719fe67058bafe' "
+              + "AND content='system:write' AND operate='*'"), "系统配置管理权限点资源缺失");
+      assertEquals(2, queryLong(connection,
+          "SELECT count(*) FROM `role_resource` WHERE resource_id='perm:79052a820e9acb1bf9719fe67058bafe' "
+              + "AND role_id IN ('f123e67774a97eea6b60e50c9154db09','032e2dd06ee11e101031f52471da0548')"),
+          "系统配置管理权限点应授予平台超级管理员与运维管理员角色");
+      assertEquals(10, queryLong(connection, "SELECT count(*) FROM `role`"), "内置岗位角色数量不符合预期");
+      assertEquals(155, queryLong(connection, "SELECT count(*) FROM `role_resource`"),
+          "内置角色资源绑定数量不符合预期");
+      assertEquals(41, queryLong(connection,
+          "SELECT count(*) FROM `role_resource` WHERE role_id='f123e67774a97eea6b60e50c9154db09'"),
+          "平台超级管理员应绑定全部菜单与接口权限点");
+      assertEquals(2, queryLong(connection, "SELECT count(*) FROM `user_role`"), "种子用户角色被重复写入");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `user_role` WHERE user_id='6af9723bf78445b1a2c2948bc04d97c8' "
+              + "AND role_id='02e7cf719d46d74ab38c30bb23d1b052'"), "默认组织应绑定基础成员角色");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `user_role` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753' "
+              + "AND role_id='f123e67774a97eea6b60e50c9154db09'"), "默认管理员应绑定平台超级管理员角色");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM `role` WHERE role_id IN ('5422e309eb7545279a33787706112601', "
+              + "'fa16a5f788784e25a280fb6adadfc831')"), "历史菜单包角色应已清理");
+      assertEquals(0, queryLong(connection,
+          "SELECT count(*) FROM `user_role` WHERE user_id='8484171e0805487ca4afdb990c2a74d8'"),
+          "悬空用户的角色绑定应被清理");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `environment` WHERE env_id='50ec1db3137d43b49fc7a1f3b447475f' "
+              + "AND env_code='demo-dev' AND env_type=1 AND env_status=2"), "默认 SSH 开发环境缺失");
+      assertEquals(4, queryLong(connection,
+          "SELECT count(DISTINCT stage) FROM `pipeline_template` "
+              + "WHERE stage IN ('dev','pr','staging','prod')"), "标准流水线模版应覆盖开发/PR/预发/生产四个阶段");
+      assertEquals(2, queryLong(connection,
+          "SELECT count(*) FROM `pipeline` WHERE stage='dev'"), "演示流水线应补齐阶段");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `microservice` WHERE service_name='windy-demo' "
+              + "AND config NOT LIKE '%github_pat%'"), "演示服务配置不应残留明文访问令牌");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `test_case_config` WHERE param_value='http://localhost:10001'"),
+          "测试集变量 host 应指向 windy-client 默认端口");
+      assertEquals(1, queryLong(connection,
+          "SELECT count(*) FROM `task_info` WHERE task_config LIKE '%http://localhost:10001%'"),
+          "测试任务 host 应指向 windy-client 默认端口");
+      assertEquals(2, queryLong(connection, "SELECT count(*) FROM `service_api` WHERE status=1"),
+          "服务接口默认应为启用状态");
 
       String seedPassword = queryString(connection,
           "SELECT password FROM `user` WHERE user_name='windy'");
@@ -161,6 +207,9 @@ public class SqliteSchemaScriptTest {
           "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='webhook_delivery'"),
           "缺少 webhook_delivery 表");
       assertEquals(9, queryLong(connection, "SELECT count(*) FROM `node_bind`"), "种子节点类型数量不符合预期");
+      assertEquals(9, queryLong(connection,
+          "SELECT count(*) FROM `node_bind` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753'"),
+          "节点类型应全部归属默认管理员 windy");
       assertEquals(9, queryLong(connection, "SELECT count(*) FROM `pipeline_action`"), "种子节点执行器数量不符合预期");
     } finally {
       deleteQuietly(tempDatabase);

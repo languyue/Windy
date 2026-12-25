@@ -32,6 +32,9 @@ public enum PermissionPoint {
     SERVICE_READ("service:read", "服务管理-查看", 50),
     SERVICE_WRITE("service:write", "服务管理-管理", 51),
 
+    ENV_READ("env:read", "环境管理-查看", 52),
+    ENV_WRITE("env:write", "环境管理-管理", 53),
+
     METRICS_READ("metrics:read", "度量统计-查看", 60),
 
     SYSTEM_READ("system:read", "系统配置-查看", 70),

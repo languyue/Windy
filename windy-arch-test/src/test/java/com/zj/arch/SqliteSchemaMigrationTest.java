@@ -72,7 +72,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(26, resultSet.getInt(1));
+        assertEquals(29, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -87,9 +87,11 @@ class SqliteSchemaMigrationTest {
       statement.execute("CREATE TABLE `user` ("
           + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
           + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
-          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT)");
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
+          + "`password_update_time` INTEGER, `last_login_time` INTEGER, `last_login_ip` TEXT, "
+          + "`lock_until` INTEGER, `password_expire_time` INTEGER)");
       statement.execute("INSERT INTO `user` VALUES "
-          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL)");
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,NULL,NULL,NULL,NULL,NULL)");
       statement.execute("CREATE TABLE `resource` ("
           + "`id` INTEGER NOT NULL PRIMARY KEY, `resource_id` TEXT NOT NULL DEFAULT '', "
           + "`resource_name` TEXT NOT NULL, `parent_id` TEXT DEFAULT NULL, "
@@ -114,15 +116,15 @@ class SqliteSchemaMigrationTest {
         assertEquals(1, resultSet.getInt(1), "迁移后应补种系统审计菜单资源");
       }
       try (ResultSet resultSet = statement.executeQuery(
-          "SELECT count(*) FROM `role_resource` WHERE role_id='fa16a5f788784e25a280fb6adadfc831'"
+          "SELECT count(*) FROM `role_resource` WHERE role_id='3b763e7bc26893f38b9c823ff07d3703'"
               + " AND resource_id IN ('9b8f6be42458c130ce6ecc6691305a3e', "
               + "'perm:df76e87fe9ac561770cf9d3146cb6034')")) {
         assertTrue(resultSet.next());
-        assertEquals(2, resultSet.getInt(1), "迁移后应补种系统管理角色的审计菜单与权限点绑定");
+        assertEquals(2, resultSet.getInt(1), "迁移后应补种审计员角色的审计菜单与权限点绑定");
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(26, resultSet.getInt(1));
+        assertEquals(29, resultSet.getInt(1));
       }
       assertUserSecurityColumns(statement);
     } finally {
@@ -163,7 +165,7 @@ class SqliteSchemaMigrationTest {
           "password_reset_request 表应包含 handle_by_name 列");
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(26, resultSet.getInt(1));
+        assertEquals(29, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -207,7 +209,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(26, resultSet.getInt(1));
+        assertEquals(29, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -247,9 +249,16 @@ class SqliteSchemaMigrationTest {
           "迁移后 environment 应包含 env_category 列");
       assertTrue(hasColumn(statement, "environment", "fallback_mode"),
           "迁移后 environment 应包含 fallback_mode 列");
-      try (ResultSet resultSet = statement.executeQuery("SELECT count(*) FROM `environment`")) {
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT count(*) FROM `environment` WHERE env_id='legacy-env'")) {
         assertTrue(resultSet.next());
         assertEquals(0, resultSet.getInt(1), "旧 environment 数据应被清空");
+      }
+      try (ResultSet resultSet = statement.executeQuery(
+          "SELECT count(*) FROM `environment` WHERE env_id='50ec1db3137d43b49fc7a1f3b447475f' "
+              + "AND env_code='demo-dev'")) {
+        assertTrue(resultSet.next());
+        assertEquals(1, resultSet.getInt(1), "升级后应补种默认 SSH 开发环境");
       }
       String[] tables = {"environment_member", "environment_variable", "environment_app",
           "environment_deploy_record", "environment_renew_log", "environment_port"};
@@ -262,7 +271,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(26, resultSet.getInt(1));
+        assertEquals(29, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -277,9 +286,11 @@ class SqliteSchemaMigrationTest {
       statement.execute("CREATE TABLE `user` ("
           + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
           + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
-          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT)");
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
+          + "`password_update_time` INTEGER, `last_login_time` INTEGER, `last_login_ip` TEXT, "
+          + "`lock_until` INTEGER, `password_expire_time` INTEGER)");
       statement.execute("INSERT INTO `user` VALUES "
-          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL)");
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,NULL,NULL,NULL,NULL,NULL)");
       statement.execute("CREATE TABLE `pipeline_history` ("
           + "`id` INTEGER NOT NULL, `history_id` TEXT NOT NULL, `pipeline_id` TEXT NOT NULL, "
           + "`pipeline_name` TEXT DEFAULT NULL, `branch` TEXT NOT NULL, "
@@ -304,7 +315,7 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(26, resultSet.getInt(1));
+        assertEquals(29, resultSet.getInt(1));
       }
     } finally {
       dataSource.close();
@@ -319,9 +330,11 @@ class SqliteSchemaMigrationTest {
       statement.execute("CREATE TABLE `user` ("
           + "`id` INTEGER NOT NULL PRIMARY KEY, `user_id` TEXT, `user_name` TEXT, "
           + "`nick_name` TEXT, `password` TEXT, `salt` TEXT, `password_reset_required` INTEGER, "
-          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT)");
+          + "`status` INTEGER, `create_time` INTEGER, `update_time` INTEGER, `group_id` TEXT, "
+          + "`password_update_time` INTEGER, `last_login_time` INTEGER, `last_login_ip` TEXT, "
+          + "`lock_until` INTEGER, `password_expire_time` INTEGER)");
       statement.execute("INSERT INTO `user` VALUES "
-          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL)");
+          + "(1,'u1','legacy','旧用户','pwd',NULL,0,1,1,1,NULL,NULL,NULL,NULL,NULL,NULL)");
       statement.execute("CREATE TABLE `pipeline_node` ("
           + "`id` INTEGER NOT NULL, `node_id` TEXT NOT NULL, `stage_id` TEXT NOT NULL, "
           + "`pipeline_id` TEXT NOT NULL, `node_name` TEXT NOT NULL, `type` INTEGER, "
@@ -383,8 +396,173 @@ class SqliteSchemaMigrationTest {
       }
       try (ResultSet resultSet = statement.executeQuery("PRAGMA user_version")) {
         assertTrue(resultSet.next());
-        assertEquals(26, resultSet.getInt(1));
+        assertEquals(29, resultSet.getInt(1));
       }
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateSeedsDemoDataAndRepairsDirtyRowsForLegacyDatabase() throws Exception {
+    Path database = tempDir.resolve("legacy-v26-seed.db");
+    HikariDataSource initial = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = initial.getConnection();
+        Statement statement = connection.createStatement()) {
+      // 先按照当前脚本建出完整库，再回退成 v26 旧种子的形态
+      statement.execute("DELETE FROM `environment`");
+      statement.execute("DELETE FROM `pipeline_template`");
+      statement.execute("DELETE FROM `service_api`");
+      statement.execute("DELETE FROM `test_case` WHERE `test_case_id`='876b5f2d0a9e4181b20deac4782b21af'");
+      statement.execute("DELETE FROM `resource` "
+          + "WHERE `resource_id`='perm:79052a820e9acb1bf9719fe67058bafe'");
+      statement.execute("DELETE FROM `role_resource` "
+          + "WHERE `resource_id`='perm:79052a820e9acb1bf9719fe67058bafe'");
+      statement.execute("UPDATE `pipeline` SET `stage`=NULL WHERE `pipeline_id` IN "
+          + "('e9750851db224383b49a0952d8bf1245','4dd645438ba6496590be022af87e662b')");
+      statement.execute("UPDATE `node_bind` SET `user_id`='admin'");
+      statement.execute("INSERT OR IGNORE INTO `user_role` (`user_id`, `role_id`) VALUES "
+          + "('8484171e0805487ca4afdb990c2a74d8','6f1b9ec0df86416186b8c0bf2732b8f0')");
+      statement.execute("INSERT OR IGNORE INTO `resource_member` "
+          + "(`id`, `resource_id`, `relation_id`, `create_time`, `member_type`) VALUES "
+          + "(1873556333190492161,'c803c94b2f8f45e8a09b56168d2d14b0',"
+          + "'d595a3d55b4e47978dd25cb8acb3e753',1735525613483,'service')");
+      statement.execute("PRAGMA user_version = 26");
+    } finally {
+      initial.close();
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `environment` WHERE env_id='50ec1db3137d43b49fc7a1f3b447475f' "
+              + "AND env_code='demo-dev'"), "升级后应补种默认 SSH 开发环境");
+      assertEquals(4, queryInt(statement, "SELECT count(*) FROM `pipeline_template`"),
+          "升级后应补种标准流水线模版");
+      assertEquals(2, queryInt(statement, "SELECT count(*) FROM `service_api` WHERE status=1"),
+          "升级后应补种服务接口");
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `test_case` WHERE test_case_id='876b5f2d0a9e4181b20deac4782b21af'"),
+          "升级后应补种演示测试集");
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `resource` WHERE content='system:write' "
+              + "AND resource_id='perm:79052a820e9acb1bf9719fe67058bafe'"),
+          "升级后应补种系统配置管理权限点");
+      assertEquals(2, queryInt(statement,
+          "SELECT count(*) FROM `role_resource` "
+              + "WHERE resource_id='perm:79052a820e9acb1bf9719fe67058bafe' "
+              + "AND role_id IN ('f123e67774a97eea6b60e50c9154db09','032e2dd06ee11e101031f52471da0548')"),
+          "升级后应补种平台超级管理员与运维管理员的系统配置权限点绑定");
+      assertEquals(10, queryInt(statement, "SELECT count(*) FROM `role`"),
+          "升级后内置岗位角色应重建为 10 个");
+      assertEquals(0, queryInt(statement,
+          "SELECT count(*) FROM `role_resource` WHERE role_id='fa16a5f788784e25a280fb6adadfc831'"),
+          "升级后历史内置角色的资源绑定应被清理");
+      assertEquals(0, queryInt(statement,
+          "SELECT count(*) FROM `node_bind` WHERE user_id='admin'"), "升级后节点类型不应再指向 admin");
+      assertEquals(9, queryInt(statement,
+          "SELECT count(*) FROM `node_bind` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753'"),
+          "升级后节点类型应归属默认管理员 windy");
+      assertEquals(0, queryInt(statement,
+          "SELECT count(*) FROM `user_role` WHERE user_id='8484171e0805487ca4afdb990c2a74d8'"),
+          "升级后应清理悬空用户的角色绑定");
+      assertEquals(0, queryInt(statement,
+          "SELECT count(*) FROM `resource_member` "
+              + "WHERE resource_id='c803c94b2f8f45e8a09b56168d2d14b0'"), "升级后应清理悬空的服务成员");
+      assertEquals(2, queryInt(statement, "SELECT count(*) FROM `pipeline` WHERE stage='dev'"),
+          "升级后演示流水线应补齐 dev 阶段");
+      assertEquals(29, queryInt(statement, "PRAGMA user_version"), "升级后库版本应为 29");
+    } finally {
+      dataSource.close();
+    }
+  }
+
+  @Test
+  void migrateRebuildsBuiltinRolesAndKeepsCustomRolesForVersion28Database() throws Exception {
+    Path database = tempDir.resolve("legacy-v28-role.db");
+    HikariDataSource initial = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = initial.getConnection();
+        Statement statement = connection.createStatement()) {
+      // 回退成 v28 的旧内置角色体系：清空新种子角色，写入 7 个旧菜单包角色、旧绑定与默认组织授权
+      statement.execute("DELETE FROM `role_resource`");
+      statement.execute("DELETE FROM `user_role`");
+      statement.execute("DELETE FROM `role`");
+      statement.execute("INSERT INTO `role` (`role_id`, `role_name`, `description`, `sort`, `status`, "
+          + "`create_time`, `update_time`) VALUES "
+          + "('5422e309eb7545279a3378ui706112602', 'API接口权限', NULL, NULL, 1, 1, 1), "
+          + "('5422e309eb7545279a33787706112601', '工作台菜单角色', NULL, NULL, 1, 1, 1), "
+          + "('98322792c9f84e199b75d34ab0b4a92e', '服务管理菜单角色', NULL, NULL, 1, 1, 1), "
+          + "('ea7de5d96d2e4e4992b98baef75d4238', '流水线菜单角色', NULL, NULL, 1, 1, 1), "
+          + "('7ba4833884d54607b2af7267ef09984e', '测试管理菜单角色', NULL, NULL, 1, 1, 1), "
+          + "('fa16a5f788784e25a280fb6adadfc831', '系统管理菜单角色', NULL, NULL, 1, 1, 1), "
+          + "('6f1b9ec0df86416186b8c0bf2732b8f0', '发布审批', NULL, NULL, 1, 1, 1)");
+      statement.execute("INSERT INTO `role_resource` (`resource_id`, `role_id`) VALUES "
+          + "('5ec9cf42c9be42c8bf5fe80becaa0b82', '5422e309eb7545279a3378ui706112602'), "
+          + "('9b8f6be42458c130ce6ecc6691305a3e', 'fa16a5f788784e25a280fb6adadfc831'), "
+          + "('perm:79052a820e9acb1bf9719fe67058bafe', 'fa16a5f788784e25a280fb6adadfc831'), "
+          + "('7686bfb566964a2b93b1c076f825cca6', '6f1b9ec0df86416186b8c0bf2732b8f0')");
+      statement.execute("INSERT INTO `user_role` (`user_id`, `role_id`) VALUES "
+          + "('6af9723bf78445b1a2c2948bc04d97c8', '5422e309eb7545279a3378ui706112602'), "
+          + "('6af9723bf78445b1a2c2948bc04d97c8', 'fa16a5f788784e25a280fb6adadfc831')");
+      // 用户自建角色与授权在迁移后必须保留
+      statement.execute("INSERT INTO `role` (`role_id`, `role_name`, `description`, `sort`, `status`, "
+          + "`create_time`, `update_time`) VALUES "
+          + "('5a1f0c7d4b2e4f6a8c0d1e2f3a4b5c6d', '自定义发布角色', '团队自建', NULL, 1, 1, 1)");
+      statement.execute("INSERT INTO `role_resource` (`resource_id`, `role_id`) VALUES "
+          + "('5ec9cf42c9be42c8bf5fe80becaa0b81', '5a1f0c7d4b2e4f6a8c0d1e2f3a4b5c6d')");
+      statement.execute("INSERT INTO `user_role` (`user_id`, `role_id`) VALUES "
+          + "('f0e1d2c3b4a5968778695a4b3c2d1e0f', '5a1f0c7d4b2e4f6a8c0d1e2f3a4b5c6d')");
+      statement.execute("PRAGMA user_version = 28");
+    } finally {
+      initial.close();
+    }
+
+    HikariDataSource dataSource = (HikariDataSource) SqliteDataSourceFactory.create(database, true);
+    try (Connection connection = dataSource.getConnection();
+        Statement statement = connection.createStatement()) {
+      assertEquals(11, queryInt(statement, "SELECT count(*) FROM `role`"),
+          "升级后应保留自建角色并重建 10 个内置岗位角色");
+      assertEquals(0, queryInt(statement,
+          "SELECT count(*) FROM `role` WHERE role_id IN ('5422e309eb7545279a3378ui706112602', "
+              + "'5422e309eb7545279a33787706112601', '98322792c9f84e199b75d34ab0b4a92e', "
+              + "'ea7de5d96d2e4e4992b98baef75d4238', '7ba4833884d54607b2af7267ef09984e', "
+              + "'fa16a5f788784e25a280fb6adadfc831', '6f1b9ec0df86416186b8c0bf2732b8f0')"),
+          "升级后应清理 7 个历史菜单包角色");
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `role` WHERE role_id='5a1f0c7d4b2e4f6a8c0d1e2f3a4b5c6d'"),
+          "升级后应保留用户自建角色");
+      assertEquals(155, queryInt(statement,
+          "SELECT count(*) FROM `role_resource` WHERE role_id <> '5a1f0c7d4b2e4f6a8c0d1e2f3a4b5c6d'"),
+          "升级后内置角色应重建 155 条资源绑定");
+      assertEquals(0, queryInt(statement,
+          "SELECT count(*) FROM `role_resource` WHERE role_id IN ('5422e309eb7545279a3378ui706112602', "
+              + "'5422e309eb7545279a33787706112601', '98322792c9f84e199b75d34ab0b4a92e', "
+              + "'ea7de5d96d2e4e4992b98baef75d4238', '7ba4833884d54607b2af7267ef09984e', "
+              + "'fa16a5f788784e25a280fb6adadfc831', '6f1b9ec0df86416186b8c0bf2732b8f0')"),
+          "升级后应清理历史内置角色的资源绑定");
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `role_resource` WHERE role_id='5a1f0c7d4b2e4f6a8c0d1e2f3a4b5c6d'"),
+          "升级后应保留用户自建角色的资源绑定");
+      assertEquals(3, queryInt(statement, "SELECT count(*) FROM `user_role`"),
+          "升级后应保留 2 条默认授权与 1 条自建角色授权");
+      assertEquals(0, queryInt(statement,
+          "SELECT count(*) FROM `user_role` WHERE role_id IN ('5422e309eb7545279a3378ui706112602', "
+              + "'fa16a5f788784e25a280fb6adadfc831')"),
+          "升级后应清理历史内置角色的用户授权");
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `user_role` WHERE user_id='6af9723bf78445b1a2c2948bc04d97c8' "
+              + "AND role_id='02e7cf719d46d74ab38c30bb23d1b052'"),
+          "默认组织应绑定基础成员角色");
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `user_role` WHERE user_id='d595a3d55b4e47978dd25cb8acb3e753' "
+              + "AND role_id='f123e67774a97eea6b60e50c9154db09'"),
+          "默认管理员应绑定平台超级管理员角色");
+      assertEquals(1, queryInt(statement,
+          "SELECT count(*) FROM `user_role` WHERE user_id='f0e1d2c3b4a5968778695a4b3c2d1e0f' "
+              + "AND role_id='5a1f0c7d4b2e4f6a8c0d1e2f3a4b5c6d'"),
+          "升级后应保留用户自建角色的用户授权");
+      assertEquals(29, queryInt(statement, "PRAGMA user_version"), "升级后库版本应为 29");
     } finally {
       dataSource.close();
     }
@@ -400,6 +578,13 @@ class SqliteSchemaMigrationTest {
       }
     }
     return false;
+  }
+
+  private static int queryInt(Statement statement, String sql) throws Exception {
+    try (ResultSet resultSet = statement.executeQuery(sql)) {
+      assertTrue(resultSet.next());
+      return resultSet.getInt(1);
+    }
   }
 
   private static void assertUserSecurityColumns(Statement statement) throws Exception {

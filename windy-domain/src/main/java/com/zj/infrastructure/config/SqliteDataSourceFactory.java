@@ -37,7 +37,7 @@ public final class SqliteDataSourceFactory {
      * 仍然拒绝启动并提示备份后删库重建。建表与建索引都带 IF NOT EXISTS，
      * 版本一致时每次启动只补建缺失对象。</p>
      */
-    private static final int SCHEMA_VERSION = 26;
+    private static final int SCHEMA_VERSION = 29;
 
     /**
      * 写锁等待时间，覆盖另一个进程正在写库的窗口
@@ -104,11 +104,15 @@ public final class SqliteDataSourceFactory {
             }
             log.info("initialize sqlite schema, file={}, schemaVersion={}", databaseFile, schemaVersion);
             ScriptUtils.executeSqlScript(connection, new ClassPathResource(SCHEMA_SCRIPT));
-            execute(connection, "PRAGMA user_version = " + SCHEMA_VERSION);
-            if (isEmpty(connection, "user")) {
+            boolean seedImported = isEmpty(connection, "user");
+            if (seedImported) {
                 log.info("import sqlite seed data, file={}", databaseFile);
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(DATA_SCRIPT));
             }
+            if (schemaVersion > 0 && schemaVersion < 27) {
+                upgradeDemoSeedData(connection, databaseFile, seedImported);
+            }
+            execute(connection, "PRAGMA user_version = " + SCHEMA_VERSION);
             log.info("sqlite database ready, file={}, tables={}",
                 databaseFile, countUserTables(connection));
         } catch (SQLException e) {
@@ -220,6 +224,38 @@ public final class SqliteDataSourceFactory {
             addColumnIfMissing(connection, "pipeline_action", "definition_version",
                 "INTEGER NOT NULL DEFAULT 1");
         }
+        if (fromVersion < 28) {
+            seedEnvPermissionBindings(connection);
+        }
+        if (fromVersion < 29) {
+            rebuildBuiltinRoles(connection);
+        }
+    }
+
+    /**
+     * 存量库补种默认演示数据（v27）：SQLite 种子脚本只在 user 表为空时导入，已有库需要把
+     * windy.sql 新增的服务、API、测试集、任务、需求、环境、流水线模版等默认数据补齐，
+     * 并修正历史种子里的脏数据。建表脚本先于本方法执行，保证补种用到的表都已存在。
+     */
+    private static void upgradeDemoSeedData(Connection connection, Path databaseFile,
+        boolean seedImported) throws SQLException {
+        if (!seedImported) {
+            log.info("upgrade sqlite default seed data, file={}", databaseFile);
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource(DATA_SCRIPT));
+        }
+        // node_bind 历史种子指向不存在的 admin 账号，统一归属默认管理员 windy
+        execute(connection, "UPDATE `node_bind` SET `user_id` = 'd595a3d55b4e47978dd25cb8acb3e753' "
+            + "WHERE `user_id` = 'admin'");
+        // 清理历史种子里的悬空角色绑定与悬空服务成员
+        execute(connection, "DELETE FROM `user_role` "
+            + "WHERE `user_id` = '8484171e0805487ca4afdb990c2a74d8'");
+        execute(connection, "DELETE FROM `resource_member` "
+            + "WHERE `resource_id` = 'c803c94b2f8f45e8a09b56168d2d14b0' AND `member_type` = 'service'");
+        // 演示流水线补齐阶段，满足模版阶段校验（dev/pr/staging/prod）
+        execute(connection, "UPDATE `pipeline` SET `stage` = 'dev' WHERE `pipeline_id` IN "
+            + "('e9750851db224383b49a0952d8bf1245', '4dd645438ba6496590be022af87e662b') "
+            + "AND `stage` IS NULL");
+        log.info("sqlite default seed data upgraded");
     }
 
     /**
@@ -252,7 +288,7 @@ public final class SqliteDataSourceFactory {
 
     /**
      * 存量库补种「系统审计」菜单与权限点授权：SQLite 种子脚本只在 user 表为空时导入，
-     * 已有库需要通过版本迁移补齐；菜单资源授予系统管理菜单角色，审计查看权限点
+     * 已有库需要通过版本迁移补齐；菜单资源授予审计员角色，审计查看权限点
      * 资源由 PermissionPointResourceSyncer 启动时创建并同步，这里预先建立角色绑定。
      */
     private static void seedAuditMenuResource(Connection connection) throws SQLException {
@@ -268,10 +304,225 @@ public final class SqliteDataSourceFactory {
             + "NULL, 1766112000000, 1766112000000, '*', 1)");
         if (hasTable(connection, "role_resource")) {
             execute(connection, "INSERT OR IGNORE INTO `role_resource` (`resource_id`, `role_id`) VALUES "
-                + "('9b8f6be42458c130ce6ecc6691305a3e', 'fa16a5f788784e25a280fb6adadfc831'), "
-                + "('perm:df76e87fe9ac561770cf9d3146cb6034', 'fa16a5f788784e25a280fb6adadfc831')");
+                + "('9b8f6be42458c130ce6ecc6691305a3e', '3b763e7bc26893f38b9c823ff07d3703'), "
+                + "('perm:df76e87fe9ac561770cf9d3146cb6034', '3b763e7bc26893f38b9c823ff07d3703')");
         }
         log.info("migrate sqlite schema: seed audit menu resource");
+    }
+
+    /**
+     * 环境接口纳入权限点管控（v28）：为内置岗位角色补齐环境查看/管理权限点绑定。
+     * 权限点资源由 PermissionPointResourceSyncer 启动时创建并同步，这里只建立角色绑定；
+     * 角色 ID 与 v29 重构后的内置岗位角色一致，INSERT OR IGNORE 保证重复执行安全。
+     */
+    private static void seedEnvPermissionBindings(Connection connection) throws SQLException {
+        if (!hasTable(connection, "role_resource")) {
+            return;
+        }
+        execute(connection, "INSERT OR IGNORE INTO `role_resource` (`resource_id`, `role_id`) VALUES "
+            + "('perm:2d496514872f9ade33711583b728f652', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:2d496514872f9ade33711583b728f652', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('perm:2b62580790ab33417ddb07f6c94ac4ac', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:2b62580790ab33417ddb07f6c94ac4ac', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:2b62580790ab33417ddb07f6c94ac4ac', 'd8cd106fb20ac9d83f757de063853ea6')");
+        log.info("migrate sqlite schema: seed env permission bindings");
+    }
+
+    /**
+     * 内置角色体系重构（v29）：清理早期按菜单划分的 7 个内置角色及其授权，按岗位职责重建
+     * 10 个内置岗位角色并重新分配菜单、接口权限点与兜底接口授权；默认组织绑定基础成员，
+     * 默认管理员绑定平台超级管理员。角色 ID 与 windy.sql 种子保持一致，INSERT OR IGNORE
+     * 保证迁移重复执行安全，不影响用户自建角色。
+     */
+    private static void rebuildBuiltinRoles(Connection connection) throws SQLException {
+        if (!hasTable(connection, "role") || !hasTable(connection, "role_resource")
+            || !hasTable(connection, "user_role")) {
+            return;
+        }
+        String legacyRoleIds = "'5422e309eb7545279a3378ui706112602', '5422e309eb7545279a33787706112601', "
+            + "'98322792c9f84e199b75d34ab0b4a92e', 'ea7de5d96d2e4e4992b98baef75d4238', "
+            + "'7ba4833884d54607b2af7267ef09984e', 'fa16a5f788784e25a280fb6adadfc831', "
+            + "'6f1b9ec0df86416186b8c0bf2732b8f0'";
+        execute(connection, "DELETE FROM `role_resource` WHERE `role_id` IN (" + legacyRoleIds + ")");
+        execute(connection, "DELETE FROM `user_role` WHERE `role_id` IN (" + legacyRoleIds + ")");
+        execute(connection, "DELETE FROM `role` WHERE `role_id` IN (" + legacyRoleIds + ")");
+        execute(connection, "INSERT OR IGNORE INTO `role` (`role_id`, `role_name`, `description`, `sort`, "
+            + "`status`, `create_time`, `update_time`) VALUES "
+            + "('f123e67774a97eea6b60e50c9154db09', '平台超级管理员', '平台最高权限角色：拥有全部菜单与接口权限点，负责系统配置、用户授权与环境管理，仅授予平台管理员', 1, 1, 1767000000000, 1767000000000), "
+            + "('032e2dd06ee11e101031f52471da0548', '运维管理员', '负责环境管理、监控与系统配置运维，拥有环境与系统配置读写权限，不含用户授权与审计', 2, 1, 1767000000000, 1767000000000), "
+            + "('3b763e7bc26893f38b9c823ff07d3703', '审计员', '仅可查看系统审计日志，只读角色，与运维管理职责分离', 3, 1, 1767000000000, 1767000000000), "
+            + "('02e7cf719d46d74ab38c30bb23d1b052', '基础成员', '全员默认角色：可使用工作台、空间与效能入口，拥有需求/用例/度量只读权限', 4, 1, 1767000000000, 1767000000000), "
+            + "('67a9f727b696f2287be1737291c65e0d', '产品经理', '负责需求、缺陷、迭代与看板管理，拥有需求工作项管理与用例/流水线只读权限', 5, 1, 1767000000000, 1767000000000), "
+            + "('b3308a64a67e4403857afaa4c1a9d624', '开发者', '负责服务配置、流水线编排与执行、开发与预发发布，拥有服务与流水线读写执行权限', 6, 1, 1767000000000, 1767000000000), "
+            + "('b773189b32a11bf29673db361196063e', '测试工程师', '负责测试用例、测试任务与缺陷管理，拥有用例读写执行与需求管理权限', 7, 1, 1767000000000, 1767000000000), "
+            + "('d8cd106fb20ac9d83f757de063853ea6', '发布管理员', '负责预发/生产发布执行、制品与环境维护，拥有流水线执行、环境管理与发布配置权限，不含审批权限', 8, 1, 1767000000000, 1767000000000), "
+            + "('eb7ffe63b8460b9b58fa20cbb0509872', '发布审批人', '仅负责流水线发布审批，拥有审批与只读查看权限，与发布管理员互斥以满足职责分离', 9, 1, 1767000000000, 1767000000000), "
+            + "('f5e801bda028c0bbbe0191886cbf96ec', '只读访客', '各模块只读访问，适用于管理层与外部协作者查看', 10, 1, 1767000000000, 1767000000000)");
+        execute(connection, "INSERT OR IGNORE INTO `role_resource` (`resource_id`, `role_id`) VALUES "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('d614ef76633f430f87d6a106a18c5456', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('661134052c5940bfa7352631d111a2b0', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('b154bfe0d1794d45995b43f64736ebeb', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('a2d2cb4268b9464e927ee5dde0f5f6a1', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('3b3fdf57d0144ba2b35ddbb04b205f52', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('602a55cc3cad46119ecf1cc2b3711e1d', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('445c003a63e7470ca207a81395237b90', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('ddf1ebba0d8d47adb854316a6fd734da', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('4e0d5e38ab9c49f9aac800d56faaaa62', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('6005aa08f0654ba7a472ed141f0ac2f4', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('f56084e422ad47bd9ec6db947d0103b8', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('dd93e97155474881acfdcd85e1e82a1d', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('bc61847f6157470aa5f43357319620e4', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('14c97e8e22114ed39311c552a458bb99', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('2143e3e0ea3b4ca8a1363705e76afbbd', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('de6fc3b200e146b298afcff2c3e37da5', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('2604a737963942f6aef116217f7f2e89', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('7686bfb566964a2b93b1c076f825cca6', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('9b8f6be42458c130ce6ecc6691305a3e', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:8739478c38e9b3a4417262fb73249558', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:898e9cb68932bf5ce5528d85178efaa6', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:df76e87fe9ac561770cf9d3146cb6034', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:fbebd27a26bdf7509e5398f1cebfdf1d', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:833e3c79a556eaceb3deb24185051a02', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:da6eb1b3caf5c4f0c63800a9f2ca2c45', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:849f4797aa3f39bf5a3636264ee2dfa2', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:25f4aeedba709f796bd5cd1c92b251ce', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:b7d6622ebcadcc5f9031ebd512b20194', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:4751008a56886a7b5688b66071afd61c', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:a956e72a5b417714038e7059cc358569', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:e5000e2b3ee76adcbe28afc5869191c9', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:2b62580790ab33417ddb07f6c94ac4ac', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:e99fb6d438716a8e0d05a035c33d7f81', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('perm:79052a820e9acb1bf9719fe67058bafe', 'f123e67774a97eea6b60e50c9154db09'), "
+            + "('bc61847f6157470aa5f43357319620e4', '032e2dd06ee11e101031f52471da0548'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', '032e2dd06ee11e101031f52471da0548'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', '032e2dd06ee11e101031f52471da0548'), "
+            + "('a2d2cb4268b9464e927ee5dde0f5f6a1', '032e2dd06ee11e101031f52471da0548'), "
+            + "('2604a737963942f6aef116217f7f2e89', '032e2dd06ee11e101031f52471da0548'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', '032e2dd06ee11e101031f52471da0548'), "
+            + "('f56084e422ad47bd9ec6db947d0103b8', '032e2dd06ee11e101031f52471da0548'), "
+            + "('dd93e97155474881acfdcd85e1e82a1d', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:e99fb6d438716a8e0d05a035c33d7f81', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:79052a820e9acb1bf9719fe67058bafe', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:2d496514872f9ade33711583b728f652', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:2b62580790ab33417ddb07f6c94ac4ac', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:a956e72a5b417714038e7059cc358569', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', '032e2dd06ee11e101031f52471da0548'), "
+            + "('perm:833e3c79a556eaceb3deb24185051a02', '032e2dd06ee11e101031f52471da0548'), "
+            + "('2604a737963942f6aef116217f7f2e89', '3b763e7bc26893f38b9c823ff07d3703'), "
+            + "('9b8f6be42458c130ce6ecc6691305a3e', '3b763e7bc26893f38b9c823ff07d3703'), "
+            + "('perm:df76e87fe9ac561770cf9d3146cb6034', '3b763e7bc26893f38b9c823ff07d3703'), "
+            + "('bc61847f6157470aa5f43357319620e4', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('perm:833e3c79a556eaceb3deb24185051a02', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('bc61847f6157470aa5f43357319620e4', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('perm:fbebd27a26bdf7509e5398f1cebfdf1d', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('perm:833e3c79a556eaceb3deb24185051a02', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', '67a9f727b696f2287be1737291c65e0d'), "
+            + "('bc61847f6157470aa5f43357319620e4', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('14c97e8e22114ed39311c552a458bb99', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('d614ef76633f430f87d6a106a18c5456', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('661134052c5940bfa7352631d111a2b0', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('2143e3e0ea3b4ca8a1363705e76afbbd', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('3b3fdf57d0144ba2b35ddbb04b205f52', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('a2d2cb4268b9464e927ee5dde0f5f6a1', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:a956e72a5b417714038e7059cc358569', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:e5000e2b3ee76adcbe28afc5869191c9', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:25f4aeedba709f796bd5cd1c92b251ce', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:b7d6622ebcadcc5f9031ebd512b20194', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:fbebd27a26bdf7509e5398f1cebfdf1d', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:833e3c79a556eaceb3deb24185051a02', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', 'b3308a64a67e4403857afaa4c1a9d624'), "
+            + "('bc61847f6157470aa5f43357319620e4', 'b773189b32a11bf29673db361196063e'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', 'b773189b32a11bf29673db361196063e'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', 'b773189b32a11bf29673db361196063e'), "
+            + "('de6fc3b200e146b298afcff2c3e37da5', 'b773189b32a11bf29673db361196063e'), "
+            + "('602a55cc3cad46119ecf1cc2b3711e1d', 'b773189b32a11bf29673db361196063e'), "
+            + "('445c003a63e7470ca207a81395237b90', 'b773189b32a11bf29673db361196063e'), "
+            + "('ddf1ebba0d8d47adb854316a6fd734da', 'b773189b32a11bf29673db361196063e'), "
+            + "('4e0d5e38ab9c49f9aac800d56faaaa62', 'b773189b32a11bf29673db361196063e'), "
+            + "('a2d2cb4268b9464e927ee5dde0f5f6a1', 'b773189b32a11bf29673db361196063e'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:833e3c79a556eaceb3deb24185051a02', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:da6eb1b3caf5c4f0c63800a9f2ca2c45', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:849f4797aa3f39bf5a3636264ee2dfa2', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:fbebd27a26bdf7509e5398f1cebfdf1d', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:a956e72a5b417714038e7059cc358569', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'b773189b32a11bf29673db361196063e'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', 'b773189b32a11bf29673db361196063e'), "
+            + "('bc61847f6157470aa5f43357319620e4', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('a2d2cb4268b9464e927ee5dde0f5f6a1', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('2143e3e0ea3b4ca8a1363705e76afbbd', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('3b3fdf57d0144ba2b35ddbb04b205f52', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('2604a737963942f6aef116217f7f2e89', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('f56084e422ad47bd9ec6db947d0103b8', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:25f4aeedba709f796bd5cd1c92b251ce', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:b7d6622ebcadcc5f9031ebd512b20194', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:2b62580790ab33417ddb07f6c94ac4ac', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:a956e72a5b417714038e7059cc358569', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', 'd8cd106fb20ac9d83f757de063853ea6'), "
+            + "('bc61847f6157470aa5f43357319620e4', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('a2d2cb4268b9464e927ee5dde0f5f6a1', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('perm:4751008a56886a7b5688b66071afd61c', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('perm:a956e72a5b417714038e7059cc358569', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'eb7ffe63b8460b9b58fa20cbb0509872'), "
+            + "('bc61847f6157470aa5f43357319620e4', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('5ec9cf42c9be42c8bf5fe80becaa0b81', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('11f53ad0e5d74271acc3a54ab49fcf8f', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('14c97e8e22114ed39311c552a458bb99', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('d614ef76633f430f87d6a106a18c5456', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('661134052c5940bfa7352631d111a2b0', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('a2d2cb4268b9464e927ee5dde0f5f6a1', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('afcda114c6a74bd0af2d4689bc3e291c', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('perm:20a87a981e9f78e9b850a3106a2057a8', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('perm:833e3c79a556eaceb3deb24185051a02', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('perm:f6596f12d9475b93277f6652cf34a5f9', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('perm:a956e72a5b417714038e7059cc358569', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('perm:2d496514872f9ade33711583b728f652', 'f5e801bda028c0bbbe0191886cbf96ec'), "
+            + "('perm:dd6f52e4b2ba6ae28784e920ce966ce5', 'f5e801bda028c0bbbe0191886cbf96ec')");
+        execute(connection, "INSERT OR IGNORE INTO `user_role` (`user_id`, `role_id`) VALUES "
+            + "('6af9723bf78445b1a2c2948bc04d97c8', '02e7cf719d46d74ab38c30bb23d1b052'), "
+            + "('d595a3d55b4e47978dd25cb8acb3e753', 'f123e67774a97eea6b60e50c9154db09')");
+        log.info("migrate sqlite schema: rebuild builtin roles");
     }
 
     /**

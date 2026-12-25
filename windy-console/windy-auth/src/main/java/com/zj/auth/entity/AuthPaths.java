@@ -72,8 +72,6 @@ public final class AuthPaths {
         personalApis.add(Constants.API_TOKEN_API_PREFIX + "/**");
         personalApis.add(Constants.USER_SESSIONS_URL);
         personalApis.add(Constants.USER_SESSIONS_URL + "/**");
-        personalApis.add(Constants.ENVIRONMENT_API_PREFIX);
-        personalApis.add(Constants.ENVIRONMENT_API_PREFIX + "/**");
         PERSONAL_APIS = Collections.unmodifiableList(personalApis);
 
         List<String> webSessionOnly = new ArrayList<>();
