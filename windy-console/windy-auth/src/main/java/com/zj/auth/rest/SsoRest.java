@@ -16,7 +16,6 @@ import com.zj.auth.entity.UserSession;
 import com.zj.auth.provider.IdentityProvider;
 import com.zj.auth.provider.IdentityProviderRegistry;
 import com.zj.auth.provider.cas.CasIdentityProvider;
-import com.zj.auth.provider.oidc.OidcIdentityProvider;
 import com.zj.auth.token.TokenService;
 import com.zj.contract.interaction.auth.LoginOptionsView;
 import com.zj.contract.interaction.auth.LoginRequest;
@@ -48,7 +47,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -91,8 +89,6 @@ public class SsoRest {
 
     private final IdentityProviderRegistry identityProviderRegistry;
 
-    private final OidcIdentityProvider oidcIdentityProvider;
-
     private final CasIdentityProvider casIdentityProvider;
 
     private final TokenService tokenService;
@@ -106,20 +102,11 @@ public class SsoRest {
     private final SecurityProperties securityProperties;
 
     public SsoRest(SsoProperties ssoProperties, IdentityProviderRegistry identityProviderRegistry,
-        OidcIdentityProvider oidcIdentityProvider, CasIdentityProvider casIdentityProvider,
-        TokenService tokenService, CacheClient cacheClient, AuditService auditService) {
-        this(ssoProperties, identityProviderRegistry, oidcIdentityProvider, casIdentityProvider,
-            tokenService, cacheClient, auditService, null, new SecurityProperties());
-    }
-
-    @Autowired
-    public SsoRest(SsoProperties ssoProperties, IdentityProviderRegistry identityProviderRegistry,
-        OidcIdentityProvider oidcIdentityProvider, CasIdentityProvider casIdentityProvider,
-        TokenService tokenService, CacheClient cacheClient, AuditService auditService,
+        CasIdentityProvider casIdentityProvider, TokenService tokenService,
+        CacheClient cacheClient, AuditService auditService,
         IUserCommandRepository userRepository, SecurityProperties securityProperties) {
         this.ssoProperties = ssoProperties;
         this.identityProviderRegistry = identityProviderRegistry;
-        this.oidcIdentityProvider = oidcIdentityProvider;
         this.casIdentityProvider = casIdentityProvider;
         this.tokenService = tokenService;
         this.cacheClient = cacheClient;
@@ -158,13 +145,11 @@ public class SsoRest {
         HttpServletRequest request, HttpServletResponse response) throws IOException {
         SsoProviderConfig provider = ssoProperties.getProvider(providerId);
         String state = randomToken();
-        String nonce = randomToken();
         String bindSecret = randomToken();
-        String authorizeUrl = buildAuthorizeUrl(provider, state, nonce);
+        String authorizeUrl = buildAuthorizeUrl(provider);
 
         SsoState ssoState = new SsoState();
         ssoState.setProviderId(provider.getProviderId());
-        ssoState.setNonce(nonce);
         ssoState.setBindSecret(bindSecret);
         ssoState.setCreateTime(System.currentTimeMillis());
         cacheClient.set(STATE_KEY_PREFIX + state, ssoState, STATE_EXPIRE_SECONDS);
@@ -207,7 +192,7 @@ public class SsoRest {
             clearBindCookie(request, response);
             IdentityProvider identityProvider = identityProviderRegistry.getProvider(
                 provider.getType());
-            LoginRequest loginRequest = buildCallbackRequest(provider, code, ticket, ssoState);
+            LoginRequest loginRequest = buildCallbackRequest(provider, code, ticket);
             UserBO user = identityProvider.authenticate(loginRequest);
             checkUserStatus(user);
 
@@ -287,10 +272,7 @@ public class SsoRest {
         }
     }
 
-    private String buildAuthorizeUrl(SsoProviderConfig provider, String state, String nonce) {
-        if (Objects.equals(LoginType.OIDC, provider.getType())) {
-            return oidcIdentityProvider.buildAuthorizeUrl(provider, state, nonce);
-        }
+    private String buildAuthorizeUrl(SsoProviderConfig provider) {
         if (Objects.equals(LoginType.CAS, provider.getType())) {
             return casIdentityProvider.buildLoginUrl(provider);
         }
@@ -314,12 +296,7 @@ public class SsoRest {
         }
         String cookieState = cookieValue.substring(0, separator);
         String cookieSecret = cookieValue.substring(separator + 1);
-        if (StringUtils.isBlank(stateParam)) {
-            if (Objects.equals(LoginType.OIDC, provider.getType())) {
-                log.info("sso state is missing, provider={}", provider.getProviderId());
-                throw new ApiException(ErrorCode.SSO_AUTHENTICATE_ERROR);
-            }
-        } else if (!constantTimeEquals(stateParam, cookieState)) {
+        if (StringUtils.isNotBlank(stateParam) && !constantTimeEquals(stateParam, cookieState)) {
             log.info("sso state does not match bind cookie, provider={}",
                 provider.getProviderId());
             throw new ApiException(ErrorCode.SSO_AUTHENTICATE_ERROR);
@@ -343,8 +320,7 @@ public class SsoRest {
         return ssoState;
     }
 
-    private LoginRequest buildCallbackRequest(SsoProviderConfig provider, String code, String ticket,
-        SsoState ssoState) {
+    private LoginRequest buildCallbackRequest(SsoProviderConfig provider, String code, String ticket) {
         LoginRequest loginRequest = new LoginRequest();
         loginRequest.setLoginType(provider.getType());
         loginRequest.setProviderId(provider.getProviderId());
@@ -354,9 +330,6 @@ public class SsoRest {
         }
         if (StringUtils.isNotBlank(ticket)) {
             params.put("ticket", ticket);
-        }
-        if (Objects.nonNull(ssoState)) {
-            params.put("nonce", ssoState.getNonce());
         }
         loginRequest.setParams(params);
         return loginRequest;

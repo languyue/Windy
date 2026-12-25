@@ -22,12 +22,12 @@ public class LoginRequest {
   private String userName;
 
   /**
-   * 密码，仅本地、LDAP 等方式使用
+   * 密码，仅本地账号密码登录使用
    */
   private String password;
 
   /**
-   * SSO 提供商标识，loginType 为 OIDC/CAS/LDAP 时使用
+   * SSO 提供商标识，loginType 为 CAS 时使用
    */
   private String providerId;
 

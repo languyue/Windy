@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -25,7 +24,6 @@ import com.zj.auth.entity.SsoState;
 import com.zj.auth.provider.IdentityProvider;
 import com.zj.auth.provider.IdentityProviderRegistry;
 import com.zj.auth.provider.cas.CasIdentityProvider;
-import com.zj.auth.provider.oidc.OidcIdentityProvider;
 import com.zj.auth.token.TokenService;
 import com.zj.contract.interaction.auth.LoginOptionsView;
 import com.zj.contract.interaction.auth.LoginResult;
@@ -61,8 +59,6 @@ public class SsoRestTest {
 
   private IdentityProvider identityProvider;
 
-  private OidcIdentityProvider oidcIdentityProvider;
-
   private TokenService tokenService;
 
   private MemoryCacheClient cacheClient;
@@ -80,11 +76,12 @@ public class SsoRestTest {
   @BeforeEach
   void setUp() {
     provider = new SsoProviderConfig();
-    provider.setProviderId("oidc");
-    provider.setProviderName("OIDC");
-    provider.setType(LoginType.OIDC);
+    provider.setProviderId("cas");
+    provider.setProviderName("CAS");
+    provider.setType(LoginType.CAS);
     provider.setEnabled(true);
-    provider.setIssuerUri("https://idp.example.com");
+    provider.setCasServerUrl("https://cas.example.com");
+    provider.setCasServiceUrl("https://windy.example.com/sso/cas/callback");
 
     SsoProperties ssoProperties = new SsoProperties();
     ssoProperties.setFrontendCallbackUrl(FRONTEND_CALLBACK_URL);
@@ -93,7 +90,6 @@ public class SsoRestTest {
 
     identityProviderRegistry = mock(IdentityProviderRegistry.class);
     identityProvider = mock(IdentityProvider.class);
-    oidcIdentityProvider = mock(OidcIdentityProvider.class);
     CasIdentityProvider casIdentityProvider = mock(CasIdentityProvider.class);
     tokenService = mock(TokenService.class);
     cacheClient = new MemoryCacheClient(1000);
@@ -101,17 +97,16 @@ public class SsoRestTest {
     userRepository = mock(IUserCommandRepository.class);
     securityProperties = new SecurityProperties();
 
-    when(oidcIdentityProvider.buildAuthorizeUrl(eq(provider), anyString(), anyString()))
-        .thenReturn("https://idp.example.com/authorize");
-    when(identityProviderRegistry.getProvider(LoginType.OIDC)).thenReturn(identityProvider);
+    when(casIdentityProvider.buildLoginUrl(eq(provider)))
+        .thenReturn("https://cas.example.com/login");
+    when(identityProviderRegistry.getProvider(LoginType.CAS)).thenReturn(identityProvider);
     when(identityProvider.authenticate(any())).thenReturn(normalUser());
     when(userRepository.getUserByUserId("u1")).thenReturn(normalUser());
     when(tokenService.createWebSessionToken(any())).thenReturn(
         new LoginResult("jwt-token", 604800, TokenType.WEB_SESSION, false));
 
-    ssoRest = new SsoRest(ssoProperties, identityProviderRegistry, oidcIdentityProvider,
-        casIdentityProvider, tokenService, cacheClient, auditService, userRepository,
-        securityProperties);
+    ssoRest = new SsoRest(ssoProperties, identityProviderRegistry, casIdentityProvider,
+        tokenService, cacheClient, auditService, userRepository, securityProperties);
   }
 
   @Test
@@ -119,7 +114,7 @@ public class SsoRestTest {
     MockHttpServletRequest request = new MockHttpServletRequest();
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.authorize("oidc", request, response);
+    ssoRest.authorize("cas", request, response);
 
     String header = response.getHeader("Set-Cookie");
     assertNotNull(header);
@@ -134,9 +129,9 @@ public class SsoRestTest {
     String state = cookieValue.substring(0, separator);
     SsoState ssoState = cacheClient.get(STATE_KEY_PREFIX + state, SsoState.class);
     assertNotNull(ssoState);
-    assertEquals("oidc", ssoState.getProviderId());
+    assertEquals("cas", ssoState.getProviderId());
     assertEquals(cookieValue, state + "." + ssoState.getBindSecret());
-    assertEquals("https://idp.example.com/authorize", response.getRedirectedUrl());
+    assertEquals("https://cas.example.com/login", response.getRedirectedUrl());
   }
 
   @Test
@@ -145,7 +140,7 @@ public class SsoRestTest {
     request.setSecure(true);
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.authorize("oidc", request, response);
+    ssoRest.authorize("cas", request, response);
 
     String header = response.getHeader("Set-Cookie");
     assertNotNull(header);
@@ -157,7 +152,7 @@ public class SsoRestTest {
     MockHttpServletRequest request = new MockHttpServletRequest();
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.callback("oidc", "code-1", null, "state-1", null, null, request, response);
+    ssoRest.callback("cas", null, "ticket-1", "state-1", null, null, request, response);
 
     assertErrorRedirect(response);
     verify(identityProvider, never()).authenticate(any());
@@ -169,7 +164,7 @@ public class SsoRestTest {
     MockHttpServletRequest request = requestWithCookie(cookieValue);
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.callback("oidc", "code-1", null, "other-state", null, null, request, response);
+    ssoRest.callback("cas", null, "ticket-1", "other-state", null, null, request, response);
 
     assertErrorRedirect(response);
     assertNotNull(cacheClient.get(STATE_KEY_PREFIX + "st-1", SsoState.class),
@@ -178,15 +173,17 @@ public class SsoRestTest {
   }
 
   @Test
-  void oidcCallbackWithoutStateParameterShouldBeRejected() throws Exception {
+  void casCallbackWithoutStateParameterShouldBeAccepted() throws Exception {
     String cookieValue = cacheState("st-1", "secret-1");
     MockHttpServletRequest request = requestWithCookie(cookieValue);
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.callback("oidc", "code-1", null, null, null, null, request, response);
+    ssoRest.callback("cas", null, "ticket-1", null, null, null, request, response);
 
-    assertErrorRedirect(response);
-    assertNotNull(cacheClient.get(STATE_KEY_PREFIX + "st-1", SsoState.class));
+    String redirect = response.getRedirectedUrl();
+    assertNotNull(redirect);
+    assertTrue(redirect.startsWith(FRONTEND_CALLBACK_URL + "?code="));
+    assertNull(cacheClient.get(STATE_KEY_PREFIX + "st-1", SsoState.class), "state 必须被原子消费");
   }
 
   @Test
@@ -195,7 +192,7 @@ public class SsoRestTest {
     MockHttpServletRequest request = requestWithCookie(cookieValue);
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.callback("oidc", "auth-code", null, "st-1", null, null, request, response);
+    ssoRest.callback("cas", null, "ticket-1", "st-1", null, null, request, response);
 
     String redirect = response.getRedirectedUrl();
     assertNotNull(redirect);
@@ -221,12 +218,12 @@ public class SsoRestTest {
     String cookieValue = cacheState("st-1", "secret-1");
     MockHttpServletRequest request = requestWithCookie(cookieValue);
     MockHttpServletResponse firstResponse = new MockHttpServletResponse();
-    ssoRest.callback("oidc", "auth-code", null, "st-1", null, null, request, firstResponse);
+    ssoRest.callback("cas", null, "ticket-1", "st-1", null, null, request, firstResponse);
     assertNotNull(firstResponse.getRedirectedUrl());
     assertTrue(firstResponse.getRedirectedUrl().contains("?code="));
 
     MockHttpServletResponse replayResponse = new MockHttpServletResponse();
-    ssoRest.callback("oidc", "auth-code", null, "st-1", null, null, request, replayResponse);
+    ssoRest.callback("cas", null, "ticket-1", "st-1", null, null, request, replayResponse);
 
     assertErrorRedirect(replayResponse);
     verify(identityProvider, times(1)).authenticate(any());
@@ -247,7 +244,7 @@ public class SsoRestTest {
     String cookieValue = cacheState("st-1", "secret-1");
     MockHttpServletRequest request = requestWithCookie(cookieValue);
     MockHttpServletResponse response = new MockHttpServletResponse();
-    ssoRest.callback("oidc", "auth-code", null, "st-1", null, null, request, response);
+    ssoRest.callback("cas", null, "ticket-1", "st-1", null, null, request, response);
     String redirect = response.getRedirectedUrl();
     String exchangeCode = redirect.substring(redirect.indexOf("code=") + "code=".length());
 
@@ -267,7 +264,7 @@ public class SsoRestTest {
     MockHttpServletRequest request = new MockHttpServletRequest();
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.callback("oidc", null, null, null, "access_denied", "user denied", request, response);
+    ssoRest.callback("cas", null, null, null, "access_denied", "user denied", request, response);
 
     assertErrorRedirect(response);
     verify(identityProvider, never()).authenticate(any());
@@ -278,15 +275,14 @@ public class SsoRestTest {
     MockHttpServletRequest request = new MockHttpServletRequest();
     MockHttpServletResponse response = new MockHttpServletResponse();
 
-    ssoRest.callback("missing", "code-1", null, "state-1", null, null, request, response);
+    ssoRest.callback("missing", null, "ticket-1", "state-1", null, null, request, response);
 
     assertErrorRedirect(response);
   }
 
   private String cacheState(String state, String bindSecret) {
     SsoState ssoState = new SsoState();
-    ssoState.setProviderId("oidc");
-    ssoState.setNonce("nonce-1");
+    ssoState.setProviderId("cas");
     ssoState.setBindSecret(bindSecret);
     ssoState.setCreateTime(System.currentTimeMillis());
     cacheClient.set(STATE_KEY_PREFIX + state, ssoState, 300);

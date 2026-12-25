@@ -13,17 +13,7 @@ public enum LoginType {
   LOCAL,
 
   /**
-   * 标准 OIDC/OAuth2 单点登录
-   */
-  OIDC,
-
-  /**
    * CAS 单点登录
    */
-  CAS,
-
-  /**
-   * LDAP 目录认证
-   */
-  LDAP
+  CAS
 }

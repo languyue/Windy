@@ -56,37 +56,6 @@ public class SsoProviderConfig {
      */
     private String defaultGroupId;
 
-    /* ==================== OIDC ==================== */
-
-    /**
-     * OIDC Issuer 地址，用于发现授权、token 与 JWKS 端点
-     */
-    private String issuerUri;
-
-    private String clientId;
-
-    private String clientSecret;
-
-    /**
-     * 回调地址，必须与 IdP 注册的一致
-     */
-    private String redirectUri;
-
-    /**
-     * 请求的 scope，默认 openid profile email
-     */
-    private String scopes = "openid profile email";
-
-    /**
-     * 用作用户名的 claim，默认 preferred_username
-     */
-    private String userNameClaim = "preferred_username";
-
-    /**
-     * 展示名称 claim
-     */
-    private String displayNameClaim = "name";
-
     /* ==================== CAS ==================== */
 
     /**
@@ -98,41 +67,4 @@ public class SsoProviderConfig {
      * 回调地址，必须与 CAS 注册的 service 一致
      */
     private String casServiceUrl;
-
-    /* ==================== LDAP ==================== */
-
-    /**
-     * LDAP 地址，例如 ldap://ldap.example.com:389
-     */
-    private String ldapUrl;
-
-    /**
-     * 用户搜索 Base，例如 ou=people,dc=example,dc=com
-     */
-    private String userSearchBase;
-
-    /**
-     * 用户搜索过滤器，{0} 会替换为登录名，例如 (uid={0})
-     */
-    private String userSearchFilter = "(uid={0})";
-
-    /**
-     * 直接拼接用户 DN 的模板，配置后优先使用，例如 uid={0},ou=people,dc=example,dc=com
-     */
-    private String bindDnPattern;
-
-    /**
-     * 展示名称属性
-     */
-    private String displayNameAttribute = "cn";
-
-    /**
-     * 搜索用户时使用的管理账号 DN，可空
-     */
-    private String managerDn;
-
-    /**
-     * 搜索用户时使用的管理账号密码，可空
-     */
-    private String managerPassword;
 }

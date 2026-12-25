@@ -13,7 +13,7 @@ public class UserIdentity {
     private String userId;
 
     /**
-     * 认证方式类型：OIDC/CAS/LDAP
+     * 认证方式类型：CAS
      */
     private String providerType;
 

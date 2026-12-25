@@ -27,20 +27,7 @@ public class SsoPropertiesValidationTest {
 
   @Test
   void validConfigurationShouldPass() {
-    SsoProviderConfig oidc = oidcProvider("oidc");
-    SsoProviderConfig cas = new SsoProviderConfig();
-    cas.setProviderId("cas");
-    cas.setProviderName("CAS");
-    cas.setType(LoginType.CAS);
-    cas.setCasServerUrl("https://cas.example.com");
-    cas.setCasServiceUrl("https://windy.example.com/callback");
-    SsoProviderConfig ldap = new SsoProviderConfig();
-    ldap.setProviderId("ldap");
-    ldap.setProviderName("LDAP");
-    ldap.setType(LoginType.LDAP);
-    ldap.setLdapUrl("ldap://ldap.example.com:389");
-    ldap.setUserSearchBase("ou=users,dc=example,dc=com");
-    ssoProperties.setProviders(Arrays.asList(oidc, cas, ldap));
+    ssoProperties.setProviders(Collections.singletonList(casProvider("cas")));
 
     assertDoesNotThrow(() -> ssoProperties.validateConfiguration());
   }
@@ -61,21 +48,21 @@ public class SsoPropertiesValidationTest {
 
   @Test
   void duplicateProviderIdShouldFail() {
-    ssoProperties.setProviders(Arrays.asList(oidcProvider("oidc"), oidcProvider("oidc")));
+    ssoProperties.setProviders(Arrays.asList(casProvider("cas"), casProvider("cas")));
 
     assertErrorContains(() -> ssoProperties.validateConfiguration(), "重复");
   }
 
   @Test
   void blankProviderIdShouldFail() {
-    ssoProperties.setProviders(Collections.singletonList(oidcProvider(" ")));
+    ssoProperties.setProviders(Collections.singletonList(casProvider(" ")));
 
     assertErrorContains(() -> ssoProperties.validateConfiguration(), "provider-id");
   }
 
   @Test
   void blankProviderNameShouldFail() {
-    SsoProviderConfig provider = oidcProvider("oidc");
+    SsoProviderConfig provider = casProvider("cas");
     provider.setProviderName(null);
     ssoProperties.setProviders(Collections.singletonList(provider));
 
@@ -84,12 +71,12 @@ public class SsoPropertiesValidationTest {
 
   @Test
   void localOrNullTypeShouldFail() {
-    SsoProviderConfig local = oidcProvider("local");
+    SsoProviderConfig local = casProvider("local");
     local.setType(LoginType.LOCAL);
     ssoProperties.setProviders(Collections.singletonList(local));
     assertErrorContains(() -> ssoProperties.validateConfiguration(), "type");
 
-    SsoProviderConfig missing = oidcProvider("missing");
+    SsoProviderConfig missing = casProvider("missing");
     missing.setType(null);
     ssoProperties.setProviders(Collections.singletonList(missing));
     assertErrorContains(() -> ssoProperties.validateConfiguration(), "type");
@@ -97,29 +84,11 @@ public class SsoPropertiesValidationTest {
 
   @Test
   void invalidBindingModeShouldFail() {
-    SsoProviderConfig provider = oidcProvider("oidc");
+    SsoProviderConfig provider = casProvider("cas");
     provider.setBindingMode("UNKNOWN");
     ssoProperties.setProviders(Collections.singletonList(provider));
 
     assertErrorContains(() -> ssoProperties.validateConfiguration(), "binding-mode");
-  }
-
-  @Test
-  void oidcMissingRequiredFieldsShouldFail() {
-    SsoProviderConfig provider = oidcProvider("oidc");
-    provider.setIssuerUri(null);
-    ssoProperties.setProviders(Collections.singletonList(provider));
-    assertErrorContains(() -> ssoProperties.validateConfiguration(), "issuer-uri");
-
-    provider = oidcProvider("oidc");
-    provider.setClientId(" ");
-    ssoProperties.setProviders(Collections.singletonList(provider));
-    assertErrorContains(() -> ssoProperties.validateConfiguration(), "client-id");
-
-    provider = oidcProvider("oidc");
-    provider.setRedirectUri(null);
-    ssoProperties.setProviders(Collections.singletonList(provider));
-    assertErrorContains(() -> ssoProperties.validateConfiguration(), "redirect-uri");
   }
 
   @Test
@@ -134,35 +103,22 @@ public class SsoPropertiesValidationTest {
   }
 
   @Test
-  void ldapMissingSearchConfigShouldFail() {
-    SsoProviderConfig provider = new SsoProviderConfig();
-    provider.setProviderId("ldap");
-    provider.setProviderName("LDAP");
-    provider.setType(LoginType.LDAP);
-    provider.setLdapUrl("ldap://ldap.example.com:389");
-    ssoProperties.setProviders(Collections.singletonList(provider));
-
-    assertErrorContains(() -> ssoProperties.validateConfiguration(), "user-search-base");
-  }
-
-  @Test
   void nonPositiveTimeoutShouldFail() {
-    SsoProviderConfig provider = oidcProvider("oidc");
+    SsoProviderConfig provider = casProvider("cas");
     provider.setReadTimeoutMs(0);
     ssoProperties.setProviders(Collections.singletonList(provider));
 
     assertErrorContains(() -> ssoProperties.validateConfiguration(), "超时");
   }
 
-  private static SsoProviderConfig oidcProvider(String providerId) {
+  private static SsoProviderConfig casProvider(String providerId) {
     SsoProviderConfig provider = new SsoProviderConfig();
     provider.setProviderId(providerId);
-    provider.setProviderName("OIDC");
-    provider.setType(LoginType.OIDC);
+    provider.setProviderName("CAS");
+    provider.setType(LoginType.CAS);
     provider.setEnabled(true);
-    provider.setIssuerUri("https://idp.example.com");
-    provider.setClientId("windy");
-    provider.setRedirectUri("https://windy.example.com/callback");
+    provider.setCasServerUrl("https://cas.example.com");
+    provider.setCasServiceUrl("https://windy.example.com/callback");
     return provider;
   }
 

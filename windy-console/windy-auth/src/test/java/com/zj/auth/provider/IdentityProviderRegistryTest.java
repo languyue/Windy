@@ -23,11 +23,11 @@ public class IdentityProviderRegistryTest {
   @Test
   void shouldRouteByLoginType() {
     IdentityProvider local = provider(LoginType.LOCAL);
-    IdentityProvider oidc = provider(LoginType.OIDC);
-    IdentityProviderRegistry registry = new IdentityProviderRegistry(Arrays.asList(local, oidc));
+    IdentityProvider cas = provider(LoginType.CAS);
+    IdentityProviderRegistry registry = new IdentityProviderRegistry(Arrays.asList(local, cas));
 
     assertSame(local, registry.getProvider(LoginType.LOCAL));
-    assertSame(oidc, registry.getProvider(LoginType.OIDC));
+    assertSame(cas, registry.getProvider(LoginType.CAS));
   }
 
   @Test

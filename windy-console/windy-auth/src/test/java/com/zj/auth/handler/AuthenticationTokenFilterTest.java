@@ -84,7 +84,7 @@ public class AuthenticationTokenFilterTest {
 
   @Test
   void ssoWebSessionWithResetRequiredShouldNotBeBlocked() throws Exception {
-    UserSession session = session(TokenType.WEB_SESSION, LoginType.OIDC, 1);
+    UserSession session = session(TokenType.WEB_SESSION, LoginType.CAS, 1);
 
     MockHttpServletResponse response = doFilter(session, "/v1/devops/users");
 

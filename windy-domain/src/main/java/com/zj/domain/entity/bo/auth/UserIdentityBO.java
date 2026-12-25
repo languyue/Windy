@@ -16,7 +16,7 @@ public class UserIdentityBO {
     private String userId;
 
     /**
-     * 认证方式类型：OIDC/CAS/LDAP
+     * 认证方式类型：CAS
      */
     private String providerType;
 
@@ -26,7 +26,7 @@ public class UserIdentityBO {
     private String providerId;
 
     /**
-     * 外部身份唯一标识，OIDC 为 sub，CAS/LDAP 为用户标识
+     * 外部身份唯一标识，CAS 为用户标识
      */
     private String externalId;
 

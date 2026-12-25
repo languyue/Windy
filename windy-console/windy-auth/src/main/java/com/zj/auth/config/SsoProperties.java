@@ -73,7 +73,7 @@ public class SsoProperties {
             LoginType type = provider.getType();
             if (Objects.isNull(type) || Objects.equals(LoginType.LOCAL, type)) {
                 throw new IllegalStateException("SSO 配置错误: providerId=" + providerId
-                    + " type 仅支持 OIDC/CAS/LDAP");
+                    + " type 仅支持 CAS");
             }
             String bindingMode = provider.getBindingMode();
             if (StringUtils.isNotBlank(bindingMode)
@@ -86,7 +86,7 @@ public class SsoProperties {
                 throw new IllegalStateException(
                     "SSO 配置错误: providerId=" + providerId + " 超时时间必须大于 0");
             }
-            validateProviderFields(providerId, type, provider);
+            validateProviderFields(providerId, provider);
         }
     }
 
@@ -110,27 +110,9 @@ public class SsoProperties {
         return enabledProviders;
     }
 
-    private void validateProviderFields(String providerId, LoginType type,
-        SsoProviderConfig provider) {
-        if (Objects.equals(LoginType.OIDC, type)) {
-            requireNotBlank(providerId, "issuer-uri", provider.getIssuerUri());
-            requireNotBlank(providerId, "client-id", provider.getClientId());
-            requireNotBlank(providerId, "redirect-uri", provider.getRedirectUri());
-            return;
-        }
-        if (Objects.equals(LoginType.CAS, type)) {
-            requireNotBlank(providerId, "cas-server-url", provider.getCasServerUrl());
-            requireNotBlank(providerId, "cas-service-url", provider.getCasServiceUrl());
-            return;
-        }
-        if (Objects.equals(LoginType.LDAP, type)) {
-            requireNotBlank(providerId, "ldap-url", provider.getLdapUrl());
-            if (StringUtils.isBlank(provider.getUserSearchBase())
-                && StringUtils.isBlank(provider.getBindDnPattern())) {
-                throw new IllegalStateException("SSO 配置错误: providerId=" + providerId
-                    + " 需要配置 user-search-base 或 bind-dn-pattern");
-            }
-        }
+    private void validateProviderFields(String providerId, SsoProviderConfig provider) {
+        requireNotBlank(providerId, "cas-server-url", provider.getCasServerUrl());
+        requireNotBlank(providerId, "cas-service-url", provider.getCasServiceUrl());
     }
 
     private void requireNotBlank(String providerId, String field, String value) {

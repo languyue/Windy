@@ -20,11 +20,6 @@ public class SsoState {
     private String providerId;
 
     /**
-     * OIDC nonce，用于绑定 id_token
-     */
-    private String nonce;
-
-    /**
      * 与浏览器 Cookie 绑定的随机密钥，用于防御登录 CSRF
      */
     private String bindSecret;
