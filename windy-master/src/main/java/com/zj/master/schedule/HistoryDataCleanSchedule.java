@@ -12,6 +12,7 @@ import com.zj.domain.entity.bo.pipeline.PipelineHistoryBO;
 import com.zj.domain.repository.feature.IExecuteRecordCommandRepository;
 import com.zj.domain.repository.feature.IFeatureHistoryCommandRepository;
 import com.zj.domain.repository.feature.ITaskRecordCommandRepository;
+import com.zj.domain.repository.pipeline.IApprovalRequestCommandRepository;
 import com.zj.domain.repository.pipeline.INodeRecordCommandRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryCommandRepository;
 import com.zj.master.infrastructure.lock.IScheduleLock;
@@ -42,17 +43,20 @@ public class HistoryDataCleanSchedule {
     private final IScheduleLock scheduleLock;
     private final IPipelineHistoryCommandRepository pipelineHistoryRepository;
     private final INodeRecordCommandRepository nodeRecordRepository;
+    private final IApprovalRequestCommandRepository approvalRequestRepository;
     private final IFeatureHistoryCommandRepository featureHistoryRepository;
     private final IExecuteRecordCommandRepository executeRecordRepository;
     private final ITaskRecordCommandRepository taskRecordRepository;
 
     public HistoryDataCleanSchedule(IScheduleLock scheduleLock, IPipelineHistoryCommandRepository pipelineHistoryRepository,
                                     INodeRecordCommandRepository nodeRecordRepository,
+                                    IApprovalRequestCommandRepository approvalRequestRepository,
                                     IFeatureHistoryCommandRepository featureHistoryRepository,
                                     IExecuteRecordCommandRepository executeRecordRepository, ITaskRecordCommandRepository taskRecordRepository) {
         this.scheduleLock = scheduleLock;
         this.pipelineHistoryRepository = pipelineHistoryRepository;
         this.nodeRecordRepository = nodeRecordRepository;
+        this.approvalRequestRepository = approvalRequestRepository;
         this.featureHistoryRepository = featureHistoryRepository;
         this.executeRecordRepository = executeRecordRepository;
         this.taskRecordRepository = taskRecordRepository;
@@ -67,11 +71,15 @@ public class HistoryDataCleanSchedule {
             if (!tryLock){
                 return;
             }
-            log.info("start clean pipeline history");
-            long oldTime = new DateTime().minusHours(cleanPipelineTime).getMillis();
-            List<PipelineHistoryBO> pipelineHistories = pipelineHistoryRepository.getOldPipelineHistory(oldTime);
-            pipelineHistories.forEach(this::deletePipelineHistory);
-            DigestMetrics.set("cleaned_count", pipelineHistories.size());
+            try {
+                log.info("start clean pipeline history");
+                long oldTime = new DateTime().minusHours(cleanPipelineTime).getMillis();
+                List<PipelineHistoryBO> pipelineHistories = pipelineHistoryRepository.getOldPipelineHistory(oldTime);
+                pipelineHistories.forEach(this::deletePipelineHistory);
+                DigestMetrics.set("cleaned_count", pipelineHistories.size());
+            } finally {
+                scheduleLock.unlock(PIPELINE_HISTORY_DATA_CLEAN);
+            }
         });
     }
 
@@ -84,17 +92,21 @@ public class HistoryDataCleanSchedule {
             if (!tryLock){
                 return;
             }
-            log.info("start clean task record");
-            long oldTime = new DateTime().minusHours(cleanTaskTime).getMillis();
-            List<TaskRecordBO> pipelineHistories = taskRecordRepository.getOldTaskRecord(oldTime);
-            pipelineHistories.forEach(taskRecord -> {
-                try {
-                    taskRecordRepository.deleteTaskRecord(taskRecord.getRecordId());
-                }catch (Exception e){
-                    log.info("delete task record error", e);
-                }
-            });
-            DigestMetrics.set("cleaned_count", pipelineHistories.size());
+            try {
+                log.info("start clean task record");
+                long oldTime = new DateTime().minusHours(cleanTaskTime).getMillis();
+                List<TaskRecordBO> pipelineHistories = taskRecordRepository.getOldTaskRecord(oldTime);
+                pipelineHistories.forEach(taskRecord -> {
+                    try {
+                        taskRecordRepository.deleteTaskRecord(taskRecord.getRecordId());
+                    }catch (Exception e){
+                        log.info("delete task record error", e);
+                    }
+                });
+                DigestMetrics.set("cleaned_count", pipelineHistories.size());
+            } finally {
+                scheduleLock.unlock(TASK_HISTORY_DATA_CLEAN);
+            }
         });
     }
 
@@ -108,11 +120,15 @@ public class HistoryDataCleanSchedule {
                 return;
             }
 
-            log.info("start clean feature history");
-            long featureOldTime = new DateTime().minusHours(cleanFeatureTime).getMillis();
-            List<FeatureHistoryBO> featureHistories = featureHistoryRepository.getOldFeatureHistory(featureOldTime);
-            featureHistories.forEach(this::deleteFeatureHistories);
-            DigestMetrics.set("cleaned_count", featureHistories.size());
+            try {
+                log.info("start clean feature history");
+                long featureOldTime = new DateTime().minusHours(cleanFeatureTime).getMillis();
+                List<FeatureHistoryBO> featureHistories = featureHistoryRepository.getOldFeatureHistory(featureOldTime);
+                featureHistories.forEach(this::deleteFeatureHistories);
+                DigestMetrics.set("cleaned_count", featureHistories.size());
+            } finally {
+                scheduleLock.unlock(FEATURE_HISTORY_DATA_CLEAN);
+            }
         });
     }
 
@@ -131,9 +147,13 @@ public class HistoryDataCleanSchedule {
 
     private void deletePipelineHistory(PipelineHistoryBO pipelineHistory) {
         try {
-            boolean deleteRecord = nodeRecordRepository.deleteRecordByHistoryId(pipelineHistory.getHistoryId());
-            boolean deleteHistory = pipelineHistoryRepository.deleteByHistoryId(pipelineHistory.getHistoryId());
-            log.info("delete pipeline history result deleteHistory={} deleteRecord={}", deleteHistory, deleteRecord);
+            String historyId = pipelineHistory.getHistoryId();
+            //审批工单挂在 history 上，与节点记录、历史一起清理，避免残留孤儿工单
+            boolean deleteApproval = approvalRequestRepository.deleteByHistoryId(historyId);
+            boolean deleteRecord = nodeRecordRepository.deleteRecordByHistoryId(historyId);
+            boolean deleteHistory = pipelineHistoryRepository.deleteByHistoryId(historyId);
+            log.info("delete pipeline history result deleteHistory={} deleteRecord={} deleteApproval={}",
+                    deleteHistory, deleteRecord, deleteApproval);
         } catch (Exception e) {
             log.info("delete pipeline history error", e);
         }

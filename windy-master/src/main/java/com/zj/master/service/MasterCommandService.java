@@ -194,11 +194,11 @@ public class MasterCommandService {
 
   @Transactional
   public boolean deletePipelineHistory(String pipelineId) {
-    boolean deleteHistory = pipelineHistoryRepository.deleteByPipelineId(pipelineId);
     //工单挂在 history 上，先按 pipeline 取出所有 history 再逐条清理
     List<String> historyIds = pipelineHistoryRepository.listPipelineHistories(pipelineId).stream()
         .map(PipelineHistoryBO::getHistoryId).collect(Collectors.toList());
     historyIds.forEach(historyId -> approvalRequestRepository.deleteByHistoryId(historyId));
+    boolean deleteHistory = pipelineHistoryRepository.deleteByPipelineId(pipelineId);
     log.info("delete pipeline history pipelineId={} history={} approvalCount={}", pipelineId, deleteHistory,
         historyIds.size());
     return deleteHistory;

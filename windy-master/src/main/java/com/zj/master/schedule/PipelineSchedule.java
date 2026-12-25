@@ -91,19 +91,23 @@ public class PipelineSchedule implements CommandLineRunner {
                         log.info("pipeline do not have lock pipelineId={}", pipeline.getPipelineId());
                         return;
                     }
-                    // 注册 cron 时 client 可能还没启动，但真到触发时刻必须有节点在线，
-                    // 否则会在没有执行者的情况下建出历史记录，流水线永久停在 RUNNING
-                    if (!instanceDiscover.hasInstance(DiscoverService.WINDY_Client)) {
-                        log.warn("no client online, skip scheduled pipeline pipelineId={}",
-                                pipeline.getPipelineId());
-                        return;
+                    try {
+                        // 注册 cron 时 client 可能还没启动，但真到触发时刻必须有节点在线，
+                        // 否则会在没有执行者的情况下建出历史记录，流水线永久停在 RUNNING
+                        if (!instanceDiscover.hasInstance(DiscoverService.WINDY_Client)) {
+                            log.warn("no client online, skip scheduled pipeline pipelineId={}",
+                                    pipeline.getPipelineId());
+                            return;
+                        }
+                        log.info("start dispatch pipeline task pipelineId={}", pipeline.getPipelineId());
+                        DispatchTaskModel dispatchPipeline = new DispatchTaskModel();
+                        dispatchPipeline.setType(LogType.PIPELINE.getType());
+                        dispatchPipeline.setSourceName(pipeline.getPipelineName());
+                        dispatchPipeline.setSourceIds(Collections.singletonList(pipeline.getPipelineId()));
+                        taskLogService.createTask(dispatchPipeline);
+                    } finally {
+                        lockRepository.unlock(PIPELINE_SCHEDULE);
                     }
-                    log.info("start dispatch pipeline task pipelineId={}", pipeline.getPipelineId());
-                    DispatchTaskModel dispatchPipeline = new DispatchTaskModel();
-                    dispatchPipeline.setType(LogType.PIPELINE.getType());
-                    dispatchPipeline.setSourceName(pipeline.getPipelineName());
-                    dispatchPipeline.setSourceIds(Collections.singletonList(pipeline.getPipelineId()));
-                    taskLogService.createTask(dispatchPipeline);
                 }, trigger);
 
                 ScheduleHolder scheduleHolder = new ScheduleHolder();

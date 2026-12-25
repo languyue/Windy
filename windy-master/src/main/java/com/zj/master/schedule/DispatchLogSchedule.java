@@ -153,25 +153,29 @@ public class DispatchLogSchedule {
         return false;
       }
 
-      log.info("start scan dispatch log startup={}", startup);
-      // 1 扫描任务日志，只获取正在执行中的日志
-      List<DispatchLogBO> runningTaskLog = taskLogRepository.getRunningDispatchLog();
-      if (CollectionUtils.isEmpty(runningTaskLog)) {
-        log.debug("no running dispatch log startup={}", startup);
+      try {
+        log.info("start scan dispatch log startup={}", startup);
+        // 1 扫描任务日志，只获取正在执行中的日志
+        List<DispatchLogBO> runningTaskLog = taskLogRepository.getRunningDispatchLog();
+        if (CollectionUtils.isEmpty(runningTaskLog)) {
+          log.debug("no running dispatch log startup={}", startup);
+          return true;
+        }
+
+        // 2 判断扫描到的任务执行的master节点是否还存在，不存在准备进入重选节点流程
+        List<DispatchLogBO> needRunList = resolveNoMasterTaskLog(runningTaskLog);
+
+        // 3 如果当前节点重启后由于IP未变化，但是重启节点没有执行任务
+        List<DispatchLogBO> localIpNoRun = resolveLocalIpTaskLog(runningTaskLog, startup);
+        needRunList.addAll(localIpNoRun);
+        List<DispatchLogBO> logs = needRunList.stream().distinct().collect(Collectors.toList());
+        log.info("resume dispatch log size={} startup={}", logs.size(), startup);
+        // 4 筛选出来的任务开始切换到当前节点执行
+        logs.forEach(dispatcher::resumeTask);
         return true;
+      } finally {
+        scheduleLock.unlock(RESUME_DISPATCH_LOG_SCHEDULE);
       }
-
-      // 2 判断扫描到的任务执行的master节点是否还存在，不存在准备进入重选节点流程
-      List<DispatchLogBO> needRunList = resolveNoMasterTaskLog(runningTaskLog);
-
-      // 3 如果当前节点重启后由于IP未变化，但是重启节点没有执行任务
-      List<DispatchLogBO> localIpNoRun = resolveLocalIpTaskLog(runningTaskLog, startup);
-      needRunList.addAll(localIpNoRun);
-      List<DispatchLogBO> logs = needRunList.stream().distinct().collect(Collectors.toList());
-      log.info("resume dispatch log size={} startup={}", logs.size(), startup);
-      // 4 筛选出来的任务开始切换到当前节点执行
-      logs.forEach(dispatcher::resumeTask);
-      return true;
     } finally {
       TraceUtils.removeTrace();
     }
