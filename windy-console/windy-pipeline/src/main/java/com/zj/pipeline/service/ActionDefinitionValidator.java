@@ -343,7 +343,8 @@ public class ActionDefinitionValidator {
   }
 
   /**
-   * 敏感引用必须整体是 ${KEY}，且 KEY 必须是当前环境已登记的敏感变量
+   * 凭据引用必须整体是 ${KEY}，且 KEY 必须是当前环境已登记的变量；
+   * 是否开启敏感脱敏由用户自行选择，未开启敏感时同样允许引用
    */
   private void requireSecretRef(String label, String value, Map<String, ActionEnvVarBO> envVarMap) {
     if (isBlank(value)) {
@@ -351,15 +352,11 @@ public class ActionDefinitionValidator {
     }
     Matcher matcher = PLACEHOLDER_FULL.matcher(value.trim());
     if (!matcher.matches()) {
-      throw invalid(label + "必须使用 ${变量名} 引用调用环境中的敏感变量");
+      throw invalid(label + "必须使用 ${变量名} 引用调用环境中的变量");
     }
     String key = matcher.group(1);
-    ActionEnvVarBO variable = envVarMap.get(key);
-    if (Objects.isNull(variable)) {
+    if (!envVarMap.containsKey(key)) {
       throw invalid(label + "引用的环境变量不存在：" + key);
-    }
-    if (!Objects.equals(variable.getIsSecret(), 1)) {
-      throw invalid(label + "必须引用敏感变量：" + key);
     }
   }
 

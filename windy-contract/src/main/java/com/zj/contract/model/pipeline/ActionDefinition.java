@@ -147,6 +147,12 @@ public class ActionDefinition {
     private String backoff;
 
     private Boolean advanced;
+
+    /**
+     * 等待数据就绪：状态查询响应为 2xx 但判定字段缺失或值为 null 时，视为数据未就绪继续轮询，
+     * 直到取到值或轮询超时；默认 false（保持原判定语义，直接结束轮询）
+     */
+    private Boolean waitForReady;
   }
 
   @Data

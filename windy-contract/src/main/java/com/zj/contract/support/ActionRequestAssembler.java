@@ -294,6 +294,7 @@ public final class ActionRequestAssembler {
     loopExpression.setValue(PlaceholderResolver.resolve(poll.getValue(), variables));
     loopExpression.setShowCompare(true);
     refresh.setLoopExpression(loopExpression);
+    refresh.setLoopWaitReady(Boolean.TRUE.equals(poll.getWaitForReady()));
 
     boolean advanced = Boolean.TRUE.equals(poll.getAdvanced());
     if (advanced) {

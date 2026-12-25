@@ -174,6 +174,11 @@ public class ActionTestResult {
     private Integer timeoutSec;
 
     private String backoff;
+
+    /**
+     * 是否开启等待数据就绪（查询 2xx 但判定字段缺失/为 null 时继续轮询）
+     */
+    private Boolean waitForReady;
   }
 
   /**

@@ -272,9 +272,15 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
                 if (Objects.isNull(resultMap)) {
                     resultMap = new LinkedHashMap<>();
                 }
-                CompareResult compareResult = handleCompare(resultMap, refreshContext.getLoopExpression());
                 QueryResponseModel queryResponseModel = new QueryResponseModel();
                 queryResponseModel.setData(resultMap);
+                if (isWaitingForReady(refreshContext, response, resultMap)) {
+                    queryResponseModel.setStatus(ProcessStatus.RUNNING.getType());
+                    queryResponseModel.addMessage("等待数据就绪：未获取到判定字段 "
+                            + refreshContext.getLoopExpression().getCompareKey() + "，继续轮询");
+                    return queryResponseModel;
+                }
+                CompareResult compareResult = handleCompare(resultMap, refreshContext.getLoopExpression());
                 if (Objects.nonNull(compareResult) && compareResult.isCompareSuccess()) {
                     queryResponseModel.setStatus(ProcessStatus.RUNNING.getType());
                     return queryResponseModel;
@@ -400,13 +406,33 @@ public class HttpTrigger implements INodeTrigger<HttpContext> {
             return compareResult;
         }
         CompareDefine compareDefine = new CompareDefine();
+        compareDefine.setResponseValue(extractCompareValue(response, compareInfo));
+        compareDefine.setExpectValue(compareInfo.getValue());
+        return compareOperator.compare(compareDefine);
+    }
+
+    /**
+     * 开启「等待数据就绪」且状态查询返回 2xx 时，判定字段取不到值视为记录尚未就绪，继续轮询；
+     * 取到值后仍按持续轮询条件正常判定，非 2xx 仍结束轮询
+     */
+    private boolean isWaitingForReady(RefreshContext refreshContext, Response response,
+            Map<String, Object> responseMap) {
+        if (!Boolean.TRUE.equals(refreshContext.getLoopWaitReady()) || !response.isSuccessful()) {
+            return false;
+        }
+        CompareParameter loopExpression = refreshContext.getLoopExpression();
+        if (Objects.isNull(loopExpression)) {
+            return false;
+        }
+        return Objects.isNull(extractCompareValue(responseMap, loopExpression));
+    }
+
+    private Object extractCompareValue(Map<String, Object> response, CompareParameter compareInfo) {
         Object responseValue = ResponseValueExtractor.extract(response, compareInfo.getCompareKey());
         if (Objects.isNull(responseValue) && response.containsKey(compareInfo.getCompareKey())) {
             responseValue = response.get(compareInfo.getCompareKey());
         }
-        compareDefine.setResponseValue(responseValue);
-        compareDefine.setExpectValue(compareInfo.getValue());
-        return compareOperator.compare(compareDefine);
+        return responseValue;
     }
 
     private Map<String, Object> buildScriptContext(HttpContext context, TaskNode taskNode,

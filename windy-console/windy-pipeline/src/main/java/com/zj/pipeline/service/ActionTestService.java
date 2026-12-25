@@ -70,6 +70,12 @@ public class ActionTestService {
   private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile(
       "\\$\\{([A-Za-z_][A-Za-z0-9_.]*)}");
 
+  /**
+   * 疑似漏写 $ 的单花括号占位符（如 {recordId}），变量引用应为 ${recordId}
+   */
+  private static final Pattern SINGLE_BRACE_PATTERN = Pattern.compile(
+      "(?<!\\$)\\{([A-Za-z_][A-Za-z0-9_.]*)\\}");
+
   private final ActionDefinitionValidator definitionValidator;
 
   private final ActionEnvService actionEnvService;
@@ -126,6 +132,15 @@ public class ActionTestService {
       HttpContext context = assembled.getRequest();
       ActionTestResult.RequestInfo requestInfo = buildRequestInfo(context, secretValues);
       result.setRequest(requestInfo);
+      String suspiciousRequestPlaceholders = findSingleBracePlaceholders(context.getUrl());
+      if (isNotBlank(suspiciousRequestPlaceholders)) {
+        String error = "请求地址存在疑似变量占位符：" + suspiciousRequestPlaceholders
+            + "，变量引用请使用 ${变量名} 语法";
+        result.setSuccess(false);
+        result.setError(error);
+        addStep(steps, currentPhase, false, error, stepStarted);
+        return result;
+      }
       addStep(steps, currentPhase, true,
           requestInfo.getMethod() + " " + requestInfo.getUrl(), stepStarted);
 
@@ -223,6 +238,7 @@ public class ActionTestService {
     pollInfo.setIntervalSec(intervalSec);
     pollInfo.setTimeoutSec(timeoutSec);
     pollInfo.setBackoff(backoff);
+    pollInfo.setWaitForReady(Boolean.TRUE.equals(poll.getWaitForReady()));
     result.setPoll(pollInfo);
 
     long stepStarted = System.currentTimeMillis();
@@ -268,6 +284,15 @@ public class ActionTestService {
       String unresolved = findUnresolvedPlaceholders(url);
       if (isNotBlank(unresolved)) {
         String error = "状态查询地址存在未替换的变量占位符：" + unresolved;
+        pollInfo.setError(error);
+        result.setError("状态查询测试失败：" + error);
+        addStep(steps, currentPhase, false, error, stepStarted);
+        return false;
+      }
+      String suspiciousPollPlaceholders = findSingleBracePlaceholders(url);
+      if (isNotBlank(suspiciousPollPlaceholders)) {
+        String error = "状态查询地址存在疑似变量占位符：" + suspiciousPollPlaceholders
+            + "，变量引用请使用 ${变量名} 语法";
         pollInfo.setError(error);
         result.setError("状态查询测试失败：" + error);
         addStep(steps, currentPhase, false, error, stepStarted);
@@ -324,31 +349,40 @@ public class ActionTestService {
         addStep(steps, judgePhase, false, error, judgeStarted);
         return false;
       }
-      boolean matched;
-      try {
-        matched = matchesContinueCondition(rawActual, poll.getOperator(), poll.getValueType(),
-            expectedText);
-      } catch (Exception e) {
-        String error = "轮询条件判断失败：" + describeError(e);
-        pollInfo.setError(error);
-        result.setError("状态查询测试失败：" + error);
-        addStep(steps, judgePhase, false, error, judgeStarted);
-        return false;
-      }
-      pollInfo.setConditionMatched(matched);
       String conditionText = formatCondition(pollInfo);
-      if (!matched) {
-        pollInfo.setDecision("STOP");
-        pollInfo.setSuccess(true);
-        addStep(steps, judgePhase, true,
-            "HTTP " + pollHttpResult.status + " 属于 2xx；持续轮询条件 " + conditionText
-                + " 不成立，结束轮询，连接测试通过", judgeStarted);
-        return true;
+      boolean waitForReady = Boolean.TRUE.equals(poll.getWaitForReady());
+      boolean dataNotReady = waitForReady && Objects.isNull(rawActual);
+      boolean matched = false;
+      if (!dataNotReady) {
+        try {
+          matched = matchesContinueCondition(rawActual, poll.getOperator(), poll.getValueType(),
+              expectedText);
+        } catch (Exception e) {
+          String error = "轮询条件判断失败：" + describeError(e);
+          pollInfo.setError(error);
+          result.setError("状态查询测试失败：" + error);
+          addStep(steps, judgePhase, false, error, judgeStarted);
+          return false;
+        }
+        pollInfo.setConditionMatched(matched);
+        if (!matched) {
+          pollInfo.setDecision("STOP");
+          pollInfo.setSuccess(true);
+          addStep(steps, judgePhase, true,
+              "HTTP " + pollHttpResult.status + " 属于 2xx；持续轮询条件 " + conditionText
+                  + " 不成立，结束轮询，连接测试通过", judgeStarted);
+          return true;
+        }
+      } else {
+        pollInfo.setConditionMatched(false);
       }
 
+      String continueReason = dataNotReady
+          ? "未获取到判定字段 " + poll.getCompareKey() + "，按「等待数据就绪」继续轮询"
+          : "持续轮询条件 " + conditionText + " 成立，保持 RUNNING，应继续轮询";
       long elapsed = System.currentTimeMillis() - pollStartedAt;
       if (elapsed >= timeoutMs) {
-        return failPollTimeout(pollInfo, result, steps, conditionText, timeoutSec);
+        return failPollTimeout(pollInfo, result, steps, continueReason, timeoutSec);
       }
       long delaySec = nextPollDelaySeconds(intervalSec, backoff, attempt - 1);
       long delayMs = TimeUnit.SECONDS.toMillis(delaySec);
@@ -356,8 +390,8 @@ public class ActionTestService {
       long waitMs = Math.min(delayMs, remainingMs);
       pollInfo.setDecision("CONTINUE");
       addStep(steps, judgePhase, true,
-          "HTTP " + pollHttpResult.status + " 属于 2xx；持续轮询条件 " + conditionText
-              + " 成立，保持 RUNNING，应继续轮询；等待 " + formatWait(waitMs)
+          "HTTP " + pollHttpResult.status + " 属于 2xx；" + continueReason + "；等待 "
+              + formatWait(waitMs)
               + (waitMs < delayMs ? " 后达到轮询超时" : " 后发起第 " + (attempt + 1) + " 次查询"),
           judgeStarted);
       try {
@@ -371,17 +405,17 @@ public class ActionTestService {
         return false;
       }
       if (System.currentTimeMillis() - pollStartedAt >= timeoutMs) {
-        return failPollTimeout(pollInfo, result, steps, conditionText, timeoutSec);
+        return failPollTimeout(pollInfo, result, steps, continueReason, timeoutSec);
       }
     }
   }
 
   private boolean failPollTimeout(ActionTestResult.PollInfo pollInfo, ActionTestResult result,
-      List<ActionTestResult.TestStep> steps, String conditionText, int timeoutSec) {
+      List<ActionTestResult.TestStep> steps, String continueReason, int timeoutSec) {
     long started = System.currentTimeMillis();
     pollInfo.setDecision("TIMEOUT");
     pollInfo.setTimedOut(true);
-    String error = "轮询超时（超时配置 " + timeoutSec + "s），持续轮询条件仍成立：" + conditionText;
+    String error = "轮询超时（超时配置 " + timeoutSec + "s），" + continueReason;
     pollInfo.setError(error);
     result.setError("状态查询测试失败：" + error);
     addStep(steps, "状态查询轮询超时", false, error, started);
@@ -764,6 +798,21 @@ public class ActionTestService {
     while (matcher.find()) {
       if (!placeholders.contains(matcher.group())) {
         placeholders.add(matcher.group());
+      }
+    }
+    return String.join(", ", placeholders);
+  }
+
+  static String findSingleBracePlaceholders(String text) {
+    if (isBlank(text)) {
+      return "";
+    }
+    Matcher matcher = SINGLE_BRACE_PATTERN.matcher(text);
+    List<String> placeholders = new ArrayList<>();
+    while (matcher.find()) {
+      String placeholder = matcher.group();
+      if (!placeholders.contains(placeholder)) {
+        placeholders.add(placeholder);
       }
     }
     return String.join(", ", placeholders);

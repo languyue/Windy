@@ -47,6 +47,11 @@ public class RefreshContext {
 
   private CompareParameter loopExpression;
 
+  /**
+   * 轮询等待数据就绪：状态查询 2xx 但比较字段缺失或值为 null 时继续轮询，空按 false 处理
+   */
+  private Boolean loopWaitReady;
+
   private Map<String, String> headers;
 
   private List<CompareParameter> compareConfig;
