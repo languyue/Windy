@@ -181,6 +181,10 @@ public class AuthFlowIntegrationTest {
         assertEquals("u1", apiCaller.getUserSession().getUserId());
         assertTrue(apiCaller.getUserSession().getScopeOperates().contains("GET"));
         assertTrue(apiCaller.getUserSession().getScopeOperates().contains("POST"));
+        assertApiException(ErrorCode.API_TOKEN_DELETE_REQUIRES_REVOKE,
+            () -> f.nodeA.apiTokenService.deleteToken(tokenResult.getTokenId()));
+        assertApiException(ErrorCode.API_TOKEN_DELETE_REQUIRES_REVOKE,
+            () -> f.nodeB.apiTokenService.deleteTokenAsAdmin(tokenResult.getTokenId()));
         assertTrue(f.nodeA.apiTokenService.revokeToken(tokenResult.getTokenId()));
         assertApiException(ErrorCode.API_TOKEN_REVOKED,
             () -> f.nodeB.tokenDispatcher.resolve(bearerRequest(tokenResult.getToken())));
@@ -189,6 +193,12 @@ public class AuthFlowIntegrationTest {
         List<ApiTokenView> tokenViews = f.nodeA.apiTokenService.getTokens();
         assertEquals(1, tokenViews.size());
         assertEquals(0, tokenViews.get(0).getStatus());
+        assertTrue(f.nodeA.apiTokenService.deleteToken(tokenResult.getTokenId()));
+        assertTrue(f.nodeA.apiTokenService.getTokens().isEmpty());
+        assertApiException(ErrorCode.API_TOKEN_INVALID,
+            () -> f.nodeB.tokenDispatcher.resolve(bearerRequest(tokenResult.getToken())));
+        assertApiException(ErrorCode.API_TOKEN_INVALID,
+            () -> f.nodeB.apiTokenService.deleteTokenAsAdmin(tokenResult.getTokenId()));
 
         List<String> actions = f.auditLogRepository.actions();
         assertTrue(actions.containsAll(Arrays.asList("auth.login", "auth.password.change",

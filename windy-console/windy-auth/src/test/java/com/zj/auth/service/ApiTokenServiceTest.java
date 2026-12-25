@@ -263,6 +263,95 @@ public class ApiTokenServiceTest {
     assertFalse(view.getResourceIds().isEmpty());
   }
 
+  @Test
+  void deleteTokenShouldDeleteOwnTokenRecord() {
+    ApiTokenBO token = new ApiTokenBO();
+    token.setTokenId("t1");
+    token.setUserId("u1");
+    token.setStatus(0);
+    when(tokenRepository.getTokenByTokenId("t1")).thenReturn(token);
+    when(tokenRepository.deleteToken("t1")).thenReturn(true);
+
+    assertTrue(apiTokenService.deleteToken("t1"));
+
+    verify(tokenRepository).deleteToken("t1");
+  }
+
+  @Test
+  void deleteTokenShouldRejectOthersToken() {
+    ApiTokenBO token = new ApiTokenBO();
+    token.setTokenId("t1");
+    token.setUserId("other");
+    when(tokenRepository.getTokenByTokenId("t1")).thenReturn(token);
+
+    ApiException exception = assertThrows(ApiException.class,
+        () -> apiTokenService.deleteToken("t1"));
+
+    assertEquals(ErrorCode.USER_NOT_HAVE_PERMISSION.getCode(), exception.getCode());
+    verify(tokenRepository, never()).deleteToken(any());
+  }
+
+  @Test
+  void deleteTokenShouldRejectUnknownToken() {
+    ApiException exception = assertThrows(ApiException.class,
+        () -> apiTokenService.deleteToken("missing"));
+
+    assertEquals(ErrorCode.API_TOKEN_INVALID.getCode(), exception.getCode());
+  }
+
+  @Test
+  void deleteTokenShouldRejectNormalStatusToken() {
+    ApiTokenBO token = new ApiTokenBO();
+    token.setTokenId("t1");
+    token.setUserId("u1");
+    token.setStatus(1);
+    when(tokenRepository.getTokenByTokenId("t1")).thenReturn(token);
+
+    ApiException exception = assertThrows(ApiException.class,
+        () -> apiTokenService.deleteToken("t1"));
+
+    assertEquals(ErrorCode.API_TOKEN_DELETE_REQUIRES_REVOKE.getCode(), exception.getCode());
+    verify(tokenRepository, never()).deleteToken(any());
+  }
+
+  @Test
+  void deleteTokenAsAdminShouldDeleteAnyTokenRecord() {
+    ApiTokenBO token = new ApiTokenBO();
+    token.setTokenId("t1");
+    token.setUserId("other");
+    token.setStatus(0);
+    when(tokenRepository.getTokenByTokenId("t1")).thenReturn(token);
+    when(tokenRepository.deleteToken("t1")).thenReturn(true);
+
+    assertTrue(apiTokenService.deleteTokenAsAdmin("t1"));
+
+    verify(tokenRepository).deleteToken("t1");
+  }
+
+  @Test
+  void deleteTokenAsAdminShouldRejectNormalStatusToken() {
+    ApiTokenBO token = new ApiTokenBO();
+    token.setTokenId("t1");
+    token.setUserId("other");
+    token.setStatus(1);
+    when(tokenRepository.getTokenByTokenId("t1")).thenReturn(token);
+
+    ApiException exception = assertThrows(ApiException.class,
+        () -> apiTokenService.deleteTokenAsAdmin("t1"));
+
+    assertEquals(ErrorCode.API_TOKEN_DELETE_REQUIRES_REVOKE.getCode(), exception.getCode());
+    verify(tokenRepository, never()).deleteToken(any());
+  }
+
+  @Test
+  void deleteTokenAsAdminShouldRejectUnknownToken() {
+    ApiException exception = assertThrows(ApiException.class,
+        () -> apiTokenService.deleteTokenAsAdmin("missing"));
+
+    assertEquals(ErrorCode.API_TOKEN_INVALID.getCode(), exception.getCode());
+    verify(tokenRepository, never()).deleteToken(any());
+  }
+
   private ApiTokenBO captureStoredToken() {
     ArgumentCaptor<ApiTokenBO> captor = ArgumentCaptor.forClass(ApiTokenBO.class);
     verify(tokenRepository).createToken(captor.capture());

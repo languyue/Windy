@@ -18,6 +18,13 @@ public interface IApiTokenQueryRepository {
   List<ApiTokenBO> getTokensByUserId(String userId);
 
   /**
+   * 查询全部 token，userId 为空时返回全量，按创建时间倒序
+   * @param userId 用户ID，可为空
+   * @return token 列表
+   */
+  List<ApiTokenBO> getAllTokens(String userId);
+
+  /**
    * 根据 token 标识查询
    * @param tokenId token 标识
    * @return token 信息

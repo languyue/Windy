@@ -181,6 +181,7 @@ public enum ErrorCode {
   PASSWORD_RESET_REQUEST_HANDLED(400,"Auth.000035","密码找回申请已处理"),
   FORGOT_PASSWORD_TOO_FREQUENT(429,"Auth.000036","提交过于频繁，请稍后再试"),
   USER_SESSION_REFRESH_INVALID(401,"Auth.000037","登录状态已失效，请重新登录"),
+  API_TOKEN_DELETE_REQUIRES_REVOKE(400,"Auth.000038","API Token 正在使用中，请先吊销后再删除"),
   /*==================环境管理==================*/
   ENVIRONMENT_NOT_EXIST(404, "Environment.000001", "环境不存在"),
   ENVIRONMENT_NO_PERMISSION(403, "Environment.000002", "无权限操作当前环境"),

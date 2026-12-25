@@ -33,6 +33,8 @@ public class Constants {
     public static final String PASSWORD_RESET_REQUEST_API_PREFIX = "/v1/devops/password-reset-requests";
     public static final String ADMIN_USER_SESSIONS_URL = "/v1/devops/users/*/sessions";
     public static final String ADMIN_USER_SESSIONS_PATTERN = "/v1/devops/users/*/sessions/**";
+    public static final String ADMIN_API_TOKEN_API_PREFIX = "/v1/devops/admin/api-tokens";
+    public static final String PIPELINE_APPROVAL_URL = "/v1/devops/pipeline/node/approval";
     public static final String REAUTH_PASSWORD_HEADER = "X-Reauth-Password";
     public static final String ENVIRONMENT_API_PREFIX = "/v1/devops/environments";
     public static final String ENVIRONMENT_DEPLOY_CALLBACK_URL = "/v1/devops/environments/deploy-callback";

@@ -103,6 +103,8 @@ public class ApiTokenVerifier implements TokenVerifier {
         session.setExpireTime(apiToken.getExpireTime());
         session.setScopeResources(parseScopeResources(apiToken));
         session.setScopeOperates(parseScopeOperates(apiToken));
+        session.setTokenId(apiToken.getTokenId());
+        session.setTokenName(apiToken.getTokenName());
         return session;
     }
 

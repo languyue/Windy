@@ -54,4 +54,11 @@ public class ApiTokenRest {
     public ResponseMeta<Boolean> revokeToken(@PathVariable("tokenId") String tokenId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, apiTokenService.revokeToken(tokenId));
     }
+
+    @DeleteMapping("/{tokenId}/record")
+    @DigestEvent(module = Module.AUTH, event = "auth.token.delete")
+    @AuditOperation(category = AuditCategory.AUTH, action = "auth.token.delete", targetType = "API_TOKEN", targetId = "#p0", riskLevel = AuditRiskLevel.HIGH)
+    public ResponseMeta<Boolean> deleteToken(@PathVariable("tokenId") String tokenId) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS, apiTokenService.deleteToken(tokenId));
+    }
 }

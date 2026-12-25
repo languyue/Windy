@@ -25,8 +25,8 @@ public final class AuthPaths {
     public static final List<String> PERSONAL_APIS;
 
     /**
-     * 凭证与会话管理接口，只能由 Web 会话访问；API Token 不得管理会话、修改密码或管理 token，
-     * 避免受限 token 自我增殖为全权 token。
+     * 凭证与会话管理及高风险人工审批接口，只能由 Web 会话访问；API Token 不得管理会话、修改密码、
+     * 管理 token 或执行发布审批，避免受限 token 自我增殖为全权 token 或绕过人工卡点。
      */
     public static final List<String> WEB_SESSION_ONLY_APIS;
 
@@ -85,6 +85,11 @@ public final class AuthPaths {
         webSessionOnly.add(Constants.PASSWORD_RESET_REQUEST_API_PREFIX + "/**");
         webSessionOnly.add(Constants.ADMIN_USER_SESSIONS_URL);
         webSessionOnly.add(Constants.ADMIN_USER_SESSIONS_PATTERN);
+        // 发布审批属于高风险人工决策，只允许 Web 会话操作
+        webSessionOnly.add(Constants.PIPELINE_APPROVAL_URL);
+        // 管理员 API Token 治理只允许 Web 会话操作
+        webSessionOnly.add(Constants.ADMIN_API_TOKEN_API_PREFIX);
+        webSessionOnly.add(Constants.ADMIN_API_TOKEN_API_PREFIX + "/**");
         WEB_SESSION_ONLY_APIS = Collections.unmodifiableList(webSessionOnly);
 
         PASSWORD_RESET_ALLOWED = Collections.unmodifiableList(Arrays.asList(

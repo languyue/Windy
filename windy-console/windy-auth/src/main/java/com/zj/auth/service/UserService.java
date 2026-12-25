@@ -26,6 +26,7 @@ import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.auth.GroupBO;
 import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.enums.UserStatus;
+import com.zj.domain.repository.auth.IApiTokenCommandRepository;
 import com.zj.domain.repository.auth.IGroupQueryRepository;
 import com.zj.domain.repository.auth.IUserCommandRepository;
 import java.security.SecureRandom;
@@ -77,6 +78,7 @@ public class UserService {
     private final AuditService auditService;
     private final LoginAttemptService loginAttemptService;
     private final SecurityProperties securityProperties;
+    private final IApiTokenCommandRepository apiTokenRepository;
 
     @Autowired
     public UserService(IdentityProviderRegistry identityProviderRegistry, TokenService tokenService,
@@ -84,7 +86,8 @@ public class UserService {
                        IUserCommandRepository userRepository, UniqueIdService uniqueIdService,
                        IGroupQueryRepository groupRepository, PasswordPolicyService passwordPolicyService,
                        AuditService auditService, LoginAttemptService loginAttemptService,
-                       SecurityProperties securityProperties) {
+                       SecurityProperties securityProperties,
+                       IApiTokenCommandRepository apiTokenRepository) {
         this.identityProviderRegistry = identityProviderRegistry;
         this.tokenService = tokenService;
         this.passwordEncoder = passwordEncoder;
@@ -97,6 +100,7 @@ public class UserService {
         this.loginAttemptService = loginAttemptService;
         this.securityProperties = Objects.isNull(securityProperties)
             ? new SecurityProperties() : securityProperties;
+        this.apiTokenRepository = apiTokenRepository;
     }
 
     /**
@@ -248,6 +252,12 @@ public class UserService {
             log.info("user identity or password changed, revoke all sessions, userId={}", userId);
             tokenService.revokeAllWebSessions(userId);
         }
+        boolean userDisabled = Objects.equals(UserStatus.DISABLE.getType(), update.getStatus())
+            && !Objects.equals(UserStatus.DISABLE.getType(), existing.getStatus());
+        if (userDisabled) {
+            log.info("user disabled, revoke all api tokens, userId={}", userId);
+            apiTokenRepository.revokeTokensByUserId(userId);
+        }
 
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("userName", update.getUserName());
@@ -256,14 +266,37 @@ public class UserService {
         detail.put("status", update.getStatus());
         detail.put("passwordChanged", passwordChanged);
         detail.put("sessionsRevoked", sessionsRevoked);
+        detail.put("apiTokensRevoked", userDisabled);
         recordAdminAudit("user.update", AuditRiskLevel.MEDIUM, userId, existing.getUserName(),
             detail);
         return result;
     }
 
+    /**
+     * 判断更新用户时是否需要校验当前登录用户密码：仅修改昵称无需校验，
+     * 涉及密码、用户名、组织或状态变更时仍需二次确认。
+     */
+    public boolean requiresReauthForUpdate(String userId, UserBO userBO) {
+        if (Objects.isNull(userBO) || StringUtils.isNotBlank(userBO.getPassword())) {
+            return true;
+        }
+        UserBO existing = getUser(userId);
+        if (Objects.isNull(existing)) {
+            return false;
+        }
+        boolean userNameChanged = StringUtils.isNotBlank(userBO.getUserName())
+            && !Objects.equals(userBO.getUserName(), existing.getUserName());
+        boolean groupChanged = Objects.nonNull(userBO.getGroupId())
+            && !Objects.equals(userBO.getGroupId(), existing.getGroupId());
+        boolean statusChanged = Objects.nonNull(userBO.getStatus())
+            && !Objects.equals(userBO.getStatus(), existing.getStatus());
+        return userNameChanged || groupChanged || statusChanged;
+    }
+
     public Boolean deleteUser(String userId) {
         UserBO existing = getUser(userId);
         tokenService.revokeAllWebSessions(userId);
+        apiTokenRepository.revokeTokensByUserId(userId);
         Boolean result = userRepository.deleteUser(userId);
         passwordPolicyService.clearHistory(userId);
         recordAdminAudit("user.delete", AuditRiskLevel.HIGH, userId,

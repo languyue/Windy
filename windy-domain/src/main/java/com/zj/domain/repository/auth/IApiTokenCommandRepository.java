@@ -38,4 +38,11 @@ public interface IApiTokenCommandRepository extends IApiTokenQueryRepository, Co
    * @return 是否成功
    */
   Boolean updateLastUsedTime(String tokenId, Long lastUsedTime);
+
+  /**
+   * 吊销指定用户全部有效 token，用于禁用或删除账号时的凭证联动失效
+   * @param userId 用户ID
+   * @return 是否有 token 被吊销
+   */
+  Boolean revokeTokensByUserId(String userId);
 }

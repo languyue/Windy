@@ -134,7 +134,7 @@ public class AuditService {
         bo.setTargetName(ClientRequestInfo.truncate(event.getTargetName(), 255));
         bo.setErrorCode(ClientRequestInfo.truncate(event.getErrorCode(), 64));
         bo.setErrorMessage(ClientRequestInfo.truncate(event.getErrorMessage(), 1024));
-        bo.setDetail(ClientRequestInfo.truncate(event.getDetail(), MAX_DETAIL_LENGTH));
+        bo.setDetail(resolveDetail(event));
         bo.setDurationMs(event.getDurationMs());
         bo.setCreateTime(System.currentTimeMillis());
         return bo;
@@ -153,6 +153,35 @@ public class AuditService {
         if (StringUtils.isBlank(event.getActorType())) {
             event.setActorType(StringUtils.isNotBlank(event.getActorId()) ? ACTOR_USER
                 : ACTOR_ANONYMOUS);
+        }
+    }
+
+    /**
+     * API Token 调用产生的审计详情补充 token 标识与名称，便于追溯具体凭证
+     */
+    private String resolveDetail(AuditEvent event) {
+        String detail = event.getDetail();
+        if (!ACTOR_API_TOKEN.equals(event.getActorType())) {
+            return ClientRequestInfo.truncate(detail, MAX_DETAIL_LENGTH);
+        }
+        UserSession session = currentUserSession();
+        if (Objects.isNull(session) || StringUtils.isBlank(session.getTokenId())) {
+            return ClientRequestInfo.truncate(detail, MAX_DETAIL_LENGTH);
+        }
+        try {
+            JsonNode node = StringUtils.isBlank(detail)
+                ? objectMapper.createObjectNode() : objectMapper.readTree(detail);
+            if (!(node instanceof ObjectNode)) {
+                return ClientRequestInfo.truncate(detail, MAX_DETAIL_LENGTH);
+            }
+            ObjectNode objectNode = (ObjectNode) node;
+            objectNode.put("apiTokenId", session.getTokenId());
+            objectNode.put("apiTokenName", session.getTokenName());
+            return ClientRequestInfo.truncate(objectMapper.writeValueAsString(objectNode),
+                MAX_DETAIL_LENGTH);
+        } catch (Exception e) {
+            log.warn("append api token detail failed: {}", e.getMessage());
+            return ClientRequestInfo.truncate(detail, MAX_DETAIL_LENGTH);
         }
     }
 

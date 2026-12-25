@@ -1,6 +1,7 @@
 package com.zj.auth.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,6 +26,7 @@ import com.zj.contract.interaction.auth.UserView;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.auth.GroupBO;
 import com.zj.domain.entity.bo.auth.UserBO;
+import com.zj.domain.repository.auth.IApiTokenCommandRepository;
 import com.zj.domain.repository.auth.IGroupQueryRepository;
 import com.zj.domain.repository.auth.IUserCommandRepository;
 import com.zj.domain.repository.auth.IUserPasswordHistoryRepository;
@@ -55,6 +57,8 @@ public class UserServiceTest {
 
   private LoginAttemptService loginAttemptService;
 
+  private IApiTokenCommandRepository apiTokenRepository;
+
   private UserService userService;
 
   @BeforeEach
@@ -72,9 +76,10 @@ public class UserServiceTest {
         new SecurityProperties());
     auditService = mock(AuditService.class);
     loginAttemptService = mock(LoginAttemptService.class);
+    apiTokenRepository = mock(IApiTokenCommandRepository.class);
     userService = new UserService(identityProviderRegistry, tokenService, passwordEncoder,
         authService, userRepository, uniqueIdService, groupRepository, passwordPolicyService,
-        auditService, loginAttemptService, new SecurityProperties());
+        auditService, loginAttemptService, new SecurityProperties(), apiTokenRepository);
   }
 
   @Test
@@ -208,6 +213,46 @@ public class UserServiceTest {
         () -> userService.unlockAccount("missing"));
 
     assertEquals(ErrorCode.USER_NOT_FIND.getCode(), exception.getCode());
+  }
+
+  @Test
+  void nickNameOnlyUpdateShouldNotRequireReauth() {
+    UserBO existing = user("u1", "windy", "$2a$10$stored", 0);
+    existing.setGroupId("g1");
+    existing.setNickName("old name");
+    when(userRepository.getUserByUserId("u1")).thenReturn(existing);
+
+    UserBO update = new UserBO();
+    update.setNickName("new name");
+    update.setUserName("windy");
+    update.setGroupId("g1");
+    update.setStatus(1);
+
+    assertFalse(userService.requiresReauthForUpdate("u1", update));
+  }
+
+  @Test
+  void passwordOrSensitiveFieldUpdateShouldRequireReauth() {
+    UserBO existing = user("u1", "windy", "$2a$10$stored", 0);
+    existing.setGroupId("g1");
+    when(userRepository.getUserByUserId("u1")).thenReturn(existing);
+
+    UserBO passwordUpdate = new UserBO();
+    passwordUpdate.setNickName("new name");
+    passwordUpdate.setPassword("NewPass@2026");
+    assertTrue(userService.requiresReauthForUpdate("u1", passwordUpdate));
+
+    UserBO statusUpdate = new UserBO();
+    statusUpdate.setStatus(0);
+    assertTrue(userService.requiresReauthForUpdate("u1", statusUpdate));
+
+    UserBO groupUpdate = new UserBO();
+    groupUpdate.setGroupId("g2");
+    assertTrue(userService.requiresReauthForUpdate("u1", groupUpdate));
+
+    UserBO userNameUpdate = new UserBO();
+    userNameUpdate.setUserName("newnewname");
+    assertTrue(userService.requiresReauthForUpdate("u1", userNameUpdate));
   }
 
   private static UserBO user(String userId, String userName, String password, int resetRequired) {

@@ -23,6 +23,15 @@ public class ApiTokenRepositoryImpl extends ServiceImpl<ApiTokenMapper, ApiToken
     }
 
     @Override
+    public List<ApiTokenBO> getAllTokens(String userId) {
+        boolean hasUser = userId != null && !userId.trim().isEmpty();
+        List<ApiToken> apiTokens = list(Wrappers.lambdaQuery(ApiToken.class)
+            .eq(hasUser, ApiToken::getUserId, userId)
+            .orderByDesc(ApiToken::getCreateTime));
+        return OrikaUtil.convertList(apiTokens, ApiTokenBO.class);
+    }
+
+    @Override
     public ApiTokenBO getTokenByTokenId(String tokenId) {
         ApiToken apiToken = getOne(Wrappers.lambdaQuery(ApiToken.class)
             .eq(ApiToken::getTokenId, tokenId));
@@ -60,5 +69,14 @@ public class ApiTokenRepositoryImpl extends ServiceImpl<ApiTokenMapper, ApiToken
         ApiToken apiToken = new ApiToken();
         apiToken.setLastUsedTime(lastUsedTime);
         return update(apiToken, Wrappers.lambdaQuery(ApiToken.class).eq(ApiToken::getTokenId, tokenId));
+    }
+
+    @Override
+    public Boolean revokeTokensByUserId(String userId) {
+        ApiToken apiToken = new ApiToken();
+        apiToken.setStatus(0);
+        return update(apiToken, Wrappers.lambdaQuery(ApiToken.class)
+            .eq(ApiToken::getUserId, userId)
+            .eq(ApiToken::getStatus, 1));
     }
 }

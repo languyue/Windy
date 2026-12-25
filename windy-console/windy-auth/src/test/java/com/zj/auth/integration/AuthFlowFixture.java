@@ -144,7 +144,8 @@ class AuthFlowFixture {
             Collections.singletonList(node.localProvider));
         node.userService = new UserService(registry, node.tokenService, passwordEncoder,
             authService, userRepository, new UniqueIdService(), groupRepository,
-            passwordPolicyService, auditService, node.loginAttemptService, securityProperties);
+            passwordPolicyService, auditService, node.loginAttemptService, securityProperties,
+            apiTokenRepository);
         node.reauthService = new ReauthService(userRepository, passwordPolicyService);
         node.userSessionService = new UserSessionService(node.tokenService, auditService);
         node.passwordResetRequestService = new PasswordResetRequestService(
@@ -644,6 +645,30 @@ class AuthFlowFixture {
                 }
             }
             return result;
+        }
+
+        @Override
+        public List<ApiTokenBO> getAllTokens(String userId) {
+            List<ApiTokenBO> result = new ArrayList<>();
+            for (ApiTokenBO token : store.values()) {
+                if (userId == null || Objects.equals(userId, token.getUserId())) {
+                    result.add(copy(token));
+                }
+            }
+            return result;
+        }
+
+        @Override
+        public Boolean revokeTokensByUserId(String userId) {
+            boolean updated = false;
+            for (ApiTokenBO token : store.values()) {
+                if (Objects.equals(userId, token.getUserId())
+                    && Objects.equals(1, token.getStatus())) {
+                    token.setStatus(0);
+                    updated = true;
+                }
+            }
+            return updated;
         }
 
         @Override

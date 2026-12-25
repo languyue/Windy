@@ -42,6 +42,16 @@ public class UserSession implements UserDetails {
     private List<String> scopeOperates;
 
     /**
+     * API Token 标识，仅 API Token 调用时存在，用于审计追溯具体凭证
+     */
+    private String tokenId;
+
+    /**
+     * API Token 名称，仅 API Token 调用时存在
+     */
+    private String tokenName;
+
+    /**
      * 会话登录方式，用于区分本地密码登录与 SSO 登录
      */
     private LoginType loginType;

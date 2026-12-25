@@ -14,9 +14,11 @@ import com.zj.domain.repository.auth.IUserQueryRepository;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -151,6 +153,90 @@ public class ApiTokenService {
         }
         apiToken.setStatus(STATUS_REVOKED);
         return apiTokenRepository.updateToken(apiToken);
+    }
+
+    /**
+     * 删除当前用户的 token 记录，仅允许操作本人 token；正在使用中的 token 需先吊销再删除。
+     */
+    public Boolean deleteToken(String tokenId) {
+        String userId = getCurrentUserId();
+        ApiTokenBO apiToken = apiTokenRepository.getTokenByTokenId(tokenId);
+        if (Objects.isNull(apiToken)) {
+            throw new ApiException(ErrorCode.API_TOKEN_INVALID);
+        }
+        if (!Objects.equals(apiToken.getUserId(), userId)) {
+            log.info("user try to delete token of others, current={} owner={}", userId,
+                apiToken.getUserId());
+            throw new ApiException(ErrorCode.USER_NOT_HAVE_PERMISSION);
+        }
+        checkTokenRevokedBeforeDelete(apiToken);
+        log.info("api token is deleted, userId={} tokenId={}", userId, tokenId);
+        return apiTokenRepository.deleteToken(tokenId);
+    }
+
+    /**
+     * 管理员查询全员 token 列表，userId 为空时返回全量，不包含明文与摘要。
+     */
+    public List<ApiTokenView> getAllTokens(String userId) {
+        List<ApiTokenBO> tokens = apiTokenRepository.getAllTokens(StringUtils.trimToNull(userId));
+        if (CollectionUtils.isEmpty(tokens)) {
+            return new ArrayList<>();
+        }
+        Map<String, String> userNames = new HashMap<>();
+        return tokens.stream().map(token -> {
+            ApiTokenView view = toView(token);
+            view.setUserId(token.getUserId());
+            view.setUserName(userNames.computeIfAbsent(token.getUserId(),
+                this::resolveUserName));
+            return view;
+        }).collect(Collectors.toList());
+    }
+
+    /**
+     * 管理员吊销任意用户的 token，不受 token 归属限制。
+     */
+    public Boolean revokeTokenAsAdmin(String tokenId) {
+        ApiTokenBO apiToken = apiTokenRepository.getTokenByTokenId(tokenId);
+        if (Objects.isNull(apiToken)) {
+            throw new ApiException(ErrorCode.API_TOKEN_INVALID);
+        }
+        apiToken.setStatus(STATUS_REVOKED);
+        return apiTokenRepository.updateToken(apiToken);
+    }
+
+    /**
+     * 管理员删除任意用户的 token 记录，不受 token 归属限制；正在使用中的 token 需先吊销再删除。
+     */
+    public Boolean deleteTokenAsAdmin(String tokenId) {
+        ApiTokenBO apiToken = apiTokenRepository.getTokenByTokenId(tokenId);
+        if (Objects.isNull(apiToken)) {
+            throw new ApiException(ErrorCode.API_TOKEN_INVALID);
+        }
+        checkTokenRevokedBeforeDelete(apiToken);
+        log.info("api token is deleted by admin, actorId={} tokenId={}",
+            authService.getCurrentUserId(), tokenId);
+        return apiTokenRepository.deleteToken(tokenId);
+    }
+
+    /**
+     * 正在使用中（未吊销）的 token 不允许直接删除，必须先吊销。
+     */
+    private void checkTokenRevokedBeforeDelete(ApiTokenBO apiToken) {
+        if (Objects.equals(STATUS_NORMAL, apiToken.getStatus())) {
+            throw new ApiException(ErrorCode.API_TOKEN_DELETE_REQUIRES_REVOKE);
+        }
+    }
+
+    private String resolveUserName(String userId) {
+        if (StringUtils.isBlank(userId)) {
+            return null;
+        }
+        UserBO user = userQueryRepository.getUserByUserId(userId);
+        if (Objects.isNull(user)) {
+            return null;
+        }
+        return StringUtils.isNotBlank(user.getNickName()) ? user.getNickName()
+            : user.getUserName();
     }
 
     private String getCurrentUserId() {

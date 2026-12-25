@@ -82,6 +82,8 @@ public final class EventDictionary {
     register("auth.logout", "登出成功", "登出失败：{error_msg}");
     register("auth.token.create", "API Token 创建", "API Token 创建失败：{error_msg}");
     register("auth.token.revoke", "API Token 吊销", "API Token 吊销失败：{error_msg}");
+    register("auth.token.delete", "API Token 删除", "API Token 删除失败：{error_msg}");
+    register("auth.token.admin.delete", "管理员删除 API Token", "管理员删除 API Token 失败：{error_msg}");
     register("system.notify.send", "事件通知发送", "事件通知发送失败：{error_msg}");
     register("system.notify.receive", "事件通知接收", "事件通知接收失败：{error_msg}");
     register("system.schedule.trigger", "定时任务执行", "定时任务执行失败：{error_msg}");

@@ -21,6 +21,16 @@ public class ApiTokenView {
   private String tokenName;
 
   /**
+   * 归属用户ID
+   */
+  private String userId;
+
+  /**
+   * 归属用户名称，仅管理员视图填充
+   */
+  private String userName;
+
+  /**
    * 授权范围类型：1 跟随用户全部权限，2 指定资源
    */
   private Integer scopeType;

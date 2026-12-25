@@ -6,10 +6,16 @@ import com.zj.contract.interaction.audit.AuditLogView;
 import com.zj.contract.model.rpc.PageSize;
 import com.zj.domain.entity.bo.auth.AuditLogBO;
 import com.zj.domain.entity.bo.auth.AuditLogQueryBO;
+import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.repository.auth.IAuditLogQueryRepository;
+import com.zj.domain.repository.auth.IUserQueryRepository;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.springframework.stereotype.Service;
 
 /**
@@ -28,10 +34,13 @@ public class AuditQueryService {
 
     private final AuditProperties auditProperties;
 
+    private final IUserQueryRepository userRepository;
+
     public AuditQueryService(IAuditLogQueryRepository auditLogQueryRepository,
-        AuditProperties auditProperties) {
+        AuditProperties auditProperties, IUserQueryRepository userRepository) {
         this.auditLogQueryRepository = auditLogQueryRepository;
         this.auditProperties = auditProperties;
+        this.userRepository = userRepository;
     }
 
     public PageSize<AuditLogView> query(AuditLogQueryRequest request, int page, int size) {
@@ -46,8 +55,10 @@ public class AuditQueryService {
             return viewPage;
         }
         viewPage.setTotal(boPage.getTotal());
-        viewPage.setData(Objects.isNull(boPage.getData()) ? Collections.emptyList()
-            : OrikaUtil.convertList(boPage.getData(), AuditLogView.class));
+        List<AuditLogView> views = Objects.isNull(boPage.getData()) ? Collections.emptyList()
+            : OrikaUtil.convertList(boPage.getData(), AuditLogView.class);
+        fillActorNames(views);
+        viewPage.setData(views);
         return viewPage;
     }
 
@@ -57,7 +68,47 @@ public class AuditQueryService {
         if (Objects.isNull(logs) || logs.isEmpty()) {
             return Collections.emptyList();
         }
-        return OrikaUtil.convertList(logs, AuditLogView.class);
+        List<AuditLogView> views = OrikaUtil.convertList(logs, AuditLogView.class);
+        fillActorNames(views);
+        return views;
+    }
+
+    /**
+     * 操作人落库的是用户ID，展示按昵称优先规则回填展示名，查不到用户时保留原有操作人名称
+     */
+    private void fillActorNames(List<AuditLogView> views) {
+        if (CollectionUtils.isEmpty(views)) {
+            return;
+        }
+        List<String> actorIds = views.stream().map(AuditLogView::getActorId)
+            .filter(StringUtils::isNotBlank).distinct().collect(Collectors.toList());
+        if (actorIds.isEmpty()) {
+            return;
+        }
+        List<UserBO> users = userRepository.getUserByUserList(actorIds);
+        if (CollectionUtils.isEmpty(users)) {
+            return;
+        }
+        Map<String, String> nameMap = users.stream()
+            .filter(user -> StringUtils.isNotBlank(user.getUserId()))
+            .collect(Collectors.toMap(UserBO::getUserId, this::displayName,
+                (oldValue, newValue) -> newValue));
+        views.forEach(view -> {
+            String name = nameMap.get(view.getActorId());
+            if (StringUtils.isNotBlank(name)) {
+                view.setActorName(name);
+            }
+        });
+    }
+
+    private String displayName(UserBO user) {
+        if (StringUtils.isNotBlank(user.getNickName())) {
+            return user.getNickName();
+        }
+        if (StringUtils.isNotBlank(user.getUserName())) {
+            return user.getUserName();
+        }
+        return user.getUserId();
     }
 
     private AuditLogQueryBO toQueryBO(AuditLogQueryRequest request) {

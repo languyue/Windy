@@ -77,7 +77,9 @@ public class UserRest {
     @PutMapping("/users/{userId}")
     @RequiresPermission(PermissionPoint.AUTH_WRITE)
     public ResponseMeta<Boolean> updateUser(@PathVariable("userId") String userId, @RequestBody UserBO userBO) {
-        reauthService.requireReauth();
+        if (userService.requiresReauthForUpdate(userId, userBO)) {
+            reauthService.requireReauth();
+        }
         return new ResponseMeta<>(ErrorCode.SUCCESS, userService.updateUser(userId, userBO));
     }
 
