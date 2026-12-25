@@ -120,6 +120,37 @@ public class FeatureHistoryRepository extends
   }
 
   @Override
+  public boolean deleteByRecordIds(List<String> taskRecordIds) {
+    if (CollectionUtils.isEmpty(taskRecordIds)) {
+      return true;
+    }
+    // 记录不存在时视为已删除（幂等），SQL 异常会向上抛出触发事务回滚
+    for (int i = 0; i < taskRecordIds.size(); i += DELETE_BATCH_SIZE) {
+      List<String> batchRecordIds = taskRecordIds.subList(i,
+          Math.min(i + DELETE_BATCH_SIZE, taskRecordIds.size()));
+      List<FeatureHistory> histories = list(Wrappers.lambdaQuery(FeatureHistory.class)
+          .in(FeatureHistory::getRecordId, batchRecordIds));
+      if (CollectionUtils.isEmpty(histories)) {
+        continue;
+      }
+      List<String> historyIds = histories.stream().map(FeatureHistory::getHistoryId)
+          .collect(Collectors.toList());
+      for (int j = 0; j < historyIds.size(); j += DELETE_BATCH_SIZE) {
+        List<String> batchHistoryIds = historyIds.subList(j,
+            Math.min(j + DELETE_BATCH_SIZE, historyIds.size()));
+        boolean recordDeleted = executeRecordRepository.batchDeleteByHistoryId(batchHistoryIds);
+        log.info("delete execute record batch size={} recordDeleted={}", batchHistoryIds.size(),
+            recordDeleted);
+      }
+      boolean historyDeleted = remove(Wrappers.lambdaQuery(FeatureHistory.class)
+          .in(FeatureHistory::getRecordId, batchRecordIds));
+      log.info("delete feature history by task records size={} historyDeleted={}",
+          batchRecordIds.size(), historyDeleted);
+    }
+    return true;
+  }
+
+  @Override
   public boolean deleteByFeatureIds(List<String> featureIds) {
     if (CollectionUtils.isEmpty(featureIds)) {
       return true;

@@ -28,6 +28,13 @@ public interface ITaskRecordQueryRepository {
   TaskRecordBO getTaskRecord(String recordId);
 
   /**
+  * 根据记录ID列表批量获取任务记录
+  * @param recordIds 记录ID列表
+  * @return 任务记录列表
+  */
+  List<TaskRecordBO> getTaskRecordsByIds(List<String> recordIds);
+
+  /**
   * 获取任务记录列表
   * @param taskId 任务ID
   * @return 任务记录列表

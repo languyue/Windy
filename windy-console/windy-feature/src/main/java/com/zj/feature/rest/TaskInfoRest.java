@@ -85,7 +85,7 @@ public class TaskInfoRest {
   @PostMapping("/task/{taskId}")
   @RequiresPermission(PermissionPoint.FEATURE_EXECUTE)
   @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
-  public ResponseMeta<Boolean> startTask(@PathVariable("taskId") String taskId) {
+  public ResponseMeta<String> startTask(@PathVariable("taskId") String taskId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, taskInfoService.startTask(taskId));
   }
 

@@ -50,6 +50,11 @@ public interface IMasterCommand {
     boolean deleteTaskRecord(String recordId);
 
     /**
+     * 批量删除用例任务记录，并级联清理关联的用例执行历史及组件执行日志
+     */
+    boolean deleteTaskRecords(List<String> recordIds);
+
+    /**
      * 删除用例执行历史
      */
     boolean deleteFeatureHistory(String historyId);

@@ -8,6 +8,8 @@ import com.zj.contract.model.rpc.command.PrNodeSyncCommand;
 import com.zj.contract.model.rpc.command.TaskRecordCommand;
 import com.zj.contract.support.enums.LogType;
 import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.support.json.ContractJson;
 import com.zj.domain.entity.bo.log.DispatchLogBO;
 import com.zj.domain.entity.bo.pipeline.ApprovalRequestBO;
@@ -213,9 +215,47 @@ public class MasterCommandService {
 
   @Transactional
   public boolean deleteTaskRecord(String recordId) {
+    if (isTaskRecordRunning(taskRecordRepository.getTaskRecord(recordId))) {
+      throw new ApiException(ErrorCode.TASK_RECORD_IS_RUNNING);
+    }
     boolean deleteFeatureHistory = featureHistoryRepository.deleteByRecordId(recordId);
     log.info("delete feature history by task record={} result={}", recordId, deleteFeatureHistory);
     return taskRecordRepository.deleteTaskRecord(recordId);
+  }
+
+  /**
+   * 批量删除任务执行记录：先按 recordId 级联清理用例执行历史与组件执行日志，再删任务记录，
+   * 同一事务内完成，避免留下孤儿历史与日志
+   */
+  @Transactional
+  public boolean deleteTaskRecords(List<String> recordIds) {
+    if (CollectionUtils.isEmpty(recordIds)) {
+      return true;
+    }
+    List<String> targetRecordIds = recordIds.stream()
+        .filter(Objects::nonNull)
+        .map(String::trim)
+        .filter(recordId -> !recordId.isEmpty())
+        .distinct()
+        .collect(Collectors.toList());
+    if (CollectionUtils.isEmpty(targetRecordIds)) {
+      return true;
+    }
+    List<TaskRecordBO> taskRecords = taskRecordRepository.getTaskRecordsByIds(targetRecordIds);
+    if (CollectionUtils.isNotEmpty(taskRecords)
+        && taskRecords.stream().anyMatch(this::isTaskRecordRunning)) {
+      throw new ApiException(ErrorCode.TASK_RECORD_IS_RUNNING);
+    }
+    boolean deleteFeatureHistory = featureHistoryRepository.deleteByRecordIds(targetRecordIds);
+    boolean deleteTaskRecord = taskRecordRepository.batchDeleteTaskRecords(targetRecordIds);
+    log.info("batch delete task records size={} featureHistory={} taskRecord={}",
+        targetRecordIds.size(), deleteFeatureHistory, deleteTaskRecord);
+    return deleteFeatureHistory && deleteTaskRecord;
+  }
+
+  private boolean isTaskRecordRunning(TaskRecordBO taskRecord) {
+    return Objects.nonNull(taskRecord)
+        && Objects.equals(ProcessStatus.RUNNING.getType(), taskRecord.getStatus());
   }
 
   public boolean deleteFeatureHistory(String historyId) {

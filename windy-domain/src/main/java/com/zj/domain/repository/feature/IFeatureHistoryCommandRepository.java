@@ -40,6 +40,13 @@ public interface IFeatureHistoryCommandRepository extends IFeatureHistoryQueryRe
   boolean deleteByRecordId(String taskRecordId);
 
   /**
+  * 按任务记录ID批量删除用例历史记录及其执行明细（任务记录删除时级联清理）
+  * @param taskRecordIds 任务记录ID列表
+  * @return 是否成功
+  */
+  boolean deleteByRecordIds(List<String> taskRecordIds);
+
+  /**
   * 按用例ID批量删除用例执行历史及其执行明细
   * @param featureIds 用例ID列表
   * @return 是否成功

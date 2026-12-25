@@ -66,6 +66,11 @@ public class MasterCommandRest {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteTaskRecord(recordId));
   }
 
+  @PostMapping("/task-records")
+  public ResponseMeta<Boolean> deleteTaskRecords(@RequestBody List<String> recordIds) {
+    return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteTaskRecords(recordIds));
+  }
+
   @DeleteMapping("/feature-history/{historyId}")
   public ResponseMeta<Boolean> deleteFeatureHistory(@PathVariable("historyId") String historyId) {
     return new ResponseMeta<>(ErrorCode.SUCCESS, masterCommandService.deleteFeatureHistory(historyId));

@@ -44,4 +44,11 @@ public interface ITaskRecordCommandRepository extends ITaskRecordQueryRepository
   */
   boolean deleteTaskRecord(String recordId);
 
+  /**
+  * 批量删除任务记录（记录不存在时视为已删除，幂等）
+  * @param recordIds 记录ID列表
+  * @return 是否成功
+  */
+  boolean batchDeleteTaskRecords(List<String> recordIds);
+
 }

@@ -117,6 +117,7 @@ public enum ErrorCode {
   COPY_CASE_FAILED(500, "Feature.000013", "复制用例失败"),
   CASE_EXIST_FEATURE(500, "Feature.000014", "测试集下存在用例不允许删除"),
   DELETE_FEATURE_FAILED(500, "Feature.000015", "删除用例历史数据失败，请稍后重试"),
+  TASK_RECORD_IS_RUNNING(400, "Feature.000016", "运行中的任务记录不可删除，请等待执行完成后重试"),
   /*==================需求缺陷管理======================*/
   BUG_NOT_EXIST(400, "Bug.000001", "缺陷不存在"),
   BUG_HAS_BIND_BRANCH(400, "Bug.000002", "缺陷已经关联了分支无法删除"),

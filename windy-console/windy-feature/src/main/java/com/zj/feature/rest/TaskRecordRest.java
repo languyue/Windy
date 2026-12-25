@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -82,6 +83,17 @@ public class TaskRecordRest {
     @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH, targetId = "#p0")
     public ResponseMeta<Boolean> deleteTaskRecord(@PathVariable("recordId") String recordId) {
         return new ResponseMeta<>(ErrorCode.SUCCESS, taskRecordService.deleteTaskRecord(recordId));
+    }
+
+    /**
+     * 批量删除任务历史记录（task_record），级联清理关联的 feature_history 与 execute_record
+     */
+    @DeleteMapping("/task/records")
+    @RequiresPermission(PermissionPoint.FEATURE_WRITE)
+    @AuditOperation(category = AuditCategory.FEATURE, riskLevel = AuditRiskLevel.HIGH)
+    public ResponseMeta<Boolean> batchDeleteTaskRecords(@RequestBody List<String> recordIds) {
+        return new ResponseMeta<>(ErrorCode.SUCCESS,
+                taskRecordService.batchDeleteTaskRecords(recordIds));
     }
 
     @PutMapping("/task/stop/{recordId}")

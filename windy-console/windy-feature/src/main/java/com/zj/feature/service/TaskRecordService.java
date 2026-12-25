@@ -4,6 +4,9 @@ import com.zj.contract.interaction.auth.IAuthService;
 import com.zj.contract.rpc.IMasterCommand;
 import com.zj.contract.model.rpc.PageSize;
 import com.zj.common.enums.FeatureStatus;
+import com.zj.contract.support.enums.ProcessStatus;
+import com.zj.contract.support.exception.ApiException;
+import com.zj.contract.support.exception.ErrorCode;
 import com.zj.domain.entity.bo.feature.FeatureHistoryBO;
 import com.zj.domain.entity.bo.feature.FeatureInfoBO;
 import com.zj.domain.entity.bo.feature.TaskRecordBO;
@@ -53,7 +56,40 @@ public class TaskRecordService {
         if (Objects.isNull(taskRecord)) {
             return true;
         }
+        if (isRunning(taskRecord)) {
+            throw new ApiException(ErrorCode.TASK_RECORD_IS_RUNNING);
+        }
         return masterCommand.deleteTaskRecord(recordId);
+    }
+
+    /**
+     * 批量删除任务执行记录：task_record、feature_history、execute_record 的写权都在 master，
+     * 这里只下发命令，由 master 在同一事务里级联删除关联用例历史与组件执行日志
+     */
+    public boolean batchDeleteTaskRecords(List<String> recordIds) {
+        if (CollectionUtils.isEmpty(recordIds)) {
+            return true;
+        }
+        List<String> targetRecordIds = recordIds.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(recordId -> !recordId.isEmpty())
+                .distinct()
+                .collect(Collectors.toList());
+        if (targetRecordIds.isEmpty()) {
+            return true;
+        }
+        List<TaskRecordBO> taskRecords = taskRecordRepository.getTaskRecordsByIds(targetRecordIds);
+        if (CollectionUtils.isNotEmpty(taskRecords)
+                && taskRecords.stream().anyMatch(this::isRunning)) {
+            throw new ApiException(ErrorCode.TASK_RECORD_IS_RUNNING);
+        }
+        return masterCommand.deleteTaskRecords(targetRecordIds);
+    }
+
+    private boolean isRunning(TaskRecordBO taskRecord) {
+        return Objects.nonNull(taskRecord)
+                && Objects.equals(ProcessStatus.RUNNING.getType(), taskRecord.getStatus());
     }
 
     public List<FeatureHistoryBO> getTaskFeatureHistories(String recordId) {

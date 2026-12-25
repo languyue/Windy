@@ -33,6 +33,7 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
     private static final String RETRY_PIPELINE_HISTORY = "http://WindyMaster/v1/devops/master/command/history/%s/retry";
     private static final String DELETE_NODE_RECORDS = "http://WindyMaster/v1/devops/master/command/node-record";
     private static final String DELETE_TASK_RECORD = "http://WindyMaster/v1/devops/master/command/task-record/%s";
+    private static final String DELETE_TASK_RECORDS = "http://WindyMaster/v1/devops/master/command/task-records";
     private static final String DELETE_FEATURE_HISTORY = "http://WindyMaster/v1/devops/master/command/feature-history/%s";
     private static final String DELETE_FEATURE_HISTORIES = "http://WindyMaster/v1/devops/master/command/feature-histories";
     private static final String DELETE_FEATURE_HISTORIES_BY_FEATURES = "http://WindyMaster/v1/devops/master/command/feature-histories/features";
@@ -86,6 +87,11 @@ public class EurekaMasterCommandAdapter extends BaseEurekaAdapter implements IMa
     @Override
     public boolean deleteTaskRecord(String recordId) {
         return deleteBoolean(String.format(DELETE_TASK_RECORD, recordId));
+    }
+
+    @Override
+    public boolean deleteTaskRecords(List<String> recordIds) {
+        return postBoolean(DELETE_TASK_RECORDS, recordIds);
     }
 
     @Override
