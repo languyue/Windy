@@ -67,6 +67,7 @@ cd windy-1.1.2
 | 4 | MAVEN_PATH | client 流水线使用的 Maven 目录，默认 `/opt/windy-client/maven`，创建失败时回退到执行目录 |
 | 5 | EUREKA_ZONE | 默认 `http://localhost:9888/eureka` |
 | 6 | TOKEN_SECRET | 登录令牌密钥，见下方说明 |
+| 7 | WINDY_SECRET_KEY | 敏感配置加密密钥（console 与 master 共用），见下方说明 |
 
 启动后默认端口：console `9768`、master `9888`、client `8070`。
 
@@ -83,9 +84,10 @@ http://localhost:9768
 
 ### 4 认证与安全（可选）
 
-- **登录凭证**：浏览器会话使用内置 JWT（`typ=WEB`，带过期时间与服务端会话校验），重新登录或修改密码后旧凭证立即失效；签名密钥优先读取环境变量 `TOKEN_SECRET`，未配置时自动生成并持久化到 `~/.windy/token.secret`。升级后旧版本签发的 token 会全部失效，所有用户需重新登录一次。
-- **单点登录**：在 `application.yaml` 的 `windy.sso.providers` 下配置 OIDC / CAS / LDAP 提供商后，登录页会自动展示对应入口；支持已绑定账号直接登录，以及按用户名自动绑定或自动开户。
+- **登录凭证**：浏览器会话使用内置 JWT（`typ=WEB`，带过期时间与服务端会话校验），重新登录或修改密码后旧凭证立即失效；签名密钥 `TOKEN_SECRET` 优先读取环境变量或启动参数（也可用 `TOKEN_SECRET_FILE` 指定密钥文件），未配置时非生产环境自动生成并持久化到 `~/.windy/token.secret`，`prod` profile 下强制外部注入且长度不少于 32 个字符，否则拒绝启动，启动日志打印密钥指纹。升级后旧版本签发的 token 会全部失效，所有用户需重新登录一次。
+- **单点登录**：在 `application.yaml` 的 `windy.sso.providers` 下配置 CAS 提供商后，登录页会自动展示对应入口；支持已绑定账号直接登录，以及按用户名自动绑定或自动开户。
 - **API Token**：登录后可在「用户详情 → API Token」中创建供脚本或第三方系统调用的凭证（`wdy_` 开头，明文只在创建时展示一次，库内仅保存 SHA-256 摘要）。授权范围可选“跟随我的权限”或“指定资源”，并可随时吊销，吊销后立即失效。
+- **敏感配置加密**：环境变量、访问令牌等敏感配置使用 AES-GCM 加密后落库，console 与 master 必须使用同一份密钥 `WINDY_SECRET_KEY`（可通过环境变量或第 7 个启动参数注入，也可用 `WINDY_SECRET_KEY_FILE` 指定密钥文件）；未配置时非生产环境自动生成并持久化到 `~/.windy/secret.key`，`prod` profile 下强制外部注入且长度不少于 32 个字符，否则拒绝启动。启动日志会打印密钥指纹（SHA-256 前 8 位），可用于核对各节点密钥是否一致，日志不输出密钥明文。
 
 ## 已支持功能
 - 服务管理：
@@ -103,7 +105,7 @@ http://localhost:9768
   - 支持服务级别用例以及e2e(端到端)的测试方式
   - 支持统一套测试用例覆盖不同的环境
 - 需求缺陷管理：支持创建需求、缺陷以及迭代。
-- 认证与权限：本地账号密码（BCrypt）、SSO（OIDC/CAS/LDAP）、用户级 API Token（scope 控制）与基于 RBAC 资源的统一鉴权。
+- 认证与权限：本地账号密码（BCrypt）、SSO（CAS）、用户级 API Token（scope 控制）与基于 RBAC 资源的统一鉴权。
 - 支持SSH和Kubernetes部署
 - 研发工具插件开发：提供研发工具(Idea、Vscode)的插件，面向开发者更友好。
 - 指标体系：支持查看需求、缺陷、研发整体健康度指标分析
