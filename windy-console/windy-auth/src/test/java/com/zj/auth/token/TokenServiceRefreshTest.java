@@ -70,7 +70,7 @@ public class TokenServiceRefreshTest {
         .getPayload(Constants.TOKEN_IAT_KEY)).longValue();
     long exp = ((Number) JWTUtil.parseToken(result.getToken())
         .getPayload(Constants.TOKEN_EXP_KEY)).longValue();
-    assertEquals(1800, exp - iat, "accessExpire 默认取 30 分钟与会话有效期的较小值");
+    assertEquals(3600, exp - iat, "accessExpire 默认取 1 小时与会话有效期的较小值");
   }
 
   @Test

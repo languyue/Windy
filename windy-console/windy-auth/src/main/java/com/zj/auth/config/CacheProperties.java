@@ -15,7 +15,7 @@ public class CacheProperties {
 
     private static final int DEFAULT_EXPIRE_SECONDS = 604800;
 
-    private static final int DEFAULT_ACCESS_EXPIRE_SECONDS = 1800;
+    private static final int DEFAULT_ACCESS_EXPIRE_SECONDS = 3600;
 
     private static final int DEFAULT_IDLE_SECONDS = 259200;
 
@@ -25,7 +25,7 @@ public class CacheProperties {
     private Integer expire;
 
     /**
-     * 访问令牌（JWT）有效期（秒），默认 30 分钟，小于等于 0 表示与登录会话等长
+     * 访问令牌（JWT）有效期（秒），默认 1 小时，小于等于 0 表示与登录会话等长
      */
     private Integer accessExpire;
 
@@ -63,7 +63,7 @@ public class CacheProperties {
     }
 
     /**
-     * 访问令牌有效期（秒），未配置时取 30 分钟与会话有效期的较小值；配置小于等于 0 时跟随会话有效期
+     * 访问令牌有效期（秒），未配置时取 1 小时与会话有效期的较小值；配置小于等于 0 时跟随会话有效期
      */
     public int getAccessExpireSeconds() {
         int sessionSeconds = getExpireSeconds();

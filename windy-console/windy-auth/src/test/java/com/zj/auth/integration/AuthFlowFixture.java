@@ -112,7 +112,7 @@ class AuthFlowFixture {
 
     AuthFlowFixture() throws Exception {
         cacheProperties.setExpire(604800);
-        cacheProperties.setAccessExpire(1800);
+        cacheProperties.setAccessExpire(3600);
         cacheProperties.setIdle(259200);
 
         secretProvider = new SecretProvider();
