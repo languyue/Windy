@@ -19,12 +19,11 @@ import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageSnapshot;
 import com.zj.domain.entity.bo.pipeline.PipelineStageStatus;
-import com.zj.domain.entity.bo.auth.UserBO;
-import com.zj.domain.repository.auth.IUserQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineStageQueryRepository;
+import com.zj.service.service.UserDisplayNameService;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -49,7 +48,7 @@ public class PipelineHistoryServiceTest {
   private IPipelineHistoryQueryRepository historyRepository;
   private IPipelineStageQueryRepository stageRepository;
   private IPipelineNodeQueryRepository nodeRepository;
-  private IUserQueryRepository userRepository;
+  private UserDisplayNameService userDisplayNameService;
   private PipelineHistoryService historyService;
 
   @BeforeEach
@@ -60,9 +59,10 @@ public class PipelineHistoryServiceTest {
     stageRepository = mock(IPipelineStageQueryRepository.class);
     nodeRepository = mock(IPipelineNodeQueryRepository.class);
     IMasterCommand masterCommand = mock(IMasterCommand.class);
-    userRepository = mock(IUserQueryRepository.class);
+    userDisplayNameService = mock(UserDisplayNameService.class);
     historyService = new PipelineHistoryService(recordService, pipelineRepository,
-        historyRepository, stageRepository, nodeRepository, masterCommand, userRepository);
+        historyRepository, stageRepository, nodeRepository, masterCommand,
+        userDisplayNameService);
   }
 
   @Test
@@ -95,15 +95,11 @@ public class PipelineHistoryServiceTest {
     PipelineHistoryBO history = snapshotHistory();
     history.setExecutor("u-1");
     history.setStageSnapshots(snapshot());
-    UserBO user = new UserBO();
-    user.setUserId("u-1");
-    user.setUserName("zhangsan");
-    user.setNickName("张三");
     when(pipelineRepository.getPipeline(PIPELINE_ID)).thenReturn(new PipelineBO());
     when(historyRepository.listPipelineHistories(PIPELINE_ID, null, null, null, null, 1, 10))
         .thenReturn(new PageSize<>(Collections.singletonList(history)));
-    when(userRepository.getUserByUserList(Collections.singletonList("u-1")))
-        .thenReturn(Collections.singletonList(user));
+    when(userDisplayNameService.getDisplayNames(Collections.singletonList("u-1")))
+        .thenReturn(Collections.singletonMap("u-1", "张三"));
     when(recordService.getRecordSummariesByHistories(Collections.singletonList(HISTORY_ID)))
         .thenReturn(Collections.emptyList());
 

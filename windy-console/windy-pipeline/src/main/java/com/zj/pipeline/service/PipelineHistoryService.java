@@ -6,7 +6,6 @@ import com.zj.contract.support.exception.ApiException;
 import com.zj.contract.support.enums.ProcessStatus;
 import com.zj.contract.support.exception.ErrorCode;
 import com.zj.contract.model.rpc.PageSize;
-import com.zj.domain.entity.bo.auth.UserBO;
 import com.zj.domain.entity.bo.pipeline.NodeRecordBO;
 import com.zj.domain.entity.bo.pipeline.NodeStatus;
 import com.zj.domain.entity.bo.pipeline.PipelineBO;
@@ -16,11 +15,11 @@ import com.zj.domain.entity.bo.pipeline.PipelineNodeBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageBO;
 import com.zj.domain.entity.bo.pipeline.PipelineStageSnapshot;
 import com.zj.domain.entity.bo.pipeline.PipelineStageStatus;
-import com.zj.domain.repository.auth.IUserQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineHistoryQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineNodeQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineQueryRepository;
 import com.zj.domain.repository.pipeline.IPipelineStageQueryRepository;
+import com.zj.service.service.UserDisplayNameService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
@@ -48,7 +47,7 @@ public class PipelineHistoryService {
   private final IPipelineStageQueryRepository pipelineStageRepository;
   private final IPipelineNodeQueryRepository pipelineNodeRepository;
   private final IMasterCommand masterCommand;
-  private final IUserQueryRepository userRepository;
+  private final UserDisplayNameService userDisplayNameService;
 
   public PipelineHistoryService(NodeRecordService recordService,
                                 IPipelineQueryRepository pipelineRepository,
@@ -56,14 +55,14 @@ public class PipelineHistoryService {
                                 IPipelineStageQueryRepository pipelineStageRepository,
                                 IPipelineNodeQueryRepository pipelineNodeRepository,
                                 IMasterCommand masterCommand,
-                                IUserQueryRepository userRepository) {
+                                UserDisplayNameService userDisplayNameService) {
     this.recordService = recordService;
     this.pipelineRepository = pipelineRepository;
     this.pipelineHistoryRepository = pipelineHistoryRepository;
     this.pipelineStageRepository = pipelineStageRepository;
     this.pipelineNodeRepository = pipelineNodeRepository;
     this.masterCommand = masterCommand;
-    this.userRepository = userRepository;
+    this.userDisplayNameService = userDisplayNameService;
   }
 
   public PipelineHistoryBO getPipelineHistory(String historyId) {
@@ -169,25 +168,12 @@ public class PipelineHistoryService {
     if (executorIds.isEmpty()) {
       return;
     }
-    Map<String, String> nameMap = userRepository.getUserByUserList(executorIds).stream()
-        .filter(user -> StringUtils.isNotBlank(user.getUserId()))
-        .collect(Collectors.toMap(UserBO::getUserId, this::displayName,
-            (oldValue, newValue) -> newValue));
+    Map<String, String> nameMap = userDisplayNameService.getDisplayNames(executorIds);
     histories.forEach(history -> {
       if (StringUtils.isNotBlank(history.getExecutor())) {
         history.setExecutorName(nameMap.getOrDefault(history.getExecutor(), history.getExecutor()));
       }
     });
-  }
-
-  private String displayName(UserBO user) {
-    if (StringUtils.isNotBlank(user.getNickName())) {
-      return user.getNickName();
-    }
-    if (StringUtils.isNotBlank(user.getUserName())) {
-      return user.getUserName();
-    }
-    return user.getUserId();
   }
 
   /**
