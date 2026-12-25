@@ -92,6 +92,11 @@ public class TaskDispatch implements IDispatchExecutor {
         TaskRecordBO taskRecordBO = buildTaskRecord(taskDetail, task.firstTriggerId(), task.getUser());
         boolean saveTask = taskRecordRepository.save(taskRecordBO);
         log.info("save task record result = {}", saveTask);
+        if (!saveTask) {
+            log.info("save task record failed taskId={} recordId={}", taskId,
+                    taskRecordBO.getRecordId());
+            return FeatureDispatchResult.rejected("任务记录创建失败");
+        }
 
         boolean updateLog = dispatchLogRepository.updateLogSourceRecord(logId, taskRecordBO.getRecordId());
         log.info("update log result = {}", updateLog);
