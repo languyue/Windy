@@ -3,6 +3,7 @@ package com.zj.pipeline.git;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Maps;
 import com.zj.common.enums.GitType;
+import com.zj.contract.interaction.git.CommitMessage;
 import com.zj.contract.interaction.git.GitAccessInfo;
 import com.zj.contract.interaction.git.GitPullRequest;
 import com.zj.contract.interaction.git.GitPullRequestCreate;
@@ -81,6 +82,32 @@ public class GithubGitRepositoryHandler implements IGitRepositoryHandler {
         return Optional.ofNullable(githubBranchVos).map(branch ->
                         branch.stream().map(GithubBranchVo::getName).collect(Collectors.toList()))
                 .orElseGet(ArrayList::new);
+    }
+
+    @Override
+    public List<CommitMessage> getBranchCommits(String branch, GitAccessInfo accessInfo) {
+        if (StringUtils.isBlank(branch)) {
+            return Collections.emptyList();
+        }
+        String url = repoUrl(accessInfo) + "/commits?sha=" + encodeQuery(branch) + "&per_page=20";
+        String result = gitRequestProxy.get(url, exchangeHeaders(accessInfo));
+        List<CommitMessage> commits = new ArrayList<>();
+        for (JsonNode node : readArrayNodes(result)) {
+            String sha = text(node, "sha");
+            JsonNode commitNode = node.path("commit");
+            CommitMessage commit = new CommitMessage();
+            commit.setCommitId(sha);
+            commit.setShortId(sha != null && sha.length() > 7 ? sha.substring(0, 7) : sha);
+            commit.setMessage(text(commitNode, "message"));
+            String authorName = text(commitNode.path("author"), "name");
+            if (StringUtils.isBlank(authorName)) {
+                authorName = text(node.path("author"), "login");
+            }
+            commit.setCommitUser(authorName);
+            commit.setCommitTime(parseTime(text(commitNode.path("author"), "date")));
+            commits.add(commit);
+        }
+        return commits;
     }
 
     private static HashMap<String, String> exchangeHeaders(GitAccessInfo accessInfo) {

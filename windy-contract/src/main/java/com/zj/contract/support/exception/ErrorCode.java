@@ -103,6 +103,7 @@ public enum ErrorCode {
   SERVICE_GENERATE_PARAM_INVALID(400, "Service.000019", "[%s]接口参数配置不合法，参数名与类型不能为空且需为合法的Java标识符"),
   SERVICE_GENERATE_METHOD_INVALID(400, "Service.000020", "[%s]接口请求方法不合法"),
   SERVICE_API_IMPORT_FORMAT_INVALID(400, "Service.000021", "导入文件解析失败：%s"),
+  SYSTEM_GIT_NOT_CONFIGURED(400, "Service.000022", "系统未配置Git信息，请前往系统配置中完善Git配置"),
   /*==================用例服务==================*/
   COMPARE_ERROR(403, "Feature.000002", "feature compare error"),
   EXECUTE_POINT_NOT_FIND(404, "Feature.000003", "can not find execute point"),

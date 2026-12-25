@@ -867,6 +867,10 @@ public class PrService implements IGitPrEventHandler {
       gitPr = ctx.handler.getPullRequest(pr.getPrNumber(), ctx.accessInfo);
     } catch (Exception e) {
       log.error("sync pr failed prId={}", prId, e);
+      if (e instanceof ApiException && Objects.equals(((ApiException) e).getCode(),
+          ErrorCode.SYSTEM_GIT_NOT_CONFIGURED.getCode())) {
+        throw (ApiException) e;
+      }
       throw new ApiException(ErrorCode.PR_SYNC_FAILED);
     }
     if (Objects.isNull(gitPr)) {
