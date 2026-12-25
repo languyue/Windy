@@ -97,6 +97,9 @@ windy:
     # 是否强制要求通过环境变量 TOKEN_SECRET 注入签名密钥（prod profile 下自动强制）
     require-external-secret: false
     # 密钥不再明文保存，通过环境变量 TOKEN_SECRET 注入；未配置时启动自动生成到 ~/.windy/token.secret
+  secret:
+    # 是否强制要求通过环境变量 WINDY_SECRET_KEY 或 WINDY_SECRET_KEY_FILE 注入敏感配置加密密钥（prod profile 下自动强制）
+    require-external-key: false
   cache:
     # auto：检测到 Redis 配置且连通时自动使用 Redis，否则使用内存；memory：强制内存；redis：强制 Redis（不可用时启动失败）
     type: auto

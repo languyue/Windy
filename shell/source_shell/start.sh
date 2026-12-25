@@ -7,6 +7,8 @@ DB_PASSWORD=${3:-}
 MAVEN_PATH_ARG=${4:-}
 EUREKA_ZONE=${5:-'http://localhost:9888/eureka'}  # 默认 Eureka 地址
 TOKEN_SECRET=${6:-$TOKEN_SECRET}  # 可选,第6个参数或同名环境变量,未提供则自动生成密钥
+WINDY_SECRET_KEY=${7:-$WINDY_SECRET_KEY}  # 可选,第7个参数或同名环境变量,敏感配置加密密钥(console与master共用)
+WINDY_SECRET_KEY_FILE=${WINDY_SECRET_KEY_FILE:-}  # 可选,密钥文件路径,与 WINDY_SECRET_KEY 二选一
 SCRIPT_DIR=$(cd -P "$(dirname "$0")" && pwd)
 
 # 环境信息先收集、启动前统一打印，避免提示分散夹在启动日志里
@@ -120,6 +122,18 @@ print_environment_summary() {
   echo "=========================================="
   echo "数据库 : $DB_SUMMARY"
   [ -n "$DB_HINT" ] && echo "提示   : $DB_HINT"
+  if [ -n "$TOKEN_SECRET" ]; then
+    echo "登录密钥 : 已通过参数或环境变量注入"
+  else
+    echo "登录密钥 : 未配置, 非 prod 环境将自动生成到 ~/.windy/token.secret"
+  fi
+  if [ -n "$WINDY_SECRET_KEY" ]; then
+    echo "加密密钥 : 已通过参数或环境变量注入"
+  elif [ -n "$WINDY_SECRET_KEY_FILE" ]; then
+    echo "加密密钥 : 从密钥文件加载 ($WINDY_SECRET_KEY_FILE)"
+  else
+    echo "加密密钥 : 未配置, 非 prod 环境将自动生成到 ~/.windy/secret.key"
+  fi
   if [ -n "$MAVEN_SOURCE" ]; then
     echo "Maven  : $MAVEN_PATH"
     echo "来源   : $MAVEN_SOURCE${MAVEN_VERSION:+, 版本 $MAVEN_VERSION}"
@@ -130,6 +144,10 @@ print_environment_summary() {
   [ -n "$MAVEN_HINT" ] && echo "提示   : $MAVEN_HINT"
   echo "------------------------------------------"
 }
+
+# 通过环境变量传给 console/master 子进程, 避免密钥出现在启动参数里(ps 可见)
+[ -n "$WINDY_SECRET_KEY" ] && export WINDY_SECRET_KEY
+[ -n "$WINDY_SECRET_KEY_FILE" ] && export WINDY_SECRET_KEY_FILE
 
 print_environment_summary
 
@@ -286,7 +304,7 @@ echo ""
 stop_existing_process_by_port 9888
 echo "[1/3] 启动 windy-master ..."
 MASTER_START_AT=$(date +%s)
-sh ./master/start-master.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE"
+sh ./master/start-master.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE" "$WINDY_SECRET_KEY"
 
 wait_until_ready "Eureka 注册中心" probe_eureka_ready
 MASTER_WAIT_SECONDS=$(elapsed_seconds "$MASTER_START_AT")
@@ -297,7 +315,7 @@ echo ""
 stop_existing_process_by_port 9768
 echo "[2/3] 启动 windy-console ..."
 CONSOLE_START_AT=$(date +%s)
-sh ./console/start-console.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE" "$TOKEN_SECRET"
+sh ./console/start-console.sh "$DB_HOST" "$DB_USERNAME" "$DB_PASSWORD" "$EUREKA_ZONE" "$TOKEN_SECRET" "$WINDY_SECRET_KEY"
 
 echo ""
 stop_existing_process_by_port 8070

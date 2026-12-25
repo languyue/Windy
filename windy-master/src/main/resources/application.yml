@@ -48,6 +48,9 @@ mybatis-plus:
     banner: false
 
 windy:
+  secret:
+    # 是否强制要求通过环境变量 WINDY_SECRET_KEY 或 WINDY_SECRET_KEY_FILE 注入敏感配置加密密钥（prod profile 下自动强制）
+    require-external-key: false
   digest:
     enabled: true
     app: windy-master

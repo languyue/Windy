@@ -6,7 +6,17 @@ DB_PASSWORD=${3:-}
 EUREKA_ZONE=$4
 # 可选，未传入时由 windy-console 自动生成并持久化到 ~/.windy/token.secret
 TOKEN_SECRET=$5
+# 可选，敏感配置加密密钥，console 与 master 必须一致；也可用环境变量 WINDY_SECRET_KEY_FILE 指定密钥文件
+WINDY_SECRET_KEY=${6:-$WINDY_SECRET_KEY}
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+# 密钥通过环境变量传递给 JVM，避免出现在 java -D 启动参数中（ps 可见）
+if [ -n "$WINDY_SECRET_KEY" ]; then
+  export WINDY_SECRET_KEY
+fi
+if [ -n "$WINDY_SECRET_KEY_FILE" ]; then
+  export WINDY_SECRET_KEY_FILE
+fi
 
 find_jar_file() {
   local DIR=$1

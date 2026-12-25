@@ -83,6 +83,17 @@ public class SecretProviderTest {
   }
 
   @Test
+  void enforcedModeShouldLoadSecretFromSecretFile() throws Exception {
+    Path secretFile = tempDir.resolve("token.secret");
+    Files.write(secretFile, VALID_SECRET.getBytes(StandardCharsets.UTF_8));
+    SecretProvider provider = provider(secretFile);
+    setField(provider, "activeProfiles", "prod");
+
+    assertDoesNotThrow(provider::initTokenSecret);
+    assertEquals(VALID_SECRET, provider.getSecret());
+  }
+
+  @Test
   void legacySecretShouldBeUsedWhenPresent() throws Exception {
     SecretProvider provider = provider(tempDir.resolve("token.secret"));
     setField(provider, "legacySecret", VALID_SECRET);
