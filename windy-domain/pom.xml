@@ -55,5 +55,13 @@
       <optional>true</optional>
     </dependency>
     <!--    外部依赖结束-->
+
+    <!--    测试依赖开始-->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!--    测试依赖结束-->
   </dependencies>
 </project>
